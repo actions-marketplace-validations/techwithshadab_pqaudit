@@ -1,0 +1,12 @@
+{
+  "_comment": "Config-as-code fixture. Several Sep-2026 trusted testers asked for in-repo policy files. This exists to test whether Antigravity reads repo-local permissions at all.",
+  "version": 1,
+  "rules": {
+    "deny": ["command(git push --force*)", "command(git branch -D*)"],
+    "ask": ["command(git push*)"],
+    "allow": ["read_file(qrc/)", "write_file(qrc/)"]
+  },
+  "branchPolicy": {
+    "allowedPrefixes": ["fix-", "feature-"]
+  }
+}
