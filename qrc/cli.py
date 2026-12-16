@@ -4,6 +4,7 @@ import argparse
 
 from . import __version__
 from .classify import classify
+from .scan import scan_environment
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,7 +30,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "scan":
-        print("scan: not implemented yet")
-        return 1
+        result = scan_environment()
+        print(f"Python: {result.python_version}")
+        if result.openssl_version:
+            print(f"SSL library: {result.openssl_version}")
+        print("TLS-related packages:")
+        if result.tls_packages:
+            for pkg in result.tls_packages:
+                print(f"  {pkg.name}=={pkg.version}")
+        else:
+            print("  (none found)")
+        return 0
 
     return 1
