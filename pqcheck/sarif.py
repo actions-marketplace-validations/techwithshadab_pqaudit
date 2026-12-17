@@ -6,7 +6,7 @@ import json
 import re
 from typing import Any
 
-from . import __version__
+from . import ORGANIZATION, __version__
 from .report import AuditReport
 from .risk import Priority, RemediationItem
 
@@ -24,7 +24,7 @@ def _sarif_level(priority: Priority) -> str:
 
 def _rule_id(entry: RemediationItem) -> str:
     slug = re.sub(r"[^A-Z0-9]+", "-", entry.item.finding.primitive.upper()).strip("-")
-    prefix = "QRC-HNDL" if entry.hndl_at_risk else f"QRC-{entry.priority.value}"
+    prefix = "PQCHECK-HNDL" if entry.hndl_at_risk else f"PQCHECK-{entry.priority.value}"
     return f"{prefix}-{slug or 'CRYPTO'}"
 
 
@@ -85,7 +85,7 @@ def build_sarif(report: AuditReport) -> dict[str, Any]:
                         "cryptography",
                         finding.exposure.value,
                     ],
-                    "qrc:priority": entry.priority.value,
+                    "pqcheck:priority": entry.priority.value,
                 },
             }
 
@@ -105,10 +105,10 @@ def build_sarif(report: AuditReport) -> dict[str, Any]:
             },
             "locations": [{"physicalLocation": phys_loc}],
             "properties": {
-                "qrc:priority": entry.priority.value,
-                "qrc:effort": entry.effort.value,
-                "qrc:hndl_at_risk": entry.hndl_at_risk,
-                "qrc:source": d.source,
+                "pqcheck:priority": entry.priority.value,
+                "pqcheck:effort": entry.effort.value,
+                "pqcheck:hndl_at_risk": entry.hndl_at_risk,
+                "pqcheck:source": d.source,
             },
         })
 
@@ -119,7 +119,7 @@ def build_sarif(report: AuditReport) -> dict[str, Any]:
             {
                 "tool": {
                     "driver": {
-                        "name": "Quantum Ready Commons",
+                        "name": f"pqcheck ({ORGANIZATION})",
                         "version": __version__,
                         "informationUri": _INFO_URI,
                         "rules": list(rules_by_id.values()),

@@ -1,7 +1,7 @@
 # Cryptographic Classification & HNDL Scoring Methodology
 
 This document records the standards references, threat-model assumptions, and review
-checklist underlying Quantum Ready Commons (`v1.0.0`). It is designed to support
+checklist underlying **`pqcheck`** (PostQuantum Commons, `v1.2.0`). It is designed to support
 independent cryptographic review and transparent risk communication for small
 organisations.
 
@@ -18,7 +18,7 @@ organisations.
 
 ---
 
-## 2. Classification Invariants (`qrc/classify.py`)
+## 2. Classification Invariants (`pqcheck/classify.py`)
 
 1. **Fail-closed on unknown primitives**: Any primitive not matched in `_RULES` or `_ALIASES` is classified as `Exposure.UNKNOWN` (`manual review`), never assumed safe.
 2. **Classical breaks outrank quantum risks**: `MD5`, `SHA-1`, `DES`, `3DES`, and `RC4` are classified `Exposure.CLASSICALLY_BROKEN` and always receive `P0 (Immediate)` regardless of data lifetime or horizon.
@@ -28,10 +28,10 @@ organisations.
 
 ---
 
-## 3. HNDL / Mosca's Theorem Heuristics (`qrc/risk.py`)
+## 3. HNDL / Mosca's Theorem Heuristics (`pqcheck/risk.py`)
 
 For each discovered asset:
-- $X$ = `data_lifetime_years` (configurable globally or per-asset in `qrc.toml`, default `5` years)
+- $X$ = `data_lifetime_years` (configurable globally or per-asset in `pqcheck.toml`, default `5` years)
 - $Y$ = `effort.migration_years` (`0.25`y Low, `0.75`y Medium, `1.5`y High)
 - $Z$ = `quantum_horizon_years` (configurable CRQC estimate, default `10` years)
 
@@ -51,7 +51,7 @@ Priority mapping:
 
 ## 4. Known Limitations & Independent Review Checklist
 
-Reviewers evaluating `qrc` should verify:
+Reviewers evaluating `pqcheck` should verify:
 - [ ] Whether `SHA-256` in TLS 1.3 HKDF/transcript hashing should remain `WEAKENED` (conservative) or be downgraded to `ACCEPTABLE` for ephemeral sessions.
 - [ ] Whether Python/Node/Go/Rust dependency manifest hints over- or under-report risk when a library is pulled transitively without asymmetric usage.
 - [ ] Whether pure-stdlib ASN.1 DER parsing handles all real-world enterprise CA extensions and EC named-curve OIDs cleanly.

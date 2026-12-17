@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 import tempfile
 
-from qrc.cli import main
-from qrc.inventory import make_discovery
-from qrc.report import AuditReport, exceeds_fail_threshold, render_json, render_markdown, render_text
-from qrc.risk import Effort, Priority, assess_item, build_remediation_plan
-from qrc.scan import ScanResult, discover_environment
+from pqcheck.cli import main
+from pqcheck.inventory import make_discovery
+from pqcheck.report import AuditReport, exceeds_fail_threshold, render_json, render_markdown, render_text
+from pqcheck.risk import Effort, Priority, assess_item, build_remediation_plan
+from pqcheck.scan import ScanResult, discover_environment
 
 
 def test_mosca_hndl_prioritisation():
@@ -85,7 +85,8 @@ def test_report_renderers_and_fail_threshold():
     assert "RSA" in text
 
     md = render_markdown(report)
-    assert "# Quantum Ready Commons" in md
+    assert "# pqcheck — Post-Quantum Readiness Audit" in md
+    assert "PostQuantum Commons" in md
     assert "| # | Priority |" in md
 
     parsed = json.loads(render_json(report))

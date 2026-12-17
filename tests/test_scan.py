@@ -3,8 +3,8 @@ import io
 import platform
 from unittest import mock
 
-from qrc.cli import main
-from qrc.scan import InstalledPackage, ScanResult, is_tls_package, scan_environment
+from pqcheck.cli import main
+from pqcheck.scan import InstalledPackage, ScanResult, is_tls_package, scan_environment
 
 
 def test_is_tls_package_known_and_token_matches():
@@ -45,7 +45,7 @@ def test_cli_scan_reports_python_and_tls_packages():
         ),
     )
     buf = io.StringIO()
-    with mock.patch("qrc.cli.scan_environment", return_value=fake_result):
+    with mock.patch("pqcheck.cli.scan_environment", return_value=fake_result):
         with contextlib.redirect_stdout(buf):
             code = main(["scan"])
     output = buf.getvalue()
@@ -63,7 +63,7 @@ def test_cli_scan_handles_no_tls_packages():
         tls_packages=(),
     )
     buf = io.StringIO()
-    with mock.patch("qrc.cli.scan_environment", return_value=fake_result):
+    with mock.patch("pqcheck.cli.scan_environment", return_value=fake_result):
         with contextlib.redirect_stdout(buf):
             code = main(["scan"])
     output = buf.getvalue()

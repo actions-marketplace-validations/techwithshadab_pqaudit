@@ -5,17 +5,17 @@ import json
 from pathlib import Path
 import tempfile
 
-from qrc.classify import Exposure, classify
-from qrc.cli import main
-from qrc.config import _parse_toml_fallback, load_config
-from qrc.configs import parse_caddyfile, parse_sshd_config
-from qrc.filescan import scan_path
-from qrc.htmlreport import render_badge_svg, render_html
-from qrc.inventory import make_discovery
-from qrc.report import AuditReport
-from qrc.risk import build_remediation_plan, compute_readiness_score
-from qrc.sarif import build_sarif
-from qrc.scan import ScanResult
+from pqcheck.classify import Exposure, classify
+from pqcheck.cli import main
+from pqcheck.config import _parse_toml_fallback, load_config
+from pqcheck.configs import parse_caddyfile, parse_sshd_config
+from pqcheck.filescan import scan_path
+from pqcheck.htmlreport import render_badge_svg, render_html
+from pqcheck.inventory import make_discovery
+from pqcheck.report import AuditReport
+from pqcheck.risk import build_remediation_plan, compute_readiness_score
+from pqcheck.sarif import build_sarif
+from pqcheck.scan import ScanResult
 
 
 def _der_len(n: int) -> bytes:
@@ -85,7 +85,8 @@ def test_source_code_iac_and_pkcs8_scanning():
             "import hashlib\n"
             "digest = hashlib.md5(b'secret')\n"
             "token = jwt.encode({}, key, algorithm='RS256')\n"
-            "cache_key = hashlib.md5(b'non-crypto-cache')  # qrc: ignore\n",
+            "cache_key = hashlib.md5(b'non-crypto-cache')  # pqcheck: ignore\n"
+            "legacy_key = hashlib.md5(b'legacy-compat')  # qrc: ignore\n",
             encoding="utf-8",
         )
         (root / "auth.js").write_text(
@@ -118,7 +119,8 @@ def test_source_code_iac_and_pkcs8_scanning():
         locs = {i.location for i in items}
         assert "app.py:3" in locs
         assert "app.py:4" in locs
-        assert "app.py:5" not in locs  # suppressed with `# qrc: ignore`
+        assert "app.py:5" not in locs  # suppressed with `# pqcheck: ignore`
+        assert "app.py:6" not in locs  # suppressed with legacy `# qrc: ignore`
         assert "auth.js:1" in locs
         assert "auth.js:2" in locs
         assert "main.go:2" in locs
@@ -167,10 +169,10 @@ def test_readiness_score_sarif_html_badge_and_init():
     assert "<svg" in svg
     assert "75/100 (B)" in svg
 
-    # Test qrc init + audit html + badge + CLI input validation
+    # Test pqcheck init + audit html + badge + CLI input validation
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        cfg_file = root / "qrc.toml"
+        cfg_file = root / "pqcheck.toml"
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             code = main(["init", "--profile", "clinic", "--output", str(cfg_file)])

@@ -1,21 +1,22 @@
 import json
 from pathlib import Path
 
-import qrc
-from qrc.classify import _ALIASES, _RULES, Category, Exposure
+import pqcheck
+from pqcheck.classify import _ALIASES, _RULES, Category, Exposure
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_public_api_exports_and_versions():
-    assert qrc.__version__ == "1.1.0"
-    assert qrc.AUDIT_SCHEMA_VERSION == "1.0.0"
-    assert qrc.DIFF_SCHEMA_VERSION == "1.0.0"
-    assert qrc.CBOM_SPEC_VERSION == "1.6"
+    assert pqcheck.__version__ == "1.2.0"
+    assert pqcheck.ORGANIZATION == "PostQuantum Commons"
+    assert pqcheck.AUDIT_SCHEMA_VERSION == "1.0.0"
+    assert pqcheck.DIFF_SCHEMA_VERSION == "1.0.0"
+    assert pqcheck.CBOM_SPEC_VERSION == "1.6"
 
-    for symbol in qrc.__all__:
-        assert hasattr(qrc, symbol), f"Missing exported symbol: {symbol}"
+    for symbol in pqcheck.__all__:
+        assert hasattr(pqcheck, symbol), f"Missing exported symbol: {symbol}"
 
 
 def test_classifier_rule_and_alias_invariants():
@@ -39,14 +40,14 @@ def test_versioned_schemas_match_generated_outputs():
 
     # Audit report conformance
     items = [
-        qrc.make_discovery(
+        pqcheck.make_discovery(
             source="config",
             location="nginx.conf",
             primitive="rsa",
             detail="RSA cert",
             internet_facing=True,
         ),
-        qrc.make_discovery(
+        pqcheck.make_discovery(
             source="config",
             location="sshd_config",
             primitive="x25519mlkem768",
@@ -54,27 +55,29 @@ def test_versioned_schemas_match_generated_outputs():
             internet_facing=True,
         ),
     ]
-    plan = qrc.build_remediation_plan(items, data_lifetime_years=10.0, quantum_horizon_years=10.0)
-    report = qrc.AuditReport(
-        environment=qrc.ScanResult("3.12.8", "OpenSSL 3.0.15", ()),
+    plan = pqcheck.build_remediation_plan(items, data_lifetime_years=10.0, quantum_horizon_years=10.0)
+    report = pqcheck.AuditReport(
+        environment=pqcheck.ScanResult("3.12.8", "OpenSSL 3.0.15", ()),
         data_lifetime_years=10.0,
         quantum_horizon_years=10.0,
         plan=plan,
         scanned_paths=(".",),
     )
-    audit_payload = json.loads(qrc.render_json(report))
+    audit_payload = json.loads(pqcheck.render_json(report))
     for req in audit_schema["required"]:
         assert req in audit_payload, f"Audit output missing required key: {req}"
     assert audit_payload["schema_version"] == audit_schema["properties"]["schema_version"]["const"]
+    assert audit_payload["tool"] == "pqcheck"
+    assert audit_payload["organization"] == "PostQuantum Commons"
 
     # Diff report conformance
-    diff_payload = json.loads(qrc.render_diff_json(qrc.diff_reports(audit_payload, audit_payload)))
+    diff_payload = json.loads(pqcheck.render_diff_json(pqcheck.diff_reports(audit_payload, audit_payload)))
     for req in diff_schema["required"]:
         assert req in diff_payload, f"Diff output missing required key: {req}"
     assert diff_payload["schema_version"] == diff_schema["properties"]["schema_version"]["const"]
 
     # CBOM conformance
-    cbom_payload = json.loads(qrc.render_cbom(report))
+    cbom_payload = json.loads(pqcheck.render_cbom(report))
     for req in cbom_schema["required"]:
         assert req in cbom_payload, f"CBOM output missing required key: {req}"
     assert cbom_payload["bomFormat"] == "CycloneDX"

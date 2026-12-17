@@ -34,7 +34,7 @@ jobs:
       - name: Generate SHA-256 checksums and self-audit CBOM
         run: |
           sha256sum dist/* > dist/SHA256SUMS.txt
-          python -m qrc audit --no-env --path . --format cbom --output dist/qrc-cbom.json
+          python -m pqcheck audit --no-env --path . --format cbom --output dist/pqcheck-cbom.json
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
@@ -49,5 +49,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/* \
-            --title "Quantum Ready Commons ${GITHUB_REF_NAME}" \
+            --title "pqcheck ${GITHUB_REF_NAME} (PostQuantum Commons)" \
             --generate-notes

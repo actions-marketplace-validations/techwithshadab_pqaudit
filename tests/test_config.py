@@ -4,10 +4,10 @@ import json
 from pathlib import Path
 import tempfile
 
-from qrc.cli import main
-from qrc.config import _parse_toml_fallback, load_config
-from qrc.inventory import make_discovery
-from qrc.risk import Priority, build_remediation_plan
+from pqcheck.cli import main
+from pqcheck.config import _parse_toml_fallback, load_config
+from pqcheck.inventory import make_discovery
+from pqcheck.risk import Priority, build_remediation_plan
 
 
 def test_load_config_and_per_asset_lifetimes():

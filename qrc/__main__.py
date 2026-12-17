@@ -1,8 +1,6 @@
-"""Allow running the CLI via `python -m qrc`."""
+"""Backwards-compatibility entry point for `python -m qrc` -> `pqcheck`."""
 
-import sys
-
-from .cli import main
+from pqcheck.cli import main
 
 if __name__ == "__main__":
     raise SystemExit(main())

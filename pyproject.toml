@@ -3,18 +3,20 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "quantum-ready-commons"
+name = "pqcheck"
 dynamic = ["version"]
-description = "Post-quantum readiness auditing for small organisations."
+description = "Post-quantum readiness auditing for small organisations, by PostQuantum Commons."
 readme = "README.md"
 license = "MPL-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-keywords = ["post-quantum", "cryptography", "pqc", "nist", "security", "audit"]
+authors = [{ name = "PostQuantum Commons" }]
+keywords = ["post-quantum", "cryptography", "pqc", "nist", "cbom", "sarif", "security", "audit"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: System Administrators",
+    "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -33,13 +35,14 @@ Issues = "https://github.com/techwithshadab/quantum-ready-commons/issues"
 Documentation = "https://github.com/techwithshadab/quantum-ready-commons/tree/main/docs"
 
 [project.scripts]
-qrc = "qrc.cli:main"
+pqcheck = "pqcheck.cli:main"
+qrc = "pqcheck.cli:main"
 
 [tool.setuptools.dynamic]
-version = { attr = "qrc.__version__" }
+version = { attr = "pqcheck.__version__" }
 
 [tool.setuptools.packages.find]
-include = ["qrc*"]
+include = ["pqcheck*", "qrc*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

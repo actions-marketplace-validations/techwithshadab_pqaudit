@@ -1,5 +1,5 @@
-from qrc.classify import Exposure
-from qrc.tls import (
+from pqcheck.classify import Exposure
+from pqcheck.tls import (
     TLSProbeResult,
     discoveries_from_tls_probe,
     parse_cipher_primitives,

@@ -152,8 +152,8 @@ def render_diff_json(result: DiffResult) -> str:
 
 def render_diff_text(result: DiffResult) -> str:
     lines = [
-        "Quantum Ready Commons — Remediation Burn-Down Diff",
-        "=" * 50,
+        "pqcheck — Remediation Burn-Down Diff (PostQuantum Commons)",
+        "=" * 58,
         (
             f"Resolved: {len(result.resolved)}  |  Improved: {len(result.improved)}  |  "
             f"Added: {len(result.added)}  |  Regressed: {len(result.regressed)}  |  "
@@ -190,7 +190,7 @@ def render_diff_text(result: DiffResult) -> str:
 
 def render_diff_markdown(result: DiffResult) -> str:
     lines = [
-        "# Quantum Ready Commons — Remediation Burn-Down Diff",
+        "# pqcheck — Remediation Burn-Down Diff",
         "",
         "| Metric | Count |",
         "|---|---:|",

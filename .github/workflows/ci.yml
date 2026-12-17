@@ -23,12 +23,14 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Run tests
         run: pytest -v
-      - name: Smoke test CLI
+      - name: Smoke test CLI (pqcheck + qrc compat alias)
         run: |
+          pqcheck --version
           qrc --version
-          qrc classify rsa
-          qrc scan
-          qrc audit --path . --format json > /dev/null
-          qrc audit --path . --format cbom > /dev/null
-          qrc audit --path . --format sarif > /dev/null
-          qrc audit --path . --format html > /dev/null
+          pqcheck classify rsa
+          pqcheck scan
+          pqcheck audit --no-env --path . --fail-on p0
+          pqcheck audit --path . --format json > /dev/null
+          pqcheck audit --path . --format cbom > /dev/null
+          pqcheck audit --path . --format sarif > /dev/null
+          pqcheck audit --path . --format html > /dev/null

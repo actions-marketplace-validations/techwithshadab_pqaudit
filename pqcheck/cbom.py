@@ -7,7 +7,7 @@ import json
 from typing import Any
 import uuid
 
-from . import __version__
+from . import ORGANIZATION, __version__
 from .classify import Category, Exposure
 from .report import AuditReport
 
@@ -220,11 +220,11 @@ def build_cbom(
                 ]
             },
             "properties": [
-                {"name": "qrc:priority", "value": entry.priority.value},
-                {"name": "qrc:exposure", "value": finding.exposure.value},
-                {"name": "qrc:hndl_at_risk", "value": str(entry.hndl_at_risk).lower()},
-                {"name": "qrc:effort", "value": entry.effort.value},
-                {"name": "qrc:replacement", "value": finding.replacement},
+                {"name": "pqcheck:priority", "value": entry.priority.value},
+                {"name": "pqcheck:exposure", "value": finding.exposure.value},
+                {"name": "pqcheck:hndl_at_risk", "value": str(entry.hndl_at_risk).lower()},
+                {"name": "pqcheck:effort", "value": entry.effort.value},
+                {"name": "pqcheck:replacement", "value": finding.replacement},
             ],
         }
         components.append(component)
@@ -241,19 +241,20 @@ def build_cbom(
                 "components": [
                     {
                         "type": "application",
-                        "name": "quantum-ready-commons",
+                        "name": "pqcheck",
+                        "publisher": ORGANIZATION,
                         "version": __version__,
                     }
                 ]
             },
             "properties": [
-                {"name": "qrc:python_version", "value": report.environment.python_version},
+                {"name": "pqcheck:python_version", "value": report.environment.python_version},
                 {
-                    "name": "qrc:openssl_version",
+                    "name": "pqcheck:openssl_version",
                     "value": report.environment.openssl_version or "unavailable",
                 },
-                {"name": "qrc:data_lifetime_years", "value": f"{report.data_lifetime_years:g}"},
-                {"name": "qrc:quantum_horizon_years", "value": f"{report.quantum_horizon_years:g}"},
+                {"name": "pqcheck:data_lifetime_years", "value": f"{report.data_lifetime_years:g}"},
+                {"name": "pqcheck:quantum_horizon_years", "value": f"{report.quantum_horizon_years:g}"},
             ],
         },
         "components": components,

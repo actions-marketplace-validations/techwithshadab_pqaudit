@@ -3,8 +3,8 @@ from pathlib import Path
 import struct
 import tempfile
 
-from qrc.classify import Exposure
-from qrc.filescan import parse_x509_der, scan_path
+from pqcheck.classify import Exposure
+from pqcheck.filescan import parse_x509_der, scan_path
 
 
 def _der_len(n: int) -> bytes:
@@ -130,8 +130,8 @@ def test_scan_path_discovers_ssh_keys_certs_and_manifests():
 
 def test_x509_expiry_and_self_signed_detection():
     from datetime import datetime, timezone
-    from qrc.filescan import _scan_pem_certificates, parse_x509_metadata
-    from qrc.risk import Priority, assess_item
+    from pqcheck.filescan import _scan_pem_certificates, parse_x509_metadata
+    from pqcheck.risk import Priority, assess_item
 
     # Build a cert with explicit UTCTime validity (expired in 2020) and identical issuer/subject
     ec_oid = bytes.fromhex("2a8648ce3d0201")

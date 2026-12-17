@@ -16,9 +16,9 @@ and immediately protects new traffic against future quantum decryption while rem
 2. Under **SSL/TLS → Edge Certificates**:
    - Set **Minimum TLS Version** to `TLS 1.2` (prefer `TLS 1.3` enabled).
    - Confirm **Post-Quantum Key Agreement** (`X25519MLKEM768`) is enabled (on by default on modern Cloudflare plans).
-3. Verify with `qrc`:
+3. Verify with `pqcheck`:
    ```bash
-   qrc scan --host your-portal.example:443
+   pqcheck scan --host your-portal.example:443
    ```
 
 ## Option B — Caddy (Automatic HTTPS + Go 1.24+ Hybrid PQC)
@@ -37,7 +37,7 @@ portal.clinic.example {
 
 Verify your `Caddyfile`:
 ```bash
-qrc audit --no-env --path /etc/caddy/Caddyfile
+pqcheck audit --no-env --path /etc/caddy/Caddyfile
 ```
 
 ## Option C — Nginx + OpenSSL 3.5+
@@ -52,7 +52,7 @@ qrc audit --no-env --path /etc/caddy/Caddyfile
    ```
 3. Reload Nginx (`nginx -t && systemctl reload nginx`) and verify:
    ```bash
-   qrc audit --no-env --path /etc/nginx/nginx.conf --host portal.clinic.example:443
+   pqcheck audit --no-env --path /etc/nginx/nginx.conf --host portal.clinic.example:443
    ```
 
 ## Option D — Apache (`mod_ssl` + OpenSSL 3.5+)

@@ -1,4 +1,4 @@
-"""Configuration loader for qrc.toml (per-asset confidentiality lifetimes and audit defaults)."""
+"""Configuration loader for pqcheck.toml (and legacy qrc.toml) per-asset lifetimes."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ class AssetPolicy:
 
 
 @dataclass(frozen=True)
-class QrcConfig:
+class PQCheckConfig:
     data_lifetime_years: float = 5.0
     quantum_horizon_years: float = 10.0
     paths: tuple[str, ...] = ()
@@ -34,6 +34,10 @@ class QrcConfig:
                 if best is None or len(policy.pattern) > len(best.pattern):
                     best = policy
         return best.data_lifetime_years if best is not None else base
+
+
+# Backwards-compatible alias
+QrcConfig = PQCheckConfig
 
 
 def _strip_toml_comment(line: str) -> str:
@@ -130,8 +134,8 @@ def _loads_toml(text: str) -> dict[str, Any]:
         return _parse_toml_fallback(text)
 
 
-def load_config(path: str | Path) -> QrcConfig:
-    """Load a qrc.toml configuration file into a QrcConfig."""
+def load_config(path: str | Path) -> PQCheckConfig:
+    """Load a pqcheck.toml (or legacy qrc.toml) configuration file into a PQCheckConfig."""
     cfg_path = Path(path)
     if not cfg_path.exists():
         raise FileNotFoundError(f"Config file not found: {path}")
@@ -157,7 +161,7 @@ def load_config(path: str | Path) -> QrcConfig:
     fail_on_raw = audit.get("fail_on")
     fail_on = str(fail_on_raw).lower() if fail_on_raw else None
 
-    return QrcConfig(
+    return PQCheckConfig(
         data_lifetime_years=float(audit.get("data_lifetime_years", 5.0)),
         quantum_horizon_years=float(audit.get("quantum_horizon_years", 10.0)),
         paths=tuple(str(p) for p in (audit.get("paths") or ())),
@@ -169,7 +173,7 @@ def load_config(path: str | Path) -> QrcConfig:
 
 
 STARTER_PROFILES: dict[str, str] = {
-    "default": """# Quantum Ready Commons configuration (https://github.com/techwithshadab/quantum-ready-commons)
+    "default": """# pqcheck configuration — PostQuantum Commons
 [audit]
 data_lifetime_years = 5
 quantum_horizon_years = 10
@@ -180,7 +184,7 @@ hosts = []
 [assets."*.pub"]
 data_lifetime_years = 5
 """,
-    "clinic": """# Quantum Ready Commons — Healthcare / Clinic Profile
+    "clinic": """# pqcheck (PostQuantum Commons) — Healthcare / Clinic Profile
 # Patient records often require 15-25+ years of confidentiality (high HNDL priority).
 [audit]
 data_lifetime_years = 10
@@ -201,7 +205,7 @@ data_lifetime_years = 20
 [assets."*marketing*"]
 data_lifetime_years = 1
 """,
-    "ngo": """# Quantum Ready Commons — NGO / Nonprofit Profile
+    "ngo": """# pqcheck (PostQuantum Commons) — NGO / Nonprofit Profile
 # Protects donor, legal, and beneficiary records with long confidentiality needs.
 [audit]
 data_lifetime_years = 7
@@ -219,7 +223,7 @@ data_lifetime_years = 20
 [assets."*public*"]
 data_lifetime_years = 1
 """,
-    "local-gov": """# Quantum Ready Commons — Local Government / Municipal Profile
+    "local-gov": """# pqcheck (PostQuantum Commons) — Local Government / Municipal Profile
 # Protects citizen tax, permit, and legal records over multi-decade retention windows.
 [audit]
 data_lifetime_years = 10
@@ -237,7 +241,7 @@ data_lifetime_years = 25
 [assets."*public*"]
 data_lifetime_years = 1
 """,
-    "startup": """# Quantum Ready Commons — Small Firm / Startup Profile
+    "startup": """# pqcheck (PostQuantum Commons) — Small Firm / Startup Profile
 [audit]
 data_lifetime_years = 5
 quantum_horizon_years = 10
@@ -258,7 +262,7 @@ data_lifetime_years = 1
 
 
 def render_starter_config(profile: str = "default") -> str:
-    """Return a ready-to-use qrc.toml starter configuration for a small-organisation profile."""
+    """Return a ready-to-use pqcheck.toml starter configuration for a small-organisation profile."""
     key = profile.strip().lower()
     if key not in STARTER_PROFILES:
         valid = ", ".join(sorted(STARTER_PROFILES))

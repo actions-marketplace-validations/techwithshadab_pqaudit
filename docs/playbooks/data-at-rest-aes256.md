@@ -11,10 +11,10 @@ hash preimage resistance by roughly half. Moving from `AES-128` to `AES-256` and
 
 ## 1. Inventory What You Encrypt Today
 
-Run `qrc` across your repositories and configuration directories with your true data lifetime:
+Run `pqcheck` across your repositories and configuration directories with your true data lifetime:
 
 ```bash
-qrc audit --path . --data-lifetime 15 --format json --output baseline.json
+pqcheck audit --path . --data-lifetime 15 --format json --output baseline.json
 ```
 
 Look for:
@@ -33,9 +33,9 @@ Look for:
 
 ## 3. Track Your Burn-Down Quarter Over Quarter
 
-Re-run `qrc audit` after each migration batch and diff against your baseline:
+Re-run `pqcheck audit` after each migration batch and diff against your baseline:
 
 ```bash
-qrc audit --path . --data-lifetime 15 --format json --output q2.json
-qrc diff baseline.json q2.json --fail-on-regression
+pqcheck audit --path . --data-lifetime 15 --format json --output q2.json
+pqcheck diff baseline.json q2.json --fail-on-regression
 ```

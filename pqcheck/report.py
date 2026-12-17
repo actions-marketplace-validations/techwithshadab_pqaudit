@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import json
 from typing import Any
 
-from . import AUDIT_SCHEMA_VERSION, __version__
+from . import AUDIT_SCHEMA_VERSION, ORGANIZATION, __version__
 from .risk import Priority, RemediationItem, compute_readiness_score
 from .scan import ScanResult
 from .tls import TLSProbeResult
@@ -34,7 +34,8 @@ class AuditReport:
         score, grade = self.readiness_score_and_grade()
         return {
             "schema_version": AUDIT_SCHEMA_VERSION,
-            "tool": "quantum-ready-commons",
+            "tool": "pqcheck",
+            "organization": ORGANIZATION,
             "version": __version__,
             "readiness": {"score": score, "grade": grade},
             "parameters": {
@@ -67,8 +68,8 @@ def render_json(report: AuditReport) -> str:
 def render_text(report: AuditReport) -> str:
     counts = report.summary_counts()
     lines: list[str] = [
-        f"Quantum Ready Commons Audit (v{__version__})",
-        "=" * 48,
+        f"pqcheck Post-Quantum Readiness Audit (v{__version__} — {ORGANIZATION})",
+        "=" * 64,
         f"Python: {report.environment.python_version}",
     ]
     if report.environment.openssl_version:
@@ -131,7 +132,9 @@ def render_text(report: AuditReport) -> str:
 def render_markdown(report: AuditReport) -> str:
     counts = report.summary_counts()
     lines: list[str] = [
-        f"# Quantum Ready Commons — Post-Quantum Readiness Audit (v{__version__})",
+        f"# pqcheck — Post-Quantum Readiness Audit (v{__version__})",
+        "",
+        f"> Powered by **{ORGANIZATION}**",
         "",
         "## Scope & Parameters",
         "",

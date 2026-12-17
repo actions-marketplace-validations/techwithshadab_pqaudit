@@ -2,8 +2,8 @@ import contextlib
 import io
 import json
 
-from qrc.classify import Category, Exposure, classify, list_primitives
-from qrc.cli import main
+from pqcheck.classify import Category, Exposure, classify, list_primitives
+from pqcheck.cli import main
 
 
 def test_rsa_is_broken():

@@ -123,7 +123,8 @@ def scan_source_text(path: Path, text: str, location: str) -> list[DiscoveryItem
         stripped = raw_line.strip()
         if not stripped or stripped.startswith(("#", "//", "/*", "*")):
             continue
-        if "qrc: ignore" in raw_line.lower() or "re.compile(" in raw_line:
+        low_line = raw_line.lower()
+        if "pqcheck: ignore" in low_line or "qrc: ignore" in low_line or "re.compile(" in raw_line:
             continue
         for rule in active_rules:
             if rule.pattern.search(raw_line):
