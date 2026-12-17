@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from . import DIFF_SCHEMA_VERSION
 from .risk import Priority
 
 
@@ -46,6 +47,7 @@ class DiffResult:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "schema_version": DIFF_SCHEMA_VERSION,
             "has_regressions": self.has_regressions,
             "counts": {
                 "resolved": len(self.resolved),

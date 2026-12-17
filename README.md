@@ -8,25 +8,31 @@ same vulnerable algorithms, hold data with a long confidentiality lifetime, and
 have nobody whose job this is. Harvest-now-decrypt-later does not discriminate by
 headcount.
 
-Quantum Ready Commons aims to give a small organisation an honest answer to three
+Quantum Ready Commons gives a small organisation an honest answer to three
 questions, without needing a cryptographer:
 
 1. **What cryptography am I actually using?** TLS endpoints, certificates, SSH
-   keys, and the crypto libraries pulled in by my dependencies.
-2. **How exposed is it?** Classified against the NIST post-quantum standards, and
-   weighted by how long the data needs to stay confidential.
-3. **What do I do first?** A prioritised, costed remediation list, not a wall of
-   findings.
+   keys, server configs (`sshd_config`, `nginx.conf`, `Caddyfile`, Apache), and
+   crypto libraries pulled in by dependencies.
+2. **How exposed is it?** Classified against the finalised NIST post-quantum
+   standards (FIPS 203/204/205), and weighted by how long the data needs to stay
+   confidential.
+3. **What do I do first?** A prioritised, costed remediation list, CycloneDX 1.6
+   CBOM export, and quarter-over-quarter burn-down diffs — not a wall of findings.
 
 ## Status
 
-Active alpha (`v0.3.0`). Zero external runtime dependencies (Python >= 3.10 standard
-library only). See [docs/ROADMAP.md](docs/ROADMAP.md) for delivered milestones and
-upcoming work.
+Stable **`v1.0.0`** release. Zero external runtime dependencies (Python >= 3.10
+standard library only).
+
+- Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Public Python API & schemas: [docs/API.md](docs/API.md)
+- Cryptographic methodology & NIST mapping: [docs/CRYPTO_METHODOLOGY.md](docs/CRYPTO_METHODOLOGY.md)
+- Small-organisation migration playbooks: [docs/playbooks/](docs/playbooks/)
 
 ## Quick Start
 
-Install in editable mode (or run directly with `python3 -m qrc`):
+Install in editable mode (or run directly via `python3 -m qrc`):
 
 ```bash
 pip install -e .
@@ -41,28 +47,49 @@ qrc classify ml-kem --format json
 qrc classify --list
 ```
 
-### 2. Scan your environment, repositories, keys, or TLS endpoints
+### 2. Scan environments, repositories, configs, keys, or TLS endpoints
 
 ```bash
-# Inspect Python runtime, OpenSSL version, and installed TLS packages
+# Python runtime, OpenSSL version, and installed TLS packages
 qrc scan
 
-# Also scan a project or key directory (SSH keys, X.509 PEM certs, manifests)
+# Scan SSH keys, X.509 certs, manifests, and nginx/Apache/Caddy/OpenSSH configs
 qrc scan --path .
 
-# Opt-in live TLS endpoint check
+# Opt-in live TLS endpoint check (protocol, cipher, hybrid PQC group, cert expiry)
 qrc scan --host example.com:443
 ```
 
-### 3. Generate a prioritised, HNDL-weighted remediation plan
+### 3. Generate a prioritised, HNDL-weighted remediation plan or CBOM
 
 ```bash
 # Clinic holding patient data for 15 years
 qrc audit --path . --data-lifetime 15 --horizon 10
 
-# Export a board-ready Markdown report or CI JSON report
+# Board-ready Markdown report, CycloneDX 1.6 CBOM, or CI-gated JSON
 qrc audit --path . --data-lifetime 10 --format markdown --output audit.md
-qrc audit --path . --format json --fail-on p0
+qrc audit --path . --format cbom --output cbom.json
+qrc audit --path . --format json --output baseline.json --fail-on p0
+```
+
+### 4. Configure per-asset confidentiality lifetimes (`qrc.toml`) & track burn-down
+
+```toml
+[audit]
+data_lifetime_years = 5
+quantum_horizon_years = 10
+paths = ["."]
+
+[assets."patient-portal.clinic.org:*"]
+data_lifetime_years = 25
+
+[assets."marketing.clinic.org:*"]
+data_lifetime_years = 1
+```
+
+```bash
+qrc audit --config qrc.toml --format json --output q2.json
+qrc diff baseline.json q2.json --fail-on-regression
 ```
 
 ## Approach

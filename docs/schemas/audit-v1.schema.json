@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/techwithshadab/quantum-ready-commons/docs/schemas/audit-v1.schema.json",
+  "title": "Quantum Ready Commons Audit Report (v1.0.0)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "tool",
+    "version",
+    "parameters",
+    "environment",
+    "tls_probes",
+    "summary",
+    "remediation_plan"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "tool": { "type": "string", "const": "quantum-ready-commons" },
+    "version": { "type": "string" },
+    "parameters": {
+      "type": "object",
+      "required": ["data_lifetime_years", "quantum_horizon_years", "scanned_paths"],
+      "properties": {
+        "data_lifetime_years": { "type": "number", "minimum": 0 },
+        "quantum_horizon_years": { "type": "number", "minimum": 0 },
+        "scanned_paths": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "required": ["python_version", "openssl_version", "tls_packages"],
+      "properties": {
+        "python_version": { "type": "string" },
+        "openssl_version": { "type": ["string", "null"] },
+        "tls_packages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "version"],
+            "properties": {
+              "name": { "type": "string" },
+              "version": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "tls_probes": { "type": "array", "items": { "type": "object" } },
+    "summary": {
+      "type": "object",
+      "required": ["P0", "P1", "P2", "P3", "OK"],
+      "properties": {
+        "P0": { "type": "integer", "minimum": 0 },
+        "P1": { "type": "integer", "minimum": 0 },
+        "P2": { "type": "integer", "minimum": 0 },
+        "P3": { "type": "integer", "minimum": 0 },
+        "OK": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "remediation_plan": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "priority",
+          "priority_label",
+          "effort",
+          "effort_estimate",
+          "hndl_at_risk",
+          "next_step",
+          "reason",
+          "discovery"
+        ],
+        "properties": {
+          "priority": { "type": "string", "enum": ["P0", "P1", "P2", "P3", "OK"] },
+          "priority_label": { "type": "string" },
+          "effort": { "type": "string", "enum": ["none", "low", "medium", "high"] },
+          "effort_estimate": { "type": "string" },
+          "hndl_at_risk": { "type": "boolean" },
+          "next_step": { "type": "string" },
+          "reason": { "type": "string" },
+          "discovery": {
+            "type": "object",
+            "required": ["source", "location", "primitive", "detail", "internet_facing", "finding"]
+          }
+        }
+      }
+    }
+  }
+}

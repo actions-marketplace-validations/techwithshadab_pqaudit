@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/techwithshadab/quantum-ready-commons/docs/schemas/cbom-v1.6.schema.json",
+  "title": "Quantum Ready Commons CycloneDX 1.6 CBOM Profile",
+  "type": "object",
+  "required": ["bomFormat", "specVersion", "serialNumber", "version", "metadata", "components"],
+  "properties": {
+    "bomFormat": { "type": "string", "const": "CycloneDX" },
+    "specVersion": { "type": "string", "const": "1.6" },
+    "serialNumber": { "type": "string", "pattern": "^urn:uuid:" },
+    "version": { "type": "integer", "minimum": 1 },
+    "metadata": {
+      "type": "object",
+      "required": ["timestamp", "tools", "properties"]
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "bom-ref", "name", "cryptoProperties", "evidence", "properties"],
+        "properties": {
+          "type": { "type": "string", "const": "cryptographic-asset" },
+          "bom-ref": { "type": "string" },
+          "name": { "type": "string" },
+          "cryptoProperties": {
+            "type": "object",
+            "required": ["assetType", "algorithmProperties"],
+            "properties": {
+              "assetType": { "type": "string", "const": "algorithm" },
+              "oid": { "type": "string" },
+              "algorithmProperties": {
+                "type": "object",
+                "required": ["primitive", "cryptoFunctions"]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/techwithshadab/quantum-ready-commons/docs/schemas/diff-v1.schema.json",
+  "title": "Quantum Ready Commons Remediation Diff (v1.0.0)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "has_regressions",
+    "counts",
+    "baseline_summary",
+    "current_summary",
+    "resolved",
+    "added",
+    "improved",
+    "regressed"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "has_regressions": { "type": "boolean" },
+    "counts": {
+      "type": "object",
+      "required": ["resolved", "added", "improved", "regressed", "unchanged"],
+      "properties": {
+        "resolved": { "type": "integer", "minimum": 0 },
+        "added": { "type": "integer", "minimum": 0 },
+        "improved": { "type": "integer", "minimum": 0 },
+        "regressed": { "type": "integer", "minimum": 0 },
+        "unchanged": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "baseline_summary": { "type": "object" },
+    "current_summary": { "type": "object" },
+    "resolved": { "type": "array", "items": { "type": "object" } },
+    "added": { "type": "array", "items": { "type": "object" } },
+    "improved": { "type": "array", "items": { "type": "object" } },
+    "regressed": { "type": "array", "items": { "type": "object" } }
+  }
+}

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import json
 from typing import Any
 
-from . import __version__
+from . import AUDIT_SCHEMA_VERSION, __version__
 from .risk import Priority, RemediationItem
 from .scan import ScanResult
 from .tls import TLSProbeResult
@@ -29,6 +29,7 @@ class AuditReport:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "schema_version": AUDIT_SCHEMA_VERSION,
             "tool": "quantum-ready-commons",
             "version": __version__,
             "parameters": {

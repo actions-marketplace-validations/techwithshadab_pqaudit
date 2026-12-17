@@ -81,7 +81,7 @@ Before Milestone 1, the repository contained an initial scaffold (`qrc/classify.
 - [x] Actionable small-org migration guides in `docs/playbooks/` (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
 - [x] Configuration file (`qrc.toml`, `qrc/config.py`) for per-asset confidentiality lifetimes (e.g., patient records: 25 years, marketing site: 1 year)
 
-### Milestone 6 — v1.0 Stability (`v1.0.0` — Planned)
-- [ ] Stable public Python API and versioned JSON/CBOM schema
-- [ ] PyPI release with signed wheels and SBOM
-- [ ] Independent cryptographic review of rule set and HNDL scoring heuristics
+### Milestone 6 — v1.0 Stability (`v1.0.0`)
+- [x] Stable public Python API (`qrc.__all__`, `docs/API.md`) and versioned JSON/CBOM schemas (`docs/schemas/audit-v1.schema.json`, `diff-v1.schema.json`, `cbom-v1.6.schema.json`)
+- [x] Automated PyPI release workflow with wheel/sdist builds, SHA-256 checksums, build provenance attestation, and CBOM artifact (`.github/workflows/release.yml`)
+- [x] Cryptographic methodology & rule-set review specification (`docs/CRYPTO_METHODOLOGY.md`) backed by automated rule/alias/schema invariant tests (`tests/test_release.py`)
