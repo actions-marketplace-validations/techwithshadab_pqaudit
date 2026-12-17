@@ -77,6 +77,27 @@ _RULES: dict[str, Finding] = {
         "Severe keystream biases make RC4 classically broken and prohibited in TLS.",
         Category.SYMMETRIC,
     ),
+    "blowfish": Finding(
+        "Blowfish",
+        Exposure.CLASSICALLY_BROKEN,
+        "AES-256-GCM or ChaCha20-Poly1305",
+        "64-bit block size is vulnerable to birthday attacks (Sweet32); superseded by AES-256.",
+        Category.SYMMETRIC,
+    ),
+    "idea": Finding(
+        "IDEA",
+        Exposure.CLASSICALLY_BROKEN,
+        "AES-256-GCM",
+        "Legacy 64-bit block cipher vulnerable to birthday attacks.",
+        Category.SYMMETRIC,
+    ),
+    "cast5": Finding(
+        "CAST5",
+        Exposure.CLASSICALLY_BROKEN,
+        "AES-256-GCM",
+        "Legacy 64-bit block cipher vulnerable to birthday attacks.",
+        Category.SYMMETRIC,
+    ),
     # Public-key primitives broken by Shor's algorithm.
     "rsa": Finding(
         "RSA",
@@ -170,6 +191,13 @@ _RULES: dict[str, Finding] = {
         "Grover halves preimage resistance to ~128 bits; prefer 384-bit or 512-bit digests for archival data.",
         Category.HASH,
     ),
+    "camellia-128": Finding(
+        "Camellia-128",
+        Exposure.WEAKENED,
+        "AES-256 or Camellia-256",
+        "128-bit symmetric key is weakened by Grover's algorithm; prefer 256-bit keys.",
+        Category.SYMMETRIC,
+    ),
     # Quantum-acceptable symmetric & hash primitives.
     "aes-192": Finding(
         "AES-192",
@@ -227,6 +255,56 @@ _RULES: dict[str, Finding] = {
         "512-bit default digest retains ample margin against Grover.",
         Category.HASH,
     ),
+    "blake3": Finding(
+        "BLAKE3",
+        Exposure.ACCEPTABLE,
+        "none required",
+        "Modern hash construction supporting arbitrary-length output; use >= 384-bit output for archival needs.",
+        Category.HASH,
+    ),
+    "camellia-256": Finding(
+        "Camellia-256",
+        Exposure.ACCEPTABLE,
+        "none required",
+        "256-bit symmetric cipher retains roughly 128-bit security against Grover.",
+        Category.SYMMETRIC,
+    ),
+    # Password hashing & key derivation functions (symmetric / hash-based)
+    "argon2": Finding(
+        "Argon2",
+        Exposure.ACCEPTABLE,
+        "none required (prefer Argon2id with recommended memory/time parameters)",
+        "Memory-hard symmetric KDF; not broken by Shor's algorithm.",
+        Category.HASH,
+    ),
+    "bcrypt": Finding(
+        "bcrypt",
+        Exposure.ACCEPTABLE,
+        "none required (Argon2id preferred for new password stores)",
+        "Symmetric key-stretching function; not broken by Shor's algorithm.",
+        Category.HASH,
+    ),
+    "scrypt": Finding(
+        "scrypt",
+        Exposure.ACCEPTABLE,
+        "none required (Argon2id preferred for new password stores)",
+        "Memory-hard KDF; not broken by Shor's algorithm.",
+        Category.HASH,
+    ),
+    "pbkdf2": Finding(
+        "PBKDF2",
+        Exposure.ACCEPTABLE,
+        "none required (use SHA-256/SHA-512 with high iteration count or migrate to Argon2id)",
+        "Hash-based KDF; quantum-resilient when backed by SHA-256/512 and strong parameters.",
+        Category.HASH,
+    ),
+    "hkdf": Finding(
+        "HKDF",
+        Exposure.ACCEPTABLE,
+        "none required (prefer HKDF-SHA-384/SHA-512 for long-lived secrets)",
+        "HMAC-based key derivation function; not broken by Shor's algorithm.",
+        Category.HASH,
+    ),
     # Finalised NIST post-quantum & hybrid standards.
     "ml-kem": Finding(
         "ML-KEM (FIPS 203)",
@@ -279,8 +357,14 @@ _ALIASES: dict[str, str] = {
     "ps256": "rsa",
     "ps384": "rsa",
     "ps512": "rsa",
+    "rsa-oaep": "rsa",
+    "rsa-pss": "rsa",
+    "rsa-pkcs1": "rsa",
     # ECDSA / curve variants
     "ec": "ecdsa",
+    "ecdsa-p256": "ecdsa",
+    "ecdsa-p384": "ecdsa",
+    "ecdsa-p521": "ecdsa",
     "ecdsa-sha2-nistp256": "ecdsa",
     "ecdsa-sha2-nistp384": "ecdsa",
     "ecdsa-sha2-nistp521": "ecdsa",
@@ -364,8 +448,24 @@ _ALIASES: dict[str, str] = {
     "fips-205": "slh-dsa",
     "x25519-mlkem768": "x25519mlkem768",
     "x25519kyber768": "x25519mlkem768",
+    "x25519kyber768draft00": "x25519mlkem768",
+    "secp256r1mlkem768": "x25519mlkem768",
     "mlkem768x25519-sha256": "x25519mlkem768",
     "sntrup761x25519-sha512": "x25519mlkem768",
+    "mlkem512": "ml-kem",
+    "mlkem768": "ml-kem",
+    "mlkem1024": "ml-kem",
+    "argon2id": "argon2",
+    "argon2i": "argon2",
+    "argon2d": "argon2",
+    "pbkdf2-hmac": "pbkdf2",
+    "pbkdf2-sha256": "pbkdf2",
+    "pbkdf2-sha512": "pbkdf2",
+    "hkdf-sha256": "hkdf",
+    "hkdf-sha384": "hkdf",
+    "hkdf-sha512": "hkdf",
+    "bf-cbc": "blowfish",
+    "bf": "blowfish",
 }
 
 

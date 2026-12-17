@@ -7,7 +7,7 @@ import json
 from typing import Any
 
 from . import AUDIT_SCHEMA_VERSION, __version__
-from .risk import Priority, RemediationItem
+from .risk import Priority, RemediationItem, compute_readiness_score
 from .scan import ScanResult
 from .tls import TLSProbeResult
 
@@ -27,11 +27,16 @@ class AuditReport:
             counts[entry.priority.value] += 1
         return counts
 
+    def readiness_score_and_grade(self) -> tuple[int, str]:
+        return compute_readiness_score(self.plan)
+
     def to_dict(self) -> dict[str, Any]:
+        score, grade = self.readiness_score_and_grade()
         return {
             "schema_version": AUDIT_SCHEMA_VERSION,
             "tool": "quantum-ready-commons",
             "version": __version__,
+            "readiness": {"score": score, "grade": grade},
             "parameters": {
                 "data_lifetime_years": self.data_lifetime_years,
                 "quantum_horizon_years": self.quantum_horizon_years,
@@ -84,7 +89,9 @@ def render_text(report: AuditReport) -> str:
                 f"{probe.protocol or 'unknown'} / {probe.cipher_name or 'unknown'}"
             )
 
+    score, grade = report.readiness_score_and_grade()
     lines.append("")
+    lines.append(f"Readiness Score: {score}/100 (Grade {grade})")
     lines.append(
         "Summary: "
         f"P0={counts['P0']}  P1={counts['P1']}  P2={counts['P2']}  "
@@ -141,9 +148,12 @@ def render_markdown(report: AuditReport) -> str:
         )
         lines.append(f"- **TLS endpoints:** {probe_summary}")
 
+    score, grade = report.readiness_score_and_grade()
     lines.extend([
         "",
         "## Executive Summary",
+        "",
+        f"**Post-Quantum Readiness Score:** `{score}/100` (**Grade {grade}**)",
         "",
         "| Priority | Count | Meaning |",
         "|---|---:|---|",

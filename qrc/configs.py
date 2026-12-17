@@ -100,10 +100,12 @@ def parse_sshd_config(text: str, location: str) -> list[DiscoveryItem]:
         line = _strip_comment(raw_line)
         if not line:
             continue
-        parts = line.split(None, 1)
-        if len(parts) < 2:
+        # OpenSSH accepts both whitespace (`KexAlgorithms ...`) and `=` (`KexAlgorithms=...`)
+        match = re.match(r"^([A-Za-z0-9_]+)\s*(?:=\s*|\s+)(.+)$", line)
+        if not match:
             continue
-        directive, value = parts[0].lower(), parts[1].strip()
+        raw_directive, value = match.group(1), match.group(2).strip()
+        directive = raw_directive.lower()
         if value.startswith("-"):
             # Removing algorithms from defaults; do not flag as enabled
             continue
@@ -123,7 +125,7 @@ def parse_sshd_config(text: str, location: str) -> list[DiscoveryItem]:
             for tok in tokens:
                 prim = _SSH_KEY_MAP.get(tok)
                 if prim:
-                    _add(prim, parts[0], tok)
+                    _add(prim, raw_directive, tok)
         elif directive == "macs":
             for tok in tokens:
                 prim = _SSH_MAC_MAP.get(tok)
@@ -161,6 +163,10 @@ def _parse_openssl_cipher_list(cipher_expr: str) -> list[tuple[str, str]]:
             matches.append(("ecdh", f"ECDHE key exchange in `{tok}`"))
         elif "DHE" in upper or "EDH" in upper:
             matches.append(("dh", f"DHE key exchange in `{tok}`"))
+        if "-RSA-" in upper or "_RSA_" in upper:
+            matches.append(("rsa", f"RSA authentication in `{tok}`"))
+        elif "-ECDSA-" in upper or "_ECDSA_" in upper:
+            matches.append(("ecdsa", f"ECDSA authentication in `{tok}`"))
         for prim, desc in matches:
             if prim not in seen:
                 seen.add(prim)

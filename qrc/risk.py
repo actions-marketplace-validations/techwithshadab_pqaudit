@@ -91,6 +91,8 @@ def _estimate_effort(item: DiscoveryItem) -> Effort:
         return Effort.NONE
     if item.source == "config":
         return Effort.LOW
+    if item.source == "code":
+        return Effort.MEDIUM
     if item.source == "tls_endpoint":
         if item.finding.category in (Category.KEY_EXCHANGE, Category.SYMMETRIC, Category.HASH):
             return Effort.LOW
@@ -137,6 +139,10 @@ def _suggest_next_step(item: DiscoveryItem) -> str:
         return (
             f"Inspect `{item.location}` manually to identify the exact algorithm and "
             "map it against NIST PQC standards."
+        )
+    if item.source == "code":
+        return (
+            f"Update `{item.location}` to replace {finding.primitive} with {finding.replacement}."
         )
     if item.source == "tls_endpoint":
         if finding.category is Category.KEY_EXCHANGE:
@@ -288,3 +294,27 @@ def build_remediation_plan(
         )
     )
     return tuple(assessed)
+
+
+def compute_readiness_score(plan: tuple[RemediationItem, ...] | list[RemediationItem]) -> tuple[int, str]:
+    """Compute a 0-100 post-quantum readiness score and A-F letter grade."""
+    deductions = {
+        Priority.P0: 25,
+        Priority.P1: 12,
+        Priority.P2: 5,
+        Priority.P3: 2,
+        Priority.OK: 0,
+    }
+    score = 100 - sum(deductions[entry.priority] for entry in plan)
+    score = max(0, min(100, score))
+    if score >= 90:
+        grade = "A"
+    elif score >= 75:
+        grade = "B"
+    elif score >= 60:
+        grade = "C"
+    elif score >= 40:
+        grade = "D"
+    else:
+        grade = "F"
+    return (score, grade)

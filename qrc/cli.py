@@ -10,7 +10,7 @@ import sys
 from . import __version__
 from .cbom import render_cbom
 from .classify import classify, list_primitives
-from .config import QrcConfig, load_config
+from .config import QrcConfig, STARTER_PROFILES, load_config, render_starter_config
 from .diff import (
     diff_report_files,
     render_diff_json,
@@ -18,6 +18,7 @@ from .diff import (
     render_diff_text,
 )
 from .filescan import scan_path
+from .htmlreport import render_badge_svg, render_html
 from .inventory import DiscoveryItem
 from .report import (
     AuditReport,
@@ -27,6 +28,7 @@ from .report import (
     render_text,
 )
 from .risk import build_remediation_plan
+from .sarif import render_sarif
 from .scan import discover_environment, scan_environment
 from .tls import TLSProbeResult, discover_tls_endpoint
 
@@ -70,7 +72,11 @@ def _run_scan(args: argparse.Namespace) -> int:
             return 2
 
     for target in args.host:
-        probe, tls_items = discover_tls_endpoint(target, timeout=args.timeout)
+        try:
+            probe, tls_items = discover_tls_endpoint(target, timeout=args.timeout)
+        except ValueError as exc:
+            print(f"scan: invalid host '{target}': {exc}", file=sys.stderr)
+            return 2
         tls_probes.append(probe)
         extra_discoveries.extend(tls_items)
 
@@ -133,6 +139,9 @@ def _run_audit(args: argparse.Namespace) -> int:
         args.data_lifetime if args.data_lifetime is not None else cfg.data_lifetime_years
     )
     horizon = args.horizon if args.horizon is not None else cfg.quantum_horizon_years
+    if data_lifetime < 0 or horizon < 0:
+        print("audit: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
+        return 2
     fail_on = args.fail_on or cfg.fail_on
 
     env_result = scan_environment()
@@ -150,7 +159,11 @@ def _run_audit(args: argparse.Namespace) -> int:
             return 2
 
     for target in hosts:
-        probe, tls_items = discover_tls_endpoint(target, timeout=args.timeout)
+        try:
+            probe, tls_items = discover_tls_endpoint(target, timeout=args.timeout)
+        except ValueError as exc:
+            print(f"audit: invalid host '{target}': {exc}", file=sys.stderr)
+            return 2
         tls_probes.append(probe)
         discoveries.extend(tls_items)
 
@@ -180,8 +193,18 @@ def _run_audit(args: argparse.Namespace) -> int:
         rendered = render_markdown(report)
     elif args.format == "cbom":
         rendered = render_cbom(report)
+    elif args.format == "sarif":
+        rendered = render_sarif(report)
+    elif args.format == "html":
+        rendered = render_html(report)
     else:
         rendered = render_text(report)
+
+    if args.badge:
+        score, grade = report.readiness_score_and_grade()
+        badge_path = Path(args.badge)
+        badge_path.parent.mkdir(parents=True, exist_ok=True)
+        badge_path.write_text(render_badge_svg(score, grade) + "\n", encoding="utf-8")
 
     if args.output:
         out_path = Path(args.output)
@@ -193,6 +216,22 @@ def _run_audit(args: argparse.Namespace) -> int:
 
     if exceeds_fail_threshold(plan, fail_on):
         return 2
+    return 0
+
+
+def _run_init(args: argparse.Namespace) -> int:
+    out_path = Path(args.output)
+    if out_path.exists() and not args.force:
+        print(f"init: {out_path} already exists (use --force to overwrite)", file=sys.stderr)
+        return 2
+    try:
+        content = render_starter_config(args.profile)
+    except ValueError as exc:
+        print(f"init: {exc}", file=sys.stderr)
+        return 2
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(content, encoding="utf-8")
+    print(f"Created {out_path} using '{args.profile}' profile.")
     return 0
 
 
@@ -284,11 +323,12 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
     a.add_argument(
         "--format",
-        choices=("text", "markdown", "json", "cbom"),
+        choices=("text", "markdown", "json", "cbom", "sarif", "html"),
         default="text",
-        help="Report output format (including CycloneDX 1.6 cbom)",
+        help="Report output format (text, markdown, json, cbom, sarif, html)",
     )
     a.add_argument("--output", help="Optional path to write the rendered report")
+    a.add_argument("--badge", help="Optional path to write a Shields-style readiness SVG badge")
     a.add_argument(
         "--fail-on",
         choices=("p0", "p1", "p2", "p3"),
@@ -313,6 +353,19 @@ def main(argv: list[str] | None = None) -> int:
         help="Exit with code 2 if new or worsened actionable findings are detected",
     )
 
+    i = sub.add_parser(
+        "init",
+        help="Create a starter qrc.toml tailored to your organisation type",
+    )
+    i.add_argument(
+        "--profile",
+        choices=tuple(sorted(STARTER_PROFILES)),
+        default="default",
+        help="Sector preset for data confidentiality lifetimes",
+    )
+    i.add_argument("--output", default="qrc.toml", help="Output path (default: qrc.toml)")
+    i.add_argument("--force", action="store_true", help="Overwrite existing qrc.toml")
+
     args = parser.parse_args(argv)
 
     if args.command == "classify":
@@ -323,5 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         return _run_audit(args)
     if args.command == "diff":
         return _run_diff(args)
+    if args.command == "init":
+        return _run_init(args)
 
     return 1

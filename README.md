@@ -22,7 +22,7 @@ questions, without needing a cryptographer:
 
 ## Status
 
-Stable **`v1.0.0`** release. Zero external runtime dependencies (Python >= 3.10
+Stable **`v1.1.0`** release. Zero external runtime dependencies (Python >= 3.10
 standard library only).
 
 - Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
@@ -38,38 +38,71 @@ Install in editable mode (or run directly via `python3 -m qrc`):
 pip install -e .
 ```
 
+### 0. Generate a tailored starter config (`qrc init`)
+
+```bash
+# Presets: clinic, ngo, local-gov, startup, default
+qrc init --profile clinic
+```
+
 ### 1. Classify a cryptographic primitive
 
 ```bash
 qrc classify rsa-2048
 qrc classify sha-256
+qrc classify argon2id
 qrc classify ml-kem --format json
 qrc classify --list
 ```
 
-### 2. Scan environments, repositories, configs, keys, or TLS endpoints
+### 2. Scan environments, source code, configs, keys, or TLS endpoints
 
 ```bash
 # Python runtime, OpenSSL version, and installed TLS packages
 qrc scan
 
-# Scan SSH keys, X.509 certs, manifests, and nginx/Apache/Caddy/OpenSSH configs
+# Scan source code (Python/JS/TS/Go/Java/Terraform/YAML), SSH/PKCS#8 keys,
+# X.509 certs, manifests, and nginx/Apache/Caddy/OpenSSH configs
 qrc scan --path .
 
 # Opt-in live TLS endpoint check (protocol, cipher, hybrid PQC group, cert expiry)
 qrc scan --host example.com:443
 ```
 
-### 3. Generate a prioritised, HNDL-weighted remediation plan or CBOM
+### 3. Generate executive HTML reports, GitHub SARIF, CBOMs, and SVG badges
 
 ```bash
 # Clinic holding patient data for 15 years
 qrc audit --path . --data-lifetime 15 --horizon 10
 
-# Board-ready Markdown report, CycloneDX 1.6 CBOM, or CI-gated JSON
-qrc audit --path . --data-lifetime 10 --format markdown --output audit.md
+# Shareable single-file HTML executive report + README SVG badge
+qrc audit --path . --format html --output audit.html --badge pqc-badge.svg
+
+# GitHub Code Scanning SARIF 2.1.0, CycloneDX 1.6 CBOM, or Markdown
+qrc audit --path . --format sarif --output qrc.sarif
 qrc audit --path . --format cbom --output cbom.json
 qrc audit --path . --format json --output baseline.json --fail-on p0
+```
+
+### 4. Pre-commit & GitHub Code Scanning
+
+Add to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/techwithshadab/quantum-ready-commons
+    rev: v1.1.0
+    hooks:
+      - id: qrc-audit
+```
+
+Upload findings directly to the GitHub Security tab:
+
+```yaml
+- run: qrc audit --no-env --path . --format sarif --output qrc.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: qrc.sarif
 ```
 
 ### 4. Configure per-asset confidentiality lifetimes (`qrc.toml`) & track burn-down

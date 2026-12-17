@@ -36,31 +36,44 @@ class QrcConfig:
         return best.data_lifetime_years if best is not None else base
 
 
+def _strip_toml_comment(line: str) -> str:
+    in_double = False
+    in_single = False
+    cleaned: list[str] = []
+    for ch in line:
+        if ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == "#" and not in_double and not in_single:
+            break
+        cleaned.append(ch)
+    return "".join(cleaned).strip()
+
+
 def _parse_toml_fallback(text: str) -> dict[str, Any]:
-    """Minimal TOML subset parser for Python 3.10 compatibility (tables, scalars, string arrays)."""
+    """Minimal TOML subset parser for Python 3.10 compatibility (tables, scalars, multi-line arrays)."""
     root: dict[str, Any] = {}
     current: dict[str, Any] = root
+    pending_key: str | None = None
+    pending_buf: list[str] = []
 
     for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        # Strip inline comment outside quotes
-        in_quote = False
-        cleaned_chars: list[str] = []
-        for ch in line:
-            if ch == '"':
-                in_quote = not in_quote
-            elif ch == "#" and not in_quote:
-                break
-            cleaned_chars.append(ch)
-        line = "".join(cleaned_chars).strip()
+        line = _strip_toml_comment(raw_line)
         if not line:
+            continue
+
+        if pending_key is not None:
+            pending_buf.append(line)
+            joined = " ".join(pending_buf)
+            if "]" in line:
+                current[pending_key] = _parse_toml_value(joined)
+                pending_key = None
+                pending_buf = []
             continue
 
         if line.startswith("[") and line.endswith("]"):
             header = line[1:-1].strip()
-            # Split dotted keys respecting quoted segments like assets."foo.bar:443"
             parts = [
                 m.group(1) if m.group(1) is not None else m.group(2)
                 for m in re.finditer(r'"([^"]+)"|([^.\s]+)', header)
@@ -75,7 +88,11 @@ def _parse_toml_fallback(text: str) -> dict[str, Any]:
             key_raw, val_raw = line.split("=", 1)
             key = key_raw.strip().strip('"')
             val = val_raw.strip()
-            current[key] = _parse_toml_value(val)
+            if val.startswith("[") and not val.endswith("]"):
+                pending_key = key
+                pending_buf = [val]
+            else:
+                current[key] = _parse_toml_value(val)
 
     return root
 
@@ -149,3 +166,101 @@ def load_config(path: str | Path) -> QrcConfig:
         no_env=bool(audit.get("no_env", False)),
         assets=tuple(asset_policies),
     )
+
+
+STARTER_PROFILES: dict[str, str] = {
+    "default": """# Quantum Ready Commons configuration (https://github.com/techwithshadab/quantum-ready-commons)
+[audit]
+data_lifetime_years = 5
+quantum_horizon_years = 10
+paths = ["."]
+hosts = []
+# fail_on = "p0"
+
+[assets."*.pub"]
+data_lifetime_years = 5
+""",
+    "clinic": """# Quantum Ready Commons — Healthcare / Clinic Profile
+# Patient records often require 15-25+ years of confidentiality (high HNDL priority).
+[audit]
+data_lifetime_years = 10
+quantum_horizon_years = 10
+paths = ["."]
+hosts = []
+fail_on = "p0"
+
+[assets."*patient*"]
+data_lifetime_years = 25
+
+[assets."*ehr*"]
+data_lifetime_years = 25
+
+[assets."*backup*"]
+data_lifetime_years = 20
+
+[assets."*marketing*"]
+data_lifetime_years = 1
+""",
+    "ngo": """# Quantum Ready Commons — NGO / Nonprofit Profile
+# Protects donor, legal, and beneficiary records with long confidentiality needs.
+[audit]
+data_lifetime_years = 7
+quantum_horizon_years = 10
+paths = ["."]
+hosts = []
+fail_on = "p0"
+
+[assets."*donor*"]
+data_lifetime_years = 15
+
+[assets."*beneficiary*"]
+data_lifetime_years = 20
+
+[assets."*public*"]
+data_lifetime_years = 1
+""",
+    "local-gov": """# Quantum Ready Commons — Local Government / Municipal Profile
+# Protects citizen tax, permit, and legal records over multi-decade retention windows.
+[audit]
+data_lifetime_years = 10
+quantum_horizon_years = 10
+paths = ["."]
+hosts = []
+fail_on = "p0"
+
+[assets."*citizen*"]
+data_lifetime_years = 25
+
+[assets."*tax*"]
+data_lifetime_years = 25
+
+[assets."*public*"]
+data_lifetime_years = 1
+""",
+    "startup": """# Quantum Ready Commons — Small Firm / Startup Profile
+[audit]
+data_lifetime_years = 5
+quantum_horizon_years = 10
+paths = ["."]
+hosts = []
+fail_on = "p0"
+
+[assets."*auth*"]
+data_lifetime_years = 10
+
+[assets."*api*"]
+data_lifetime_years = 7
+
+[assets."*marketing*"]
+data_lifetime_years = 1
+""",
+}
+
+
+def render_starter_config(profile: str = "default") -> str:
+    """Return a ready-to-use qrc.toml starter configuration for a small-organisation profile."""
+    key = profile.strip().lower()
+    if key not in STARTER_PROFILES:
+        valid = ", ".join(sorted(STARTER_PROFILES))
+        raise ValueError(f"Unknown profile '{profile}'. Choose from: {valid}")
+    return STARTER_PROFILES[key]

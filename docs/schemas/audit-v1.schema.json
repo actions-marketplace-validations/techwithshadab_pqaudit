@@ -17,6 +17,14 @@
     "schema_version": { "type": "string", "const": "1.0.0" },
     "tool": { "type": "string", "const": "quantum-ready-commons" },
     "version": { "type": "string" },
+    "readiness": {
+      "type": "object",
+      "required": ["score", "grade"],
+      "properties": {
+        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F"] }
+      }
+    },
     "parameters": {
       "type": "object",
       "required": ["data_lifetime_years", "quantum_horizon_years", "scanned_paths"],

@@ -9,7 +9,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_public_api_exports_and_versions():
-    assert qrc.__version__ == "1.0.0"
+    assert qrc.__version__ == "1.1.0"
     assert qrc.AUDIT_SCHEMA_VERSION == "1.0.0"
     assert qrc.DIFF_SCHEMA_VERSION == "1.0.0"
     assert qrc.CBOM_SPEC_VERSION == "1.6"

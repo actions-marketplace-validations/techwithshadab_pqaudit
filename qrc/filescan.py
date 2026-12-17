@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import struct
 
+from .codescan import is_supported_code_file, is_test_source_path, scan_source_text
 from .configs import is_supported_config_file, scan_config_text
 from .inventory import DiscoveryItem, make_discovery
 from .scan import CRYPTO_PACKAGE_HINTS, _normalize_name
@@ -304,6 +305,32 @@ def _ssh_rsa_bits(b64_blob: str) -> int | None:
         return modulus.bit_length() or None
     except Exception:
         return None
+
+
+def _parse_pkcs8_private_key_algorithm(pem_text: str) -> str | None:
+    """Extract only the public algorithm OID from an unencrypted PKCS#8 PrivateKeyInfo block."""
+    match = re.search(
+        r"-----BEGIN PRIVATE KEY-----(.*?)-----END PRIVATE KEY-----",
+        pem_text,
+        flags=re.DOTALL,
+    )
+    if not match:
+        return None
+    try:
+        der = base64.b64decode("".join(match.group(1).split()), validate=True)
+        tag, seq_body, _ = _read_der_tlv(der, 0)
+        if tag != 0x30:
+            return None
+        fields = _iter_der_children(seq_body)
+        if len(fields) < 2 or fields[1][0] != 0x30:
+            return None
+        alg_children = _iter_der_children(fields[1][1])
+        if alg_children and alg_children[0][0] == 0x06:
+            oid = _decode_oid(alg_children[0][1])
+            return _PUBKEY_OIDS.get(oid, oid)
+    except Exception:
+        return None
+    return None
 
 
 def _parse_openssh_private_key_type(pem_text: str) -> str | None:
@@ -601,8 +628,8 @@ def _iter_files(root: Path) -> list[Path]:
     return found
 
 
-def scan_path(target: str | Path) -> tuple[DiscoveryItem, ...]:
-    """Scan a directory or file for SSH keys, X.509 certificates, and crypto manifests."""
+def scan_path(target: str | Path, *, include_code: bool = True) -> tuple[DiscoveryItem, ...]:
+    """Scan a directory or file for SSH keys, X.509 certs, manifests, configs, and source code."""
     root = Path(target).resolve()
     if not root.exists():
         raise FileNotFoundError(f"Scan path does not exist: {target}")
@@ -620,6 +647,8 @@ def scan_path(target: str | Path) -> tuple[DiscoveryItem, ...]:
         name = file_path.name
         lower_name = name.lower()
         suffix = file_path.suffix.lower()
+        rel_str = _relpath(file_path, base)
+        rel_path = Path(rel_str)
 
         is_manifest = (
             lower_name == "pyproject.toml"
@@ -633,8 +662,13 @@ def scan_path(target: str | Path) -> tuple[DiscoveryItem, ...]:
             or lower_name in {"authorized_keys", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
         )
         is_infra_config = is_supported_config_file(file_path)
+        is_code = (
+            include_code
+            and is_supported_code_file(file_path)
+            and not is_test_source_path(rel_path)
+        )
 
-        if not (is_manifest or is_key_or_cert or is_infra_config):
+        if not (is_manifest or is_key_or_cert or is_infra_config or is_code):
             continue
 
         try:
@@ -643,7 +677,10 @@ def scan_path(target: str | Path) -> tuple[DiscoveryItem, ...]:
             continue
 
         if is_infra_config:
-            items.extend(scan_config_text(file_path, text, _relpath(file_path, base)))
+            items.extend(scan_config_text(file_path, text, rel_str))
+
+        if is_code:
+            items.extend(scan_source_text(file_path, text, rel_str))
 
         if lower_name == "pyproject.toml":
             items.extend(_parse_pyproject_toml(file_path, text, base))
@@ -656,32 +693,52 @@ def scan_path(target: str | Path) -> tuple[DiscoveryItem, ...]:
         elif lower_name.startswith("requirements") and lower_name.endswith(".txt"):
             items.extend(_parse_requirements_txt(file_path, text, base))
 
-        if "-----BEGIN CERTIFICATE-----" in text:
-            items.extend(_scan_pem_certificates(file_path, text, base))
+        if is_key_or_cert:
+            if "-----BEGIN CERTIFICATE-----" in text:
+                items.extend(_scan_pem_certificates(file_path, text, base))
 
-        if "-----BEGIN OPENSSH PRIVATE KEY-----" in text:
-            algo = _parse_openssh_private_key_type(text) or "unknown-ssh-key"
-            items.append(
-                make_discovery(
-                    source="ssh_key",
-                    location=_relpath(file_path, base),
-                    primitive=algo,
-                    detail=f"OpenSSH private key file ({algo})",
-                )
-            )
-        else:
-            for header, (primitive, detail) in _PEM_KEY_HEADERS.items():
-                if header in text:
-                    items.append(
-                        make_discovery(
-                            source="ssh_key",
-                            location=_relpath(file_path, base),
-                            primitive=primitive,
-                            detail=detail,
-                        )
+            if re.search(r"(?m)^-----BEGIN OPENSSH PRIVATE KEY-----", text):
+                algo = _parse_openssh_private_key_type(text) or "unknown-ssh-key"
+                items.append(
+                    make_discovery(
+                        source="ssh_key",
+                        location=rel_str,
+                        primitive=algo,
+                        detail=f"OpenSSH private key file ({algo})",
                     )
+                )
+            elif re.search(r"(?m)^-----BEGIN PRIVATE KEY-----", text):
+                algo = _parse_pkcs8_private_key_algorithm(text) or "unknown-pkcs8-key"
+                items.append(
+                    make_discovery(
+                        source="ssh_key",
+                        location=rel_str,
+                        primitive=algo,
+                        detail=f"PKCS#8 private key file ({algo})",
+                    )
+                )
+            elif re.search(r"(?m)^-----BEGIN ENCRYPTED PRIVATE KEY-----", text):
+                items.append(
+                    make_discovery(
+                        source="ssh_key",
+                        location=rel_str,
+                        primitive="encrypted-pkcs8-key",
+                        detail="Encrypted PKCS#8 private key file (verify algorithm manually)",
+                    )
+                )
+            else:
+                for header, (primitive, detail) in _PEM_KEY_HEADERS.items():
+                    if re.search(rf"(?m)^{re.escape(header)}", text):
+                        items.append(
+                            make_discovery(
+                                source="ssh_key",
+                                location=rel_str,
+                                primitive=primitive,
+                                detail=detail,
+                            )
+                        )
 
-        if suffix == ".pub" or lower_name == "authorized_keys":
-            items.extend(_scan_ssh_pub_text(file_path, text, base))
+            if suffix == ".pub" or lower_name == "authorized_keys":
+                items.extend(_scan_ssh_pub_text(file_path, text, base))
 
     return tuple(items)

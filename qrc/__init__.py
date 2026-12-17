@@ -1,13 +1,14 @@
 """Quantum Ready Commons: post-quantum readiness auditing for small organisations."""
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
 CBOM_SPEC_VERSION = "1.6"
 
 from .cbom import build_cbom, render_cbom
 from .classify import Category, Exposure, Finding, classify, list_primitives
-from .config import AssetPolicy, QrcConfig, load_config
+from .codescan import scan_source_text
+from .config import AssetPolicy, QrcConfig, load_config, render_starter_config
 from .diff import (
     DiffChange,
     DiffResult,
@@ -18,6 +19,7 @@ from .diff import (
     render_diff_text,
 )
 from .filescan import X509Info, parse_x509_der, parse_x509_metadata, scan_path
+from .htmlreport import render_badge_svg, render_html
 from .inventory import DiscoveryItem, make_discovery
 from .report import (
     AuditReport,
@@ -26,7 +28,15 @@ from .report import (
     render_markdown,
     render_text,
 )
-from .risk import Effort, Priority, RemediationItem, assess_item, build_remediation_plan
+from .risk import (
+    Effort,
+    Priority,
+    RemediationItem,
+    assess_item,
+    build_remediation_plan,
+    compute_readiness_score,
+)
+from .sarif import build_sarif, render_sarif
 from .scan import (
     InstalledPackage,
     ScanResult,
@@ -65,6 +75,7 @@ __all__ = [
     "parse_x509_der",
     "parse_x509_metadata",
     "scan_path",
+    "scan_source_text",
     "TLSProbeResult",
     "is_hybrid_pqc_group",
     "probe_tls_endpoint",
@@ -75,16 +86,22 @@ __all__ = [
     "RemediationItem",
     "assess_item",
     "build_remediation_plan",
+    "compute_readiness_score",
     "AuditReport",
     "exceeds_fail_threshold",
     "render_text",
     "render_markdown",
     "render_json",
+    "render_html",
+    "render_badge_svg",
     "build_cbom",
     "render_cbom",
+    "build_sarif",
+    "render_sarif",
     "AssetPolicy",
     "QrcConfig",
     "load_config",
+    "render_starter_config",
     "DiffChange",
     "DiffResult",
     "diff_reports",

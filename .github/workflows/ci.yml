@@ -30,3 +30,5 @@ jobs:
           qrc scan
           qrc audit --path . --format json > /dev/null
           qrc audit --path . --format cbom > /dev/null
+          qrc audit --path . --format sarif > /dev/null
+          qrc audit --path . --format html > /dev/null

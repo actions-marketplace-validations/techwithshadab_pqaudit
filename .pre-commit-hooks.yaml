@@ -1,0 +1,7 @@
+- id: qrc-audit
+  name: Quantum Ready Commons PQC Audit
+  description: Audit repository crypto usage and block P0 classically broken or active HNDL findings
+  entry: qrc audit --no-env --path . --fail-on p0
+  language: python
+  pass_filenames: false
+  always_run: true
