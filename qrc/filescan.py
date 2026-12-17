@@ -1,0 +1,590 @@
+"""Filesystem scanner for SSH keys, X.509 certificates, and dependency manifests."""
+
+from __future__ import annotations
+
+import base64
+import json
+from pathlib import Path
+import re
+import struct
+
+from .inventory import DiscoveryItem, make_discovery
+from .scan import CRYPTO_PACKAGE_HINTS, _normalize_name
+
+_SKIP_DIRS: frozenset[str] = frozenset({
+    ".git",
+    ".hg",
+    ".svn",
+    ".venv",
+    "venv",
+    "env",
+    "node_modules",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".tox",
+    "dist",
+    "build",
+    "target",
+})
+
+_MAX_FILE_BYTES = 1_048_576  # 1 MiB safety limit
+
+_PUBKEY_OIDS: dict[str, str] = {
+    "1.2.840.113549.1.1.1": "rsa",
+    "1.2.840.10045.2.1": "ecdsa",
+    "1.2.840.10040.4.1": "dsa",
+    "1.3.101.112": "ed25519",
+    "1.3.101.113": "ed448",
+    "1.3.101.110": "x25519",
+    "1.3.101.111": "x448",
+    "2.16.840.1.101.3.4.3.17": "ml-dsa-44",
+    "2.16.840.1.101.3.4.3.18": "ml-dsa-65",
+    "2.16.840.1.101.3.4.3.19": "ml-dsa-87",
+    "2.16.840.1.101.3.4.3.20": "slh-dsa",
+    "2.16.840.1.101.3.4.3.21": "slh-dsa",
+    "2.16.840.1.101.3.4.3.22": "slh-dsa",
+    "2.16.840.1.101.3.4.3.23": "slh-dsa",
+}
+
+_SIG_HASH_OIDS: dict[str, str] = {
+    "1.2.840.113549.1.1.4": "md5",
+    "1.2.840.113549.1.1.5": "sha-1",
+    "1.2.840.113549.1.1.11": "sha-256",
+    "1.2.840.113549.1.1.12": "sha-384",
+    "1.2.840.113549.1.1.13": "sha-512",
+    "1.2.840.10045.4.1": "sha-1",
+    "1.2.840.10045.4.3.2": "sha-256",
+    "1.2.840.10045.4.3.3": "sha-384",
+    "1.2.840.10045.4.3.4": "sha-512",
+}
+
+_SSH_KEY_TYPES: dict[str, str] = {
+    "ssh-rsa": "rsa",
+    "ssh-dss": "dsa",
+    "ecdsa-sha2-nistp256": "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384": "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521": "ecdsa-sha2-nistp521",
+    "ssh-ed25519": "ed25519",
+    "sk-ssh-ed25519@openssh.com": "ed25519",
+    "sk-ecdsa-sha2-nistp256@openssh.com": "ecdsa",
+}
+
+_PEM_KEY_HEADERS: dict[str, tuple[str, str]] = {
+    "-----BEGIN RSA PRIVATE KEY-----": ("rsa", "PEM RSA private key file"),
+    "-----BEGIN RSA PUBLIC KEY-----": ("rsa", "PEM RSA public key file"),
+    "-----BEGIN EC PRIVATE KEY-----": ("ecdsa", "PEM EC private key file"),
+    "-----BEGIN DSA PRIVATE KEY-----": ("dsa", "PEM DSA private key file"),
+}
+
+# Multi-ecosystem dependency hints
+_JS_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
+    "jsonwebtoken": ("rsa", "Node JWT signing library; review RS*/ES* asymmetric token algorithms"),
+    "jose": ("rsa", "Node JOSE library; review RSA/EC key exchange and signature algorithms"),
+    "node-rsa": ("rsa", "Node RSA library; vulnerable to Shor's algorithm"),
+    "node-forge": ("rsa", "Pure-JS TLS/RSA/X.509 library; audit RSA and classical TLS usage"),
+    "elliptic": ("ecdsa", "Pure-JS elliptic curve library; broken by Shor's algorithm"),
+    "ssh2": ("ecdh", "Node SSH2 client/server; check for hybrid post-quantum key exchange"),
+    "tweetnacl": ("ed25519", "NaCl bindings (Curve25519/Ed25519); plan asymmetric migration"),
+    "crypto-js": ("aes-128", "JS symmetric/hash library; audit AES key lengths and MD5/SHA-1 usage"),
+}
+
+_GO_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
+    "golang.org/x/crypto": ("ecdh", "Go extended crypto/SSH library; ensure Go 1.24+ ML-KEM support"),
+    "github.com/cloudflare/circl": ("x25519mlkem768", "Cloudflare CIRCL post-quantum crypto library"),
+    "github.com/golang-jwt/jwt": ("rsa", "Go JWT library; audit RSA/ECDSA token signing"),
+}
+
+_RUST_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
+    "rsa": ("rsa", "Rust RSA crate; vulnerable to Shor's algorithm"),
+    "p256": ("ecdsa", "Rust NIST P-256 crate; broken by Shor's algorithm"),
+    "p384": ("ecdsa", "Rust NIST P-384 crate; broken by Shor's algorithm"),
+    "ed25519-dalek": ("ed25519", "Rust Ed25519 crate; broken by Shor's algorithm"),
+    "x25519-dalek": ("x25519", "Rust X25519 crate; vulnerable to harvest-now-decrypt-later"),
+    "ring": ("ecdh", "Rust crypto crate; audit classical ECC/RSA usage"),
+    "rustls": ("ecdh", "Rust TLS stack; enable rustls post-quantum hybrid X25519MLKEM768 provider"),
+    "openssl": ("ecdh", "Rust OpenSSL bindings; upgrade OpenSSL to 3.5+ for native PQC"),
+    "ml-kem": ("ml-kem", "Rust ML-KEM (FIPS 203) post-quantum crate"),
+    "ml-dsa": ("ml-dsa", "Rust ML-DSA (FIPS 204) post-quantum crate"),
+    "pqcrypto": ("ml-kem", "Rust pqcrypto post-quantum crate"),
+}
+
+
+# --- Minimal ASN.1 DER parser (pure stdlib) ---
+
+
+def _read_der_tlv(data: bytes, offset: int) -> tuple[int, bytes, int]:
+    """Read one ASN.1 DER (tag, value_bytes, next_offset) element."""
+    if offset >= len(data):
+        raise ValueError("Unexpected end of DER data")
+    tag = data[offset]
+    offset += 1
+    if offset >= len(data):
+        raise ValueError("Truncated DER length")
+    first_len = data[offset]
+    offset += 1
+    if first_len < 0x80:
+        length = first_len
+    else:
+        num_octets = first_len & 0x7F
+        if num_octets == 0 or offset + num_octets > len(data):
+            raise ValueError("Unsupported or truncated DER length")
+        length = int.from_bytes(data[offset : offset + num_octets], "big")
+        offset += num_octets
+    end = offset + length
+    if end > len(data):
+        raise ValueError("DER element exceeds buffer")
+    return tag, data[offset:end], end
+
+
+def _iter_der_children(seq_bytes: bytes) -> list[tuple[int, bytes]]:
+    children: list[tuple[int, bytes]] = []
+    offset = 0
+    while offset < len(seq_bytes):
+        tag, val, offset = _read_der_tlv(seq_bytes, offset)
+        children.append((tag, val))
+    return children
+
+
+def _decode_oid(oid_bytes: bytes) -> str:
+    if not oid_bytes:
+        raise ValueError("Empty OID")
+    first = oid_bytes[0]
+    arcs = [first // 40, first % 40]
+    value = 0
+    for b in oid_bytes[1:]:
+        value = (value << 7) | (b & 0x7F)
+        if not (b & 0x80):
+            arcs.append(value)
+            value = 0
+    return ".".join(str(a) for a in arcs)
+
+
+def parse_x509_der(der: bytes) -> tuple[str | None, int | None, str | None]:
+    """Extract (public_key_primitive, key_bits, signature_hash_primitive) from X.509 DER."""
+    try:
+        tag, cert_body, _ = _read_der_tlv(der, 0)
+        if tag != 0x30:
+            return (None, None, None)
+        cert_fields = _iter_der_children(cert_body)
+        if len(cert_fields) < 2:
+            return (None, None, None)
+
+        tbs_tag, tbs_body = cert_fields[0]
+        sig_alg_tag, sig_alg_body = cert_fields[1]
+
+        sig_hash: str | None = None
+        if sig_alg_tag == 0x30:
+            sig_children = _iter_der_children(sig_alg_body)
+            if sig_children and sig_children[0][0] == 0x06:
+                sig_oid = _decode_oid(sig_children[0][1])
+                sig_hash = _SIG_HASH_OIDS.get(sig_oid)
+
+        pubkey_primitive: str | None = None
+        key_bits: int | None = None
+        if tbs_tag == 0x30:
+            tbs_fields = _iter_der_children(tbs_body)
+            spki_index = 6 if (tbs_fields and tbs_fields[0][0] == 0xA0) else 5
+            if len(tbs_fields) > spki_index and tbs_fields[spki_index][0] == 0x30:
+                spki_fields = _iter_der_children(tbs_fields[spki_index][1])
+                if spki_fields and spki_fields[0][0] == 0x30:
+                    alg_children = _iter_der_children(spki_fields[0][1])
+                    if alg_children and alg_children[0][0] == 0x06:
+                        pk_oid = _decode_oid(alg_children[0][1])
+                        pubkey_primitive = _PUBKEY_OIDS.get(pk_oid, pk_oid)
+                        if pubkey_primitive == "rsa" and len(spki_fields) >= 2 and spki_fields[1][0] == 0x03:
+                            key_bits = _extract_rsa_bit_length(spki_fields[1][1])
+
+        return (pubkey_primitive, key_bits, sig_hash)
+    except ValueError:
+        return (None, None, None)
+
+
+def _extract_rsa_bit_length(bit_string_bytes: bytes) -> int | None:
+    if len(bit_string_bytes) < 2 or bit_string_bytes[0] != 0:
+        return None
+    try:
+        tag, rsa_seq, _ = _read_der_tlv(bit_string_bytes[1:], 0)
+        if tag != 0x30:
+            return None
+        rsa_fields = _iter_der_children(rsa_seq)
+        if not rsa_fields or rsa_fields[0][0] != 0x02:
+            return None
+        modulus = int.from_bytes(rsa_fields[0][1], "big")
+        return modulus.bit_length() or None
+    except ValueError:
+        return None
+
+
+# --- SSH & PEM file parsing ---
+
+
+def _ssh_rsa_bits(b64_blob: str) -> int | None:
+    try:
+        raw = base64.b64decode(b64_blob, validate=True)
+        pos = 0
+        for _ in range(3):
+            if pos + 4 > len(raw):
+                return None
+            length = struct.unpack(">I", raw[pos : pos + 4])[0]
+            pos += 4
+            if pos + length > len(raw):
+                return None
+            field = raw[pos : pos + length]
+            pos += length
+        modulus = int.from_bytes(field, "big")
+        return modulus.bit_length() or None
+    except Exception:
+        return None
+
+
+def _parse_openssh_private_key_type(pem_text: str) -> str | None:
+    """Extract only the unencrypted public key algorithm string from OpenSSH key headers."""
+    lines = [
+        line.strip()
+        for line in pem_text.splitlines()
+        if line.strip() and not line.strip().startswith("-----")
+    ]
+    if not lines:
+        return None
+    try:
+        raw = base64.b64decode("".join(lines))
+    except Exception:
+        return None
+    magic = b"openssh-key-v1\x00"
+    if not raw.startswith(magic):
+        return None
+    # Skip magic + ciphername + kdfname + kdfoptions + num_keys, then read pubkey blob's algorithm
+    pos = len(magic)
+    try:
+        for _ in range(3):
+            length = struct.unpack(">I", raw[pos : pos + 4])[0]
+            pos += 4 + length
+        num_keys = struct.unpack(">I", raw[pos : pos + 4])[0]
+        pos += 4
+        if num_keys < 1:
+            return None
+        pubkey_len = struct.unpack(">I", raw[pos : pos + 4])[0]
+        pos += 4
+        pubkey_blob = raw[pos : pos + pubkey_len]
+        algo_len = struct.unpack(">I", pubkey_blob[:4])[0]
+        algo = pubkey_blob[4 : 4 + algo_len].decode("ascii", errors="ignore")
+        return _SSH_KEY_TYPES.get(algo)
+    except Exception:
+        return None
+
+
+def _scan_pem_certificates(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    blocks = re.findall(
+        r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----",
+        text,
+        flags=re.DOTALL,
+    )
+    for idx, block in enumerate(blocks):
+        try:
+            der = base64.b64decode("".join(block.split()), validate=True)
+        except Exception:
+            continue
+        pk_algo, key_bits, sig_hash = parse_x509_der(der)
+        suffix = f"#{idx + 1}" if len(blocks) > 1 else ""
+        loc = f"{rel}{suffix}"
+        if pk_algo:
+            bits_note = f"-{key_bits}" if key_bits else ""
+            items.append(
+                make_discovery(
+                    source="certificate",
+                    location=loc,
+                    primitive=pk_algo,
+                    detail=f"X.509 certificate public key ({pk_algo.upper()}{bits_note})",
+                    internet_facing=True,
+                )
+            )
+        if sig_hash in ("md5", "sha-1"):
+            items.append(
+                make_discovery(
+                    source="certificate",
+                    location=loc,
+                    primitive=sig_hash,
+                    detail=f"X.509 certificate signed with weak digest ({sig_hash.upper()})",
+                    internet_facing=True,
+                )
+            )
+    return items
+
+
+def _scan_ssh_pub_text(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        # Handle authorized_keys options prefix before the key type
+        key_type = None
+        blob = None
+        for i, part in enumerate(parts):
+            if part in _SSH_KEY_TYPES:
+                key_type = part
+                if i + 1 < len(parts):
+                    blob = parts[i + 1]
+                break
+        if not key_type:
+            continue
+        primitive = _SSH_KEY_TYPES[key_type]
+        bits_note = ""
+        if key_type == "ssh-rsa" and blob:
+            bits = _ssh_rsa_bits(blob)
+            if bits:
+                bits_note = f" ({bits}-bit)"
+        loc = f"{rel}:{line_no}" if line_no > 1 else rel
+        items.append(
+            make_discovery(
+                source="ssh_key",
+                location=loc,
+                primitive=primitive,
+                detail=f"SSH public key ({key_type}{bits_note})",
+            )
+        )
+    return items
+
+
+# --- Dependency manifest parsers ---
+
+
+def _parse_requirements_txt(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    seen: set[str] = set()
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line or line.startswith("-"):
+            continue
+        match = re.match(r"^([A-Za-z0-9_.-]+)", line)
+        if not match:
+            continue
+        pkg = _normalize_name(match.group(1))
+        if pkg in seen or pkg not in CRYPTO_PACKAGE_HINTS:
+            continue
+        seen.add(pkg)
+        primitive, note = CRYPTO_PACKAGE_HINTS[pkg]
+        items.append(
+            make_discovery(
+                source="manifest",
+                location=f"{rel} ({pkg})",
+                primitive=primitive,
+                detail=f"Python dependency `{pkg}`: {note}",
+            )
+        )
+    return items
+
+
+def _parse_pyproject_toml(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    deps: list[str] = []
+    try:
+        import tomllib  # Python 3.11+
+
+        data = tomllib.loads(text)
+        project = data.get("project", {})
+        deps.extend(project.get("dependencies", []) or [])
+        for group in (project.get("optional-dependencies", {}) or {}).values():
+            deps.extend(group or [])
+        poetry = (data.get("tool", {}) or {}).get("poetry", {}) or {}
+        for section in ("dependencies", "dev-dependencies"):
+            deps.extend((poetry.get(section, {}) or {}).keys())
+    except Exception:
+        # Python 3.10 fallback: match quoted requirement strings
+        deps.extend(re.findall(r'["\']([A-Za-z0-9_.-]+)(?:[\s<>=!~;\[]|["\'])', text))
+
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    seen: set[str] = set()
+    for dep in deps:
+        match = re.match(r"^([A-Za-z0-9_.-]+)", str(dep).strip())
+        if not match:
+            continue
+        pkg = _normalize_name(match.group(1))
+        if pkg in seen or pkg not in CRYPTO_PACKAGE_HINTS:
+            continue
+        seen.add(pkg)
+        primitive, note = CRYPTO_PACKAGE_HINTS[pkg]
+        items.append(
+            make_discovery(
+                source="manifest",
+                location=f"{rel} ({pkg})",
+                primitive=primitive,
+                detail=f"Python dependency `{pkg}`: {note}",
+            )
+        )
+    return items
+
+
+def _parse_package_json(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    try:
+        data = json.loads(text)
+    except Exception:
+        return []
+    if not isinstance(data, dict):
+        return []
+    deps: dict[str, object] = {}
+    for section in ("dependencies", "devDependencies", "optionalDependencies"):
+        sec = data.get(section)
+        if isinstance(sec, dict):
+            deps.update(sec)
+
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    for pkg in sorted(deps):
+        key = pkg.lower()
+        if key in _JS_CRYPTO_DEPS:
+            primitive, note = _JS_CRYPTO_DEPS[key]
+            items.append(
+                make_discovery(
+                    source="manifest",
+                    location=f"{rel} ({pkg})",
+                    primitive=primitive,
+                    detail=f"Node dependency `{pkg}`: {note}",
+                )
+            )
+    return items
+
+
+def _parse_go_mod(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    for mod, (primitive, note) in _GO_CRYPTO_DEPS.items():
+        if mod in text:
+            items.append(
+                make_discovery(
+                    source="manifest",
+                    location=f"{rel} ({mod})",
+                    primitive=primitive,
+                    detail=f"Go dependency `{mod}`: {note}",
+                )
+            )
+    return items
+
+
+def _parse_cargo_toml(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    seen: set[str] = set()
+    for crate, (primitive, note) in _RUST_CRYPTO_DEPS.items():
+        if re.search(rf"(?m)^\s*{re.escape(crate)}\s*=", text) and crate not in seen:
+            seen.add(crate)
+            items.append(
+                make_discovery(
+                    source="manifest",
+                    location=f"{rel} ({crate})",
+                    primitive=primitive,
+                    detail=f"Rust dependency `{crate}`: {note}",
+                )
+            )
+    return items
+
+
+def _relpath(path: Path, base: Path) -> str:
+    try:
+        return str(path.relative_to(base))
+    except ValueError:
+        return str(path)
+
+
+def _iter_files(root: Path) -> list[Path]:
+    if root.is_file():
+        return [root]
+    found: list[Path] = []
+    for entry in sorted(root.iterdir()):
+        if entry.is_symlink():
+            continue
+        if entry.is_dir():
+            if entry.name in _SKIP_DIRS:
+                continue
+            found.extend(_iter_files(entry))
+        elif entry.is_file():
+            found.append(entry)
+    return found
+
+
+def scan_path(target: str | Path) -> tuple[DiscoveryItem, ...]:
+    """Scan a directory or file for SSH keys, X.509 certificates, and crypto manifests."""
+    root = Path(target).resolve()
+    if not root.exists():
+        raise FileNotFoundError(f"Scan path does not exist: {target}")
+
+    base = root if root.is_dir() else root.parent
+    items: list[DiscoveryItem] = []
+
+    for file_path in _iter_files(root):
+        try:
+            if file_path.stat().st_size > _MAX_FILE_BYTES:
+                continue
+        except OSError:
+            continue
+
+        name = file_path.name
+        lower_name = name.lower()
+        suffix = file_path.suffix.lower()
+
+        is_manifest = (
+            lower_name == "pyproject.toml"
+            or lower_name == "package.json"
+            or lower_name == "go.mod"
+            or lower_name == "cargo.toml"
+            or (lower_name.startswith("requirements") and lower_name.endswith(".txt"))
+        )
+        is_key_or_cert = (
+            suffix in {".pem", ".crt", ".cer", ".pub", ".key"}
+            or lower_name in {"authorized_keys", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
+        )
+
+        if not (is_manifest or is_key_or_cert):
+            continue
+
+        try:
+            text = file_path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+
+        if lower_name == "pyproject.toml":
+            items.extend(_parse_pyproject_toml(file_path, text, base))
+        elif lower_name == "package.json":
+            items.extend(_parse_package_json(file_path, text, base))
+        elif lower_name == "go.mod":
+            items.extend(_parse_go_mod(file_path, text, base))
+        elif lower_name == "cargo.toml":
+            items.extend(_parse_cargo_toml(file_path, text, base))
+        elif lower_name.startswith("requirements") and lower_name.endswith(".txt"):
+            items.extend(_parse_requirements_txt(file_path, text, base))
+
+        if "-----BEGIN CERTIFICATE-----" in text:
+            items.extend(_scan_pem_certificates(file_path, text, base))
+
+        if "-----BEGIN OPENSSH PRIVATE KEY-----" in text:
+            algo = _parse_openssh_private_key_type(text) or "unknown-ssh-key"
+            items.append(
+                make_discovery(
+                    source="ssh_key",
+                    location=_relpath(file_path, base),
+                    primitive=algo,
+                    detail=f"OpenSSH private key file ({algo})",
+                )
+            )
+        else:
+            for header, (primitive, detail) in _PEM_KEY_HEADERS.items():
+                if header in text:
+                    items.append(
+                        make_discovery(
+                            source="ssh_key",
+                            location=_relpath(file_path, base),
+                            primitive=primitive,
+                            detail=detail,
+                        )
+                    )
+
+        if suffix == ".pub" or lower_name == "authorized_keys":
+            items.extend(_scan_ssh_pub_text(file_path, text, base))
+
+    return tuple(items)

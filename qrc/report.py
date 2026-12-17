@@ -1,0 +1,187 @@
+"""Audit report aggregation and rendering (text, Markdown, JSON)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+from typing import Any
+
+from . import __version__
+from .risk import Priority, RemediationItem
+from .scan import ScanResult
+from .tls import TLSProbeResult
+
+
+@dataclass(frozen=True)
+class AuditReport:
+    environment: ScanResult
+    data_lifetime_years: float
+    quantum_horizon_years: float
+    plan: tuple[RemediationItem, ...]
+    scanned_paths: tuple[str, ...] = ()
+    tls_probes: tuple[TLSProbeResult, ...] = ()
+
+    def summary_counts(self) -> dict[str, int]:
+        counts = {p.value: 0 for p in Priority}
+        for entry in self.plan:
+            counts[entry.priority.value] += 1
+        return counts
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tool": "quantum-ready-commons",
+            "version": __version__,
+            "parameters": {
+                "data_lifetime_years": self.data_lifetime_years,
+                "quantum_horizon_years": self.quantum_horizon_years,
+                "scanned_paths": list(self.scanned_paths),
+            },
+            "environment": self.environment.to_dict(),
+            "tls_probes": [probe.to_dict() for probe in self.tls_probes],
+            "summary": self.summary_counts(),
+            "remediation_plan": [entry.to_dict() for entry in self.plan],
+        }
+
+
+def exceeds_fail_threshold(
+    plan: tuple[RemediationItem, ...],
+    fail_on: str | None,
+) -> bool:
+    """Return True if any remediation item meets or exceeds the given priority threshold."""
+    if not fail_on:
+        return False
+    threshold = Priority[fail_on.upper()]
+    return any(entry.priority.rank <= threshold.rank for entry in plan)
+
+
+def render_json(report: AuditReport) -> str:
+    return json.dumps(report.to_dict(), indent=2)
+
+
+def render_text(report: AuditReport) -> str:
+    counts = report.summary_counts()
+    lines: list[str] = [
+        f"Quantum Ready Commons Audit (v{__version__})",
+        "=" * 48,
+        f"Python: {report.environment.python_version}",
+    ]
+    if report.environment.openssl_version:
+        lines.append(f"SSL library: {report.environment.openssl_version}")
+    lines.append(
+        f"Risk model: data lifetime {report.data_lifetime_years:g}y | "
+        f"quantum horizon {report.quantum_horizon_years:g}y"
+    )
+    if report.scanned_paths:
+        lines.append(f"Scanned paths: {', '.join(report.scanned_paths)}")
+
+    for probe in report.tls_probes:
+        if probe.error:
+            lines.append(f"TLS probe {probe.host}:{probe.port}: ERROR ({probe.error})")
+        else:
+            lines.append(
+                f"TLS probe {probe.host}:{probe.port}: "
+                f"{probe.protocol or 'unknown'} / {probe.cipher_name or 'unknown'}"
+            )
+
+    lines.append("")
+    lines.append(
+        "Summary: "
+        f"P0={counts['P0']}  P1={counts['P1']}  P2={counts['P2']}  "
+        f"P3={counts['P3']}  OK={counts['OK']}"
+    )
+    lines.append("")
+
+    actionable = [entry for entry in report.plan if entry.priority is not Priority.OK]
+    acceptable = [entry for entry in report.plan if entry.priority is Priority.OK]
+
+    if not actionable:
+        lines.append("No actionable quantum-readiness findings.")
+    else:
+        lines.append("Prioritised Remediation Plan (quickest high-risk wins first):")
+        for idx, entry in enumerate(actionable, start=1):
+            d = entry.item
+            hndl_tag = " [HNDL]" if entry.hndl_at_risk else ""
+            lines.append(
+                f"  {idx}. [{entry.priority.label}{hndl_tag}] {d.finding.primitive} "
+                f"at {d.location} ({d.source})"
+            )
+            lines.append(f"     Detail: {d.detail}")
+            lines.append(f"     Why:    {entry.reason}")
+            lines.append(f"     Effort: {entry.effort.estimate}")
+            lines.append(f"     Action: {entry.next_step}")
+
+    if acceptable:
+        lines.append("")
+        lines.append(f"Acceptable / Post-Quantum Ready ({len(acceptable)}):")
+        for entry in acceptable:
+            d = entry.item
+            lines.append(f"  - {d.finding.primitive} at {d.location} ({d.detail})")
+
+    return "\n".join(lines)
+
+
+def render_markdown(report: AuditReport) -> str:
+    counts = report.summary_counts()
+    lines: list[str] = [
+        f"# Quantum Ready Commons — Post-Quantum Readiness Audit (v{__version__})",
+        "",
+        "## Scope & Parameters",
+        "",
+        f"- **Python:** `{report.environment.python_version}`",
+        f"- **SSL library:** `{report.environment.openssl_version or 'unavailable'}`",
+        f"- **Data confidentiality lifetime (X):** `{report.data_lifetime_years:g}` years",
+        f"- **Quantum horizon estimate (Z):** `{report.quantum_horizon_years:g}` years",
+    ]
+    if report.scanned_paths:
+        lines.append(f"- **Scanned paths:** {', '.join(f'`{p}`' for p in report.scanned_paths)}")
+    if report.tls_probes:
+        probe_summary = ", ".join(
+            f"`{p.host}:{p.port}` ({p.protocol or 'error'})" for p in report.tls_probes
+        )
+        lines.append(f"- **TLS endpoints:** {probe_summary}")
+
+    lines.extend([
+        "",
+        "## Executive Summary",
+        "",
+        "| Priority | Count | Meaning |",
+        "|---|---:|---|",
+        f"| **P0** | {counts['P0']} | Immediate (classically broken or active internet-facing HNDL) |",
+        f"| **P1** | {counts['P1']} | Near-term (Shor-broken or HNDL-exposed assets) |",
+        f"| **P2** | {counts['P2']} | Planned (scheduled migration or manual review) |",
+        f"| **P3** | {counts['P3']} | Monitor (Grover-weakened, short-lived data) |",
+        f"| **OK** | {counts['OK']} | Acceptable / post-quantum ready |",
+        "",
+        "## Prioritised Remediation Plan",
+        "",
+    ])
+
+    actionable = [entry for entry in report.plan if entry.priority is not Priority.OK]
+    if not actionable:
+        lines.append("No actionable quantum-readiness findings were detected.")
+    else:
+        lines.extend([
+            "| # | Priority | Asset | Primitive | Exposure | Effort | Recommended Action |",
+            "|---:|---|---|---|---|---|---|",
+        ])
+        for idx, entry in enumerate(actionable, start=1):
+            d = entry.item
+            hndl = " (HNDL)" if entry.hndl_at_risk else ""
+            lines.append(
+                f"| {idx} | **{entry.priority.value}**{hndl} | `{d.location}` | "
+                f"{d.finding.primitive} | `{d.finding.exposure.value}` | "
+                f"{entry.effort.value.capitalize()} | {entry.next_step} |"
+            )
+
+    acceptable = [entry for entry in report.plan if entry.priority is Priority.OK]
+    if acceptable:
+        lines.extend([
+            "",
+            "## Post-Quantum Ready / Acceptable Assets",
+            "",
+        ])
+        for entry in acceptable:
+            d = entry.item
+            lines.append(f"- **{d.finding.primitive}** (`{d.location}`): {d.detail}")
+
+    return "\n".join(lines)
