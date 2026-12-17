@@ -74,12 +74,12 @@ Before Milestone 1, the repository contained an initial scaffold (`qrc/classify.
 - [x] Optional deep TLS group inspection (detecting hybrid `X25519MLKEM768` key share negotiation in `qrc/tls.py`)
 - [x] Certificate chain validation & expiry alerting (`parse_x509_metadata` UTCTime/GeneralizedTime expiry checks & `P0`/`P1` escalation)
 
-### Milestone 5 — Small-Org Playbooks & Continuous Tracking (`v0.5.0` — Planned)
+### Milestone 5 — Small-Org Playbooks & Continuous Tracking (`v0.5.0`)
 **Goal:** Help organisations track migration progress quarter over quarter.
 
-- [ ] Baseline snapshot diffing (`qrc diff baseline.json current.json`) to track remediation burn-down
-- [ ] Actionable small-org migration guides in `docs/playbooks/` (OpenSSH hybrid KEX, Cloudflare/Caddy/Nginx PQC TLS, database/backup AES-256 migration)
-- [ ] Configuration file (`qrc.toml`) for per-asset confidentiality lifetimes (e.g., patient records: 25 years, marketing site: 1 year)
+- [x] Baseline snapshot diffing (`qrc diff baseline.json current.json` in `qrc/diff.py`, with `--fail-on-regression`) to track remediation burn-down
+- [x] Actionable small-org migration guides in `docs/playbooks/` (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
+- [x] Configuration file (`qrc.toml`, `qrc/config.py`) for per-asset confidentiality lifetimes (e.g., patient records: 25 years, marketing site: 1 year)
 
 ### Milestone 6 — v1.0 Stability (`v1.0.0` — Planned)
 - [ ] Stable public Python API and versioned JSON/CBOM schema

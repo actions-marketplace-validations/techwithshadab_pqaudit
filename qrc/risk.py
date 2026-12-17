@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
@@ -249,6 +250,7 @@ def build_remediation_plan(
     *,
     data_lifetime_years: float = 5.0,
     quantum_horizon_years: float = 10.0,
+    lifetime_resolver: Callable[[str], float] | None = None,
 ) -> tuple[RemediationItem, ...]:
     """Score, deduplicate, and rank discovered items from highest priority to lowest."""
     # Deduplicate by (source, location, canonical primitive)
@@ -261,7 +263,11 @@ def build_remediation_plan(
     assessed = [
         assess_item(
             item,
-            data_lifetime_years=data_lifetime_years,
+            data_lifetime_years=(
+                lifetime_resolver(item.location)
+                if lifetime_resolver is not None
+                else data_lifetime_years
+            ),
             quantum_horizon_years=quantum_horizon_years,
         )
         for item in unique.values()

@@ -10,6 +10,13 @@ import sys
 from . import __version__
 from .cbom import render_cbom
 from .classify import classify, list_primitives
+from .config import QrcConfig, load_config
+from .diff import (
+    diff_report_files,
+    render_diff_json,
+    render_diff_markdown,
+    render_diff_text,
+)
 from .filescan import scan_path
 from .inventory import DiscoveryItem
 from .report import (
@@ -109,36 +116,61 @@ def _run_scan(args: argparse.Namespace) -> int:
 
 
 def _run_audit(args: argparse.Namespace) -> int:
+    cfg = QrcConfig()
+    if args.config:
+        try:
+            cfg = load_config(args.config)
+        except FileNotFoundError as exc:
+            print(f"audit: {exc}", file=sys.stderr)
+            return 2
+    elif Path("qrc.toml").is_file():
+        cfg = load_config("qrc.toml")
+
+    paths = list(cfg.paths) + list(args.path)
+    hosts = list(cfg.hosts) + list(args.host)
+    no_env = args.no_env or cfg.no_env
+    data_lifetime = (
+        args.data_lifetime if args.data_lifetime is not None else cfg.data_lifetime_years
+    )
+    horizon = args.horizon if args.horizon is not None else cfg.quantum_horizon_years
+    fail_on = args.fail_on or cfg.fail_on
+
     env_result = scan_environment()
     discoveries: list[DiscoveryItem] = []
     tls_probes: list[TLSProbeResult] = []
 
-    if not args.no_env:
+    if not no_env:
         discoveries.extend(discover_environment())
 
-    for path_str in args.path:
+    for path_str in paths:
         try:
             discoveries.extend(scan_path(path_str))
         except FileNotFoundError as exc:
             print(f"audit: {exc}", file=sys.stderr)
             return 2
 
-    for target in args.host:
+    for target in hosts:
         probe, tls_items = discover_tls_endpoint(target, timeout=args.timeout)
         tls_probes.append(probe)
         discoveries.extend(tls_items)
 
+    resolver = (
+        (lambda loc: cfg.resolve_data_lifetime(loc, default_override=data_lifetime))
+        if cfg.assets
+        else None
+    )
     plan = build_remediation_plan(
         discoveries,
-        data_lifetime_years=args.data_lifetime,
-        quantum_horizon_years=args.horizon,
+        data_lifetime_years=data_lifetime,
+        quantum_horizon_years=horizon,
+        lifetime_resolver=resolver,
     )
     report = AuditReport(
         environment=env_result,
-        data_lifetime_years=args.data_lifetime,
-        quantum_horizon_years=args.horizon,
+        data_lifetime_years=data_lifetime,
+        quantum_horizon_years=horizon,
         plan=plan,
-        scanned_paths=tuple(args.path),
+        scanned_paths=tuple(paths),
         tls_probes=tuple(tls_probes),
     )
 
@@ -159,7 +191,26 @@ def _run_audit(args: argparse.Namespace) -> int:
     else:
         print(rendered)
 
-    if exceeds_fail_threshold(plan, args.fail_on):
+    if exceeds_fail_threshold(plan, fail_on):
+        return 2
+    return 0
+
+
+def _run_diff(args: argparse.Namespace) -> int:
+    try:
+        result = diff_report_files(args.baseline, args.current)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        print(f"diff: {exc}", file=sys.stderr)
+        return 2
+
+    if args.format == "json":
+        print(render_diff_json(result))
+    elif args.format == "markdown":
+        print(render_diff_markdown(result))
+    else:
+        print(render_diff_text(result))
+
+    if args.fail_on_regression and result.has_regressions:
         return 2
     return 0
 
@@ -215,16 +266,20 @@ def main(argv: list[str] | None = None) -> int:
         help="Skip scanning the local Python runtime and installed packages",
     )
     a.add_argument(
+        "--config",
+        help="Path to qrc.toml configuration file (auto-detected in current directory if present)",
+    )
+    a.add_argument(
         "--data-lifetime",
         type=float,
-        default=5.0,
-        help="Years data must remain confidential (Mosca's X, default: 5)",
+        default=None,
+        help="Years data must remain confidential (Mosca's X, default: 5 or qrc.toml value)",
     )
     a.add_argument(
         "--horizon",
         type=float,
-        default=10.0,
-        help="Estimated years to a cryptographically relevant quantum computer (Mosca's Z, default: 10)",
+        default=None,
+        help="Estimated years to a CRQC (Mosca's Z, default: 10 or qrc.toml value)",
     )
     a.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
     a.add_argument(
@@ -240,6 +295,24 @@ def main(argv: list[str] | None = None) -> int:
         help="Exit with code 2 if any finding meets or exceeds this priority (for CI)",
     )
 
+    d = sub.add_parser(
+        "diff",
+        help="Compare two JSON audit snapshots to track remediation burn-down",
+    )
+    d.add_argument("baseline", help="Path to earlier JSON audit report")
+    d.add_argument("current", help="Path to newer JSON audit report")
+    d.add_argument(
+        "--format",
+        choices=("text", "markdown", "json"),
+        default="text",
+        help="Diff output format",
+    )
+    d.add_argument(
+        "--fail-on-regression",
+        action="store_true",
+        help="Exit with code 2 if new or worsened actionable findings are detected",
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "classify":
@@ -248,5 +321,7 @@ def main(argv: list[str] | None = None) -> int:
         return _run_scan(args)
     if args.command == "audit":
         return _run_audit(args)
+    if args.command == "diff":
+        return _run_diff(args)
 
     return 1

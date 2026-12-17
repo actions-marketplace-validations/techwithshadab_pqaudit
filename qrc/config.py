@@ -1,0 +1,151 @@
+"""Configuration loader for qrc.toml (per-asset confidentiality lifetimes and audit defaults)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from fnmatch import fnmatch
+from pathlib import Path
+import re
+from typing import Any
+
+
+@dataclass(frozen=True)
+class AssetPolicy:
+    pattern: str
+    data_lifetime_years: float
+
+
+@dataclass(frozen=True)
+class QrcConfig:
+    data_lifetime_years: float = 5.0
+    quantum_horizon_years: float = 10.0
+    paths: tuple[str, ...] = ()
+    hosts: tuple[str, ...] = ()
+    fail_on: str | None = None
+    no_env: bool = False
+    assets: tuple[AssetPolicy, ...] = field(default_factory=tuple)
+
+    def resolve_data_lifetime(self, location: str, default_override: float | None = None) -> float:
+        """Return per-asset data lifetime matching location, or default."""
+        base = self.data_lifetime_years if default_override is None else default_override
+        best: AssetPolicy | None = None
+        for policy in self.assets:
+            if fnmatch(location, policy.pattern) or location == policy.pattern:
+                if best is None or len(policy.pattern) > len(best.pattern):
+                    best = policy
+        return best.data_lifetime_years if best is not None else base
+
+
+def _parse_toml_fallback(text: str) -> dict[str, Any]:
+    """Minimal TOML subset parser for Python 3.10 compatibility (tables, scalars, string arrays)."""
+    root: dict[str, Any] = {}
+    current: dict[str, Any] = root
+
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        # Strip inline comment outside quotes
+        in_quote = False
+        cleaned_chars: list[str] = []
+        for ch in line:
+            if ch == '"':
+                in_quote = not in_quote
+            elif ch == "#" and not in_quote:
+                break
+            cleaned_chars.append(ch)
+        line = "".join(cleaned_chars).strip()
+        if not line:
+            continue
+
+        if line.startswith("[") and line.endswith("]"):
+            header = line[1:-1].strip()
+            # Split dotted keys respecting quoted segments like assets."foo.bar:443"
+            parts = [
+                m.group(1) if m.group(1) is not None else m.group(2)
+                for m in re.finditer(r'"([^"]+)"|([^.\s]+)', header)
+            ]
+            target = root
+            for part in parts:
+                target = target.setdefault(part, {})
+            current = target
+            continue
+
+        if "=" in line:
+            key_raw, val_raw = line.split("=", 1)
+            key = key_raw.strip().strip('"')
+            val = val_raw.strip()
+            current[key] = _parse_toml_value(val)
+
+    return root
+
+
+def _parse_toml_value(val: str) -> Any:
+    if val.startswith('"') and val.endswith('"'):
+        return val[1:-1]
+    if val.startswith("'") and val.endswith("'"):
+        return val[1:-1]
+    if val == "true":
+        return True
+    if val == "false":
+        return False
+    if val.startswith("[") and val.endswith("]"):
+        inner = val[1:-1].strip()
+        if not inner:
+            return []
+        return [
+            item.strip().strip('"').strip("'")
+            for item in inner.split(",")
+            if item.strip()
+        ]
+    try:
+        return float(val) if "." in val else int(val)
+    except ValueError:
+        return val
+
+
+def _loads_toml(text: str) -> dict[str, Any]:
+    try:
+        import tomllib  # Python 3.11+
+
+        return tomllib.loads(text)
+    except ImportError:
+        return _parse_toml_fallback(text)
+
+
+def load_config(path: str | Path) -> QrcConfig:
+    """Load a qrc.toml configuration file into a QrcConfig."""
+    cfg_path = Path(path)
+    if not cfg_path.exists():
+        raise FileNotFoundError(f"Config file not found: {path}")
+    data = _loads_toml(cfg_path.read_text(encoding="utf-8"))
+
+    audit = data.get("audit", {}) if isinstance(data.get("audit"), dict) else {}
+    assets_raw = data.get("assets", {}) if isinstance(data.get("assets"), dict) else {}
+
+    asset_policies: list[AssetPolicy] = []
+    for pattern, settings in assets_raw.items():
+        if isinstance(settings, dict) and "data_lifetime_years" in settings:
+            asset_policies.append(
+                AssetPolicy(
+                    pattern=str(pattern),
+                    data_lifetime_years=float(settings["data_lifetime_years"]),
+                )
+            )
+        elif isinstance(settings, (int, float)):
+            asset_policies.append(
+                AssetPolicy(pattern=str(pattern), data_lifetime_years=float(settings))
+            )
+
+    fail_on_raw = audit.get("fail_on")
+    fail_on = str(fail_on_raw).lower() if fail_on_raw else None
+
+    return QrcConfig(
+        data_lifetime_years=float(audit.get("data_lifetime_years", 5.0)),
+        quantum_horizon_years=float(audit.get("quantum_horizon_years", 10.0)),
+        paths=tuple(str(p) for p in (audit.get("paths") or ())),
+        hosts=tuple(str(h) for h in (audit.get("hosts") or ())),
+        fail_on=fail_on,
+        no_env=bool(audit.get("no_env", False)),
+        assets=tuple(asset_policies),
+    )
