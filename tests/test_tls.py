@@ -67,3 +67,40 @@ def test_discoveries_from_tls_probe():
         error="timed out",
     )
     assert discoveries_from_tls_probe(err_probe) == ()
+
+
+def test_tls_hybrid_pqc_group_and_legacy_protocol():
+    pqc_probe = TLSProbeResult(
+        host="pqc.example",
+        port=443,
+        protocol="TLSv1.3",
+        cipher_name="TLS_AES_256_GCM_SHA384",
+        cipher_bits=256,
+        negotiated_group="X25519MLKEM768",
+        cert_subject="commonName=pqc.example",
+        cert_not_after="Dec 31 23:59:59 2028 GMT",
+        cert_key_algorithm="ecdsa",
+        cert_key_bits=None,
+        cert_sig_hash="sha-384",
+    )
+    items = discoveries_from_tls_probe(pqc_probe)
+    prims = {i.finding.primitive: i.finding.exposure for i in items}
+    assert prims["Hybrid X25519MLKEM768"] is Exposure.ACCEPTABLE
+    assert "ECDH" not in prims
+
+    legacy_probe = TLSProbeResult(
+        host="legacy.example",
+        port=443,
+        protocol="TLSv1.1",
+        cipher_name="ECDHE-RSA-AES128-GCM-SHA256",
+        cipher_bits=128,
+        cert_subject="commonName=legacy.example",
+        cert_not_after="Jan 01 00:00:00 2020 GMT",
+        cert_expired=True,
+        cert_key_algorithm="rsa",
+        cert_key_bits=2048,
+        cert_sig_hash="sha-256",
+    )
+    legacy_items = discoveries_from_tls_probe(legacy_probe)
+    assert any("Deprecated TLS protocol" in i.detail for i in legacy_items)
+    assert any("EXPIRED" in i.detail for i in legacy_items)

@@ -86,8 +86,10 @@ class RemediationItem:
 
 
 def _estimate_effort(item: DiscoveryItem) -> Effort:
-    if item.finding.exposure is Exposure.ACCEPTABLE:
+    if item.finding.exposure is Exposure.ACCEPTABLE and "EXPIRED" not in item.detail:
         return Effort.NONE
+    if item.source == "config":
+        return Effort.LOW
     if item.source == "tls_endpoint":
         if item.finding.category in (Category.KEY_EXCHANGE, Category.SYMMETRIC, Category.HASH):
             return Effort.LOW
@@ -103,8 +105,28 @@ def _estimate_effort(item: DiscoveryItem) -> Effort:
 
 def _suggest_next_step(item: DiscoveryItem) -> str:
     finding = item.finding
+    if "EXPIRED" in item.detail:
+        return (
+            f"Renew the expired certificate at `{item.location}` immediately and "
+            "automate renewals (e.g. ACME / Certbot / Caddy)."
+        )
+    if "EXPIRING SOON" in item.detail:
+        return (
+            f"Renew the soon-to-expire certificate at `{item.location}` and verify "
+            "automated renewal is active."
+        )
     if finding.exposure is Exposure.ACCEPTABLE:
         return "No immediate migration needed; keep dependencies patched."
+    if item.source == "config":
+        if finding.exposure is Exposure.CLASSICALLY_BROKEN:
+            return (
+                f"Update `{item.location}` immediately to disable legacy protocols/ciphers "
+                f"and replace {finding.primitive} with {finding.replacement}."
+            )
+        return (
+            f"Update `{item.location}` to enable hybrid post-quantum key exchange "
+            f"(e.g. X25519MLKEM768 / mlkem768x25519-sha256) and prefer {finding.replacement}."
+        )
     if finding.exposure is Exposure.CLASSICALLY_BROKEN:
         return (
             f"Replace {finding.primitive} immediately with {finding.replacement} — "
@@ -163,9 +185,15 @@ def assess_item(
     )
     hndl_at_risk = confidentiality_exposed and mosca_exceeded
 
-    if finding.exposure is Exposure.CLASSICALLY_BROKEN:
+    if "EXPIRED" in item.detail:
+        priority = Priority.P0
+        reason = f"Certificate at `{item.location}` is expired; renew immediately to prevent outages and security failures."
+    elif finding.exposure is Exposure.CLASSICALLY_BROKEN:
         priority = Priority.P0
         reason = f"{finding.primitive} is broken against classical attackers today."
+    elif "EXPIRING SOON" in item.detail and finding.exposure is Exposure.ACCEPTABLE:
+        priority = Priority.P1
+        reason = f"Certificate at `{item.location}` expires within 30 days."
     elif finding.exposure is Exposure.ACCEPTABLE:
         priority = Priority.OK
         reason = f"{finding.primitive} meets current post-quantum readiness guidance."

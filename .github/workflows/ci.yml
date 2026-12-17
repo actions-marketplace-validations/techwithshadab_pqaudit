@@ -29,3 +29,4 @@ jobs:
           qrc classify rsa
           qrc scan
           qrc audit --path . --format json > /dev/null
+          qrc audit --path . --format cbom > /dev/null

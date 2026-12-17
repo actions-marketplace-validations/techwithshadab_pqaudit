@@ -3,12 +3,28 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import socket
 import ssl
 from typing import Any
 
-from .filescan import parse_x509_der
+from .filescan import parse_x509_metadata
 from .inventory import DiscoveryItem, make_discovery
+
+
+_HYBRID_PQC_GROUP_MARKERS: tuple[str, ...] = (
+    "mlkem",
+    "kyber",
+    "sntrup",
+)
+
+
+def is_hybrid_pqc_group(group: str | None) -> bool:
+    """Return True if a negotiated TLS group name indicates hybrid or pure PQC key exchange."""
+    if not group:
+        return False
+    low = group.lower()
+    return any(marker in low for marker in _HYBRID_PQC_GROUP_MARKERS)
 
 
 @dataclass(frozen=True)
@@ -24,6 +40,10 @@ class TLSProbeResult:
     cert_key_bits: int | None
     cert_sig_hash: str | None
     error: str | None = None
+    negotiated_group: str | None = None
+    cert_days_remaining: int | None = None
+    cert_expired: bool = False
+    cert_chain_length: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -32,8 +52,12 @@ class TLSProbeResult:
             "protocol": self.protocol,
             "cipher_name": self.cipher_name,
             "cipher_bits": self.cipher_bits,
+            "negotiated_group": self.negotiated_group,
             "cert_subject": self.cert_subject,
             "cert_not_after": self.cert_not_after,
+            "cert_days_remaining": self.cert_days_remaining,
+            "cert_expired": self.cert_expired,
+            "cert_chain_length": self.cert_chain_length,
             "cert_key_algorithm": self.cert_key_algorithm,
             "cert_key_bits": self.cert_key_bits,
             "cert_sig_hash": self.cert_sig_hash,
@@ -61,6 +85,7 @@ def parse_host_port(target: str) -> tuple[str, int]:
 def parse_cipher_primitives(
     cipher_name: str,
     protocol: str | None = None,
+    negotiated_group: str | None = None,
 ) -> list[tuple[str, str]]:
     """Extract (primitive, explanation) pairs from an OpenSSL/IANA cipher suite name."""
     upper = cipher_name.upper()
@@ -68,12 +93,19 @@ def parse_cipher_primitives(
 
     # Key exchange & authentication
     if upper.startswith("TLS_"):
-        # TLS 1.3 cipher suites do not encode KEX in the suite name; default is ECDHE unless hybrid PQC.
-        findings.append((
-            "ecdh",
-            f"{protocol or 'TLSv1.3'} negotiated cipher {cipher_name} "
-            "(verify whether hybrid X25519MLKEM768 key share is enabled on the server)",
-        ))
+        if is_hybrid_pqc_group(negotiated_group):
+            findings.append((
+                "x25519mlkem768",
+                f"{protocol or 'TLSv1.3'} negotiated hybrid PQC key share `{negotiated_group}` "
+                f"with cipher {cipher_name}",
+            ))
+        else:
+            group_note = f" (group: {negotiated_group})" if negotiated_group else ""
+            findings.append((
+                "ecdh",
+                f"{protocol or 'TLSv1.3'} negotiated cipher {cipher_name}{group_note} "
+                "(verify whether hybrid X25519MLKEM768 key share is enabled on the server)",
+            ))
     else:
         if "ECDHE" in upper:
             findings.append(("ecdh", f"TLS key exchange in {cipher_name}"))
@@ -120,8 +152,22 @@ def _format_subject(cert_dict: dict[str, Any] | None) -> str | None:
     return ", ".join(parts) if parts else None
 
 
+def _extract_negotiated_group(tls_sock: ssl.SSLSocket) -> str | None:
+    """Best-effort extraction of negotiated TLS key-exchange group when exposed by Python/OpenSSL."""
+    for attr in ("group", "shared_group"):
+        getter = getattr(tls_sock, attr, None)
+        if callable(getter):
+            try:
+                value = getter()
+                if value:
+                    return str(value)
+            except Exception:
+                pass
+    return None
+
+
 def probe_tls_endpoint(host: str, port: int = 443, timeout: float = 5.0) -> TLSProbeResult:
-    """Connect to a live TLS endpoint and inspect protocol, cipher, and leaf certificate."""
+    """Connect to a live TLS endpoint and inspect protocol, cipher, group, and leaf certificate."""
     context = ssl.create_default_context()
     try:
         with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -130,8 +176,11 @@ def probe_tls_endpoint(host: str, port: int = 443, timeout: float = 5.0) -> TLSP
                 cipher = tls_sock.cipher()
                 cipher_name = cipher[0] if cipher else None
                 cipher_bits = cipher[2] if cipher else None
+                negotiated_group = _extract_negotiated_group(tls_sock)
                 cert_dict = tls_sock.getpeercert()
                 der_cert = tls_sock.getpeercert(binary_form=True)
+                chain_fn = getattr(tls_sock, "get_verified_chain", None)
+                chain_len = len(chain_fn()) if callable(chain_fn) else None
     except Exception as exc:
         return TLSProbeResult(
             host=host,
@@ -147,18 +196,37 @@ def probe_tls_endpoint(host: str, port: int = 443, timeout: float = 5.0) -> TLSP
             error=str(exc),
         )
 
-    pk_algo, key_bits, sig_hash = parse_x509_der(der_cert) if der_cert else (None, None, None)
+    info = parse_x509_metadata(der_cert) if der_cert else None
+    days_remaining: int | None = None
+    expired = False
+    now = datetime.now(timezone.utc)
+    if info and info.not_after is not None:
+        days_remaining = (info.not_after - now).days
+        expired = info.not_after < now
+    elif cert_dict and cert_dict.get("notAfter"):
+        try:
+            ts = ssl.cert_time_to_seconds(cert_dict["notAfter"])
+            not_after_dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+            days_remaining = (not_after_dt - now).days
+            expired = not_after_dt < now
+        except Exception:
+            pass
+
     return TLSProbeResult(
         host=host,
         port=port,
         protocol=protocol,
         cipher_name=cipher_name,
         cipher_bits=cipher_bits,
+        negotiated_group=negotiated_group,
         cert_subject=_format_subject(cert_dict),
         cert_not_after=cert_dict.get("notAfter") if cert_dict else None,
-        cert_key_algorithm=pk_algo,
-        cert_key_bits=key_bits,
-        cert_sig_hash=sig_hash,
+        cert_days_remaining=days_remaining,
+        cert_expired=expired,
+        cert_chain_length=chain_len,
+        cert_key_algorithm=info.pubkey_primitive if info else None,
+        cert_key_bits=info.key_bits if info else None,
+        cert_sig_hash=info.sig_hash if info else None,
     )
 
 
@@ -170,8 +238,23 @@ def discoveries_from_tls_probe(probe: TLSProbeResult) -> tuple[DiscoveryItem, ..
     loc = f"{probe.host}:{probe.port}"
     items: list[DiscoveryItem] = []
 
+    if probe.protocol and probe.protocol.upper() in ("SSLV2", "SSLV3", "TLSV1", "TLSV1.0", "TLSV1.1"):
+        items.append(
+            make_discovery(
+                source="tls_endpoint",
+                location=loc,
+                primitive="sha-1",
+                detail=f"Deprecated TLS protocol `{probe.protocol}` negotiated; upgrade to TLSv1.3",
+                internet_facing=True,
+            )
+        )
+
     if probe.cipher_name:
-        for primitive, detail in parse_cipher_primitives(probe.cipher_name, probe.protocol):
+        for primitive, detail in parse_cipher_primitives(
+            probe.cipher_name,
+            probe.protocol,
+            probe.negotiated_group,
+        ):
             items.append(
                 make_discovery(
                     source="tls_endpoint",
@@ -184,7 +267,14 @@ def discoveries_from_tls_probe(probe: TLSProbeResult) -> tuple[DiscoveryItem, ..
 
     if probe.cert_key_algorithm:
         bits_note = f"-{probe.cert_key_bits}" if probe.cert_key_bits else ""
-        expiry_note = f", expires {probe.cert_not_after}" if probe.cert_not_after else ""
+        if probe.cert_expired:
+            expiry_note = f"; EXPIRED ({probe.cert_not_after})"
+        elif probe.cert_days_remaining is not None and probe.cert_days_remaining <= 30:
+            expiry_note = f"; EXPIRING SOON ({probe.cert_days_remaining}d remaining, {probe.cert_not_after})"
+        elif probe.cert_not_after:
+            expiry_note = f", expires {probe.cert_not_after}"
+        else:
+            expiry_note = ""
         items.append(
             make_discovery(
                 source="tls_endpoint",

@@ -126,3 +126,41 @@ def test_scan_path_discovers_ssh_keys_certs_and_manifests():
         rsa_pub = next(i for i in items if i.location == "id_rsa.pub")
         assert "2048-bit" in rsa_pub.detail
         assert rsa_pub.finding.exposure is Exposure.BROKEN
+
+
+def test_x509_expiry_and_self_signed_detection():
+    from datetime import datetime, timezone
+    from qrc.filescan import _scan_pem_certificates, parse_x509_metadata
+    from qrc.risk import Priority, assess_item
+
+    # Build a cert with explicit UTCTime validity (expired in 2020) and identical issuer/subject
+    ec_oid = bytes.fromhex("2a8648ce3d0201")
+    sha256_ecdsa_oid = bytes.fromhex("2a8648ce3d040302")
+    version = _der_tlv(0xA0, _der_tlv(0x02, b"\x02"))
+    serial = _der_tlv(0x02, b"\x01")
+    sig_alg = _der_tlv(0x30, _der_tlv(0x06, sha256_ecdsa_oid))
+    dn = _der_tlv(0x30, _der_tlv(0x0C, b"CN=expired.clinic"))
+    validity = _der_tlv(
+        0x30,
+        _der_tlv(0x17, b"190101000000Z") + _der_tlv(0x17, b"200101000000Z"),
+    )
+    spki = _der_tlv(0x30, _der_tlv(0x30, _der_tlv(0x06, ec_oid)) + _der_tlv(0x03, b"\x00\x01"))
+    tbs = _der_tlv(0x30, version + serial + sig_alg + dn + validity + dn + spki)
+    der = _der_tlv(0x30, tbs + sig_alg + _der_tlv(0x03, b"\x00\x00"))
+
+    info = parse_x509_metadata(der)
+    assert info.is_self_signed is True
+    assert info.not_after == datetime(2020, 1, 1, 0, 0, tzinfo=timezone.utc)
+
+    items = _scan_pem_certificates(
+        Path("expired.pem"),
+        _pem_cert(der),
+        Path("."),
+        now=datetime(2026, 12, 17, tzinfo=timezone.utc),
+    )
+    assert len(items) == 1
+    assert "EXPIRED on 2020-01-01" in items[0].detail
+    assert "self-signed" in items[0].detail
+
+    remediation = assess_item(items[0], data_lifetime_years=1.0, quantum_horizon_years=20.0)
+    assert remediation.priority is Priority.P0

@@ -1,0 +1,276 @@
+"""CycloneDX 1.6 Cryptographic Bill of Materials (CBOM) exporter."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+from typing import Any
+import uuid
+
+from . import __version__
+from .classify import Category, Exposure
+from .report import AuditReport
+
+# Representative OIDs and security levels for CycloneDX 1.6 cryptoProperties
+_CBOM_ALGORITHM_META: dict[str, dict[str, Any]] = {
+    "RSA": {
+        "primitive": "pke",
+        "oid": "1.2.840.113549.1.1.1",
+        "classicalSecurityLevel": 112,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "ECDSA": {
+        "primitive": "signature",
+        "oid": "1.2.840.10045.2.1",
+        "classicalSecurityLevel": 128,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "ECDH": {
+        "primitive": "key-agree",
+        "oid": "1.2.840.10045.2.1",
+        "classicalSecurityLevel": 128,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "Finite-field Diffie-Hellman": {
+        "primitive": "key-agree",
+        "oid": "1.2.840.113549.1.3.1",
+        "classicalSecurityLevel": 112,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "DSA": {
+        "primitive": "signature",
+        "oid": "1.2.840.10040.4.1",
+        "classicalSecurityLevel": 112,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "Ed25519": {
+        "primitive": "signature",
+        "oid": "1.3.101.112",
+        "classicalSecurityLevel": 128,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "Ed448": {
+        "primitive": "signature",
+        "oid": "1.3.101.113",
+        "classicalSecurityLevel": 224,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "X25519": {
+        "primitive": "key-agree",
+        "oid": "1.3.101.110",
+        "classicalSecurityLevel": 128,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "X448": {
+        "primitive": "key-agree",
+        "oid": "1.3.101.111",
+        "classicalSecurityLevel": 224,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "AES-128": {
+        "primitive": "block-cipher",
+        "oid": "2.16.840.1.101.3.4.1.6",
+        "classicalSecurityLevel": 128,
+        "nistQuantumSecurityLevel": 1,
+    },
+    "AES-192": {
+        "primitive": "block-cipher",
+        "oid": "2.16.840.1.101.3.4.1.26",
+        "classicalSecurityLevel": 192,
+        "nistQuantumSecurityLevel": 3,
+    },
+    "AES-256": {
+        "primitive": "block-cipher",
+        "oid": "2.16.840.1.101.3.4.1.46",
+        "classicalSecurityLevel": 256,
+        "nistQuantumSecurityLevel": 5,
+    },
+    "ChaCha20-Poly1305": {
+        "primitive": "ae",
+        "classicalSecurityLevel": 256,
+        "nistQuantumSecurityLevel": 5,
+    },
+    "SHA-256": {
+        "primitive": "hash",
+        "oid": "2.16.840.1.101.3.4.2.1",
+        "classicalSecurityLevel": 128,
+        "nistQuantumSecurityLevel": 1,
+    },
+    "SHA-384": {
+        "primitive": "hash",
+        "oid": "2.16.840.1.101.3.4.2.2",
+        "classicalSecurityLevel": 192,
+        "nistQuantumSecurityLevel": 3,
+    },
+    "SHA-512": {
+        "primitive": "hash",
+        "oid": "2.16.840.1.101.3.4.2.3",
+        "classicalSecurityLevel": 256,
+        "nistQuantumSecurityLevel": 5,
+    },
+    "SHA-1": {
+        "primitive": "hash",
+        "oid": "1.3.14.3.2.26",
+        "classicalSecurityLevel": 0,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "MD5": {
+        "primitive": "hash",
+        "oid": "1.2.840.113549.2.5",
+        "classicalSecurityLevel": 0,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "3DES": {
+        "primitive": "block-cipher",
+        "oid": "1.2.840.113549.3.7",
+        "classicalSecurityLevel": 0,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "RC4": {
+        "primitive": "stream-cipher",
+        "oid": "1.2.840.113549.3.4",
+        "classicalSecurityLevel": 0,
+        "nistQuantumSecurityLevel": 0,
+    },
+    "ML-KEM (FIPS 203)": {
+        "primitive": "kem",
+        "oid": "2.16.840.1.101.3.4.4.2",
+        "classicalSecurityLevel": 192,
+        "nistQuantumSecurityLevel": 3,
+    },
+    "ML-DSA (FIPS 204)": {
+        "primitive": "signature",
+        "oid": "2.16.840.1.101.3.4.3.18",
+        "classicalSecurityLevel": 192,
+        "nistQuantumSecurityLevel": 3,
+    },
+    "SLH-DSA (FIPS 205)": {
+        "primitive": "signature",
+        "oid": "2.16.840.1.101.3.4.3.20",
+        "classicalSecurityLevel": 128,
+        "nistQuantumSecurityLevel": 1,
+    },
+    "Hybrid X25519MLKEM768": {
+        "primitive": "kem",
+        "classicalSecurityLevel": 192,
+        "nistQuantumSecurityLevel": 3,
+    },
+}
+
+_CATEGORY_TO_CDX_PRIMITIVE: dict[Category, str] = {
+    Category.KEY_EXCHANGE: "key-agree",
+    Category.SIGNATURE: "signature",
+    Category.ASYMMETRIC: "pke",
+    Category.SYMMETRIC: "block-cipher",
+    Category.HASH: "hash",
+    Category.UNKNOWN: "unknown",
+}
+
+
+def build_cbom(
+    report: AuditReport,
+    *,
+    timestamp: str | None = None,
+    serial_number: str | None = None,
+) -> dict[str, Any]:
+    """Build a CycloneDX 1.6 CBOM dictionary from an AuditReport."""
+    ts = timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    serial = serial_number or f"urn:uuid:{uuid.uuid4()}"
+
+    components: list[dict[str, Any]] = []
+    for idx, entry in enumerate(report.plan, start=1):
+        d = entry.item
+        finding = d.finding
+        meta = _CBOM_ALGORITHM_META.get(finding.primitive, {})
+
+        cdx_primitive = meta.get(
+            "primitive",
+            _CATEGORY_TO_CDX_PRIMITIVE.get(finding.category, "unknown"),
+        )
+        alg_props: dict[str, Any] = {
+            "primitive": cdx_primitive,
+            "cryptoFunctions": _crypto_functions(finding.category),
+        }
+        if "classicalSecurityLevel" in meta:
+            alg_props["classicalSecurityLevel"] = meta["classicalSecurityLevel"]
+        if "nistQuantumSecurityLevel" in meta:
+            alg_props["nistQuantumSecurityLevel"] = meta["nistQuantumSecurityLevel"]
+        elif finding.exposure in (Exposure.BROKEN, Exposure.CLASSICALLY_BROKEN):
+            alg_props["nistQuantumSecurityLevel"] = 0
+
+        crypto_props: dict[str, Any] = {
+            "assetType": "algorithm",
+            "algorithmProperties": alg_props,
+        }
+        if "oid" in meta:
+            crypto_props["oid"] = meta["oid"]
+
+        component: dict[str, Any] = {
+            "type": "cryptographic-asset",
+            "bom-ref": f"crypto-asset-{idx}",
+            "name": finding.primitive,
+            "description": d.detail,
+            "cryptoProperties": crypto_props,
+            "evidence": {
+                "occurrences": [
+                    {
+                        "location": d.location,
+                        "additionalContext": f"source={d.source}",
+                    }
+                ]
+            },
+            "properties": [
+                {"name": "qrc:priority", "value": entry.priority.value},
+                {"name": "qrc:exposure", "value": finding.exposure.value},
+                {"name": "qrc:hndl_at_risk", "value": str(entry.hndl_at_risk).lower()},
+                {"name": "qrc:effort", "value": entry.effort.value},
+                {"name": "qrc:replacement", "value": finding.replacement},
+            ],
+        }
+        components.append(component)
+
+    return {
+        "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "serialNumber": serial,
+        "version": 1,
+        "metadata": {
+            "timestamp": ts,
+            "tools": {
+                "components": [
+                    {
+                        "type": "application",
+                        "name": "quantum-ready-commons",
+                        "version": __version__,
+                    }
+                ]
+            },
+            "properties": [
+                {"name": "qrc:python_version", "value": report.environment.python_version},
+                {
+                    "name": "qrc:openssl_version",
+                    "value": report.environment.openssl_version or "unavailable",
+                },
+                {"name": "qrc:data_lifetime_years", "value": f"{report.data_lifetime_years:g}"},
+                {"name": "qrc:quantum_horizon_years", "value": f"{report.quantum_horizon_years:g}"},
+            ],
+        },
+        "components": components,
+    }
+
+
+def _crypto_functions(category: Category) -> list[str]:
+    return {
+        Category.KEY_EXCHANGE: ["keyderive", "encapsulate"],
+        Category.SIGNATURE: ["sign", "verify"],
+        Category.ASYMMETRIC: ["encrypt", "decrypt", "sign", "verify"],
+        Category.SYMMETRIC: ["encrypt", "decrypt"],
+        Category.HASH: ["digest"],
+        Category.UNKNOWN: ["other"],
+    }[category]
+
+
+def render_cbom(report: AuditReport) -> str:
+    """Serialize an AuditReport as a formatted CycloneDX 1.6 CBOM JSON string."""
+    return json.dumps(build_cbom(report), indent=2)

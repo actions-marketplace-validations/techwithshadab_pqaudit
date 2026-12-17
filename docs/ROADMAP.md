@@ -66,13 +66,13 @@ Before Milestone 1, the repository contained an initial scaffold (`qrc/classify.
   - Supports CI policy gating via `--fail-on p0|p1|p2|p3`
 - [x] **CI workflow** (`.github/workflows/ci.yml`) running unit and integration tests across Python 3.10–3.12
 
-### Milestone 4 — Infrastructure Configs & CBOM Export (`v0.4.0` — Planned)
+### Milestone 4 — Infrastructure Configs & CBOM Export (`v0.4.0`)
 **Goal:** Extend discovery to common small-org servers and enable standards-based compliance exports.
 
-- [ ] Config parsers for `sshd_config`, `nginx.conf`, `Caddyfile`, and Apache SSL configs
-- [ ] CycloneDX 1.6 Cryptographic Bill of Materials (CBOM) JSON export (`--format cbom`)
-- [ ] Optional deep TLS group inspection (detecting hybrid `X25519MLKEM768` key share negotiation)
-- [ ] Certificate chain validation & expiry alerting
+- [x] Config parsers for `sshd_config`, `nginx.conf`, `Caddyfile`, and Apache SSL configs (`qrc/configs.py`)
+- [x] CycloneDX 1.6 Cryptographic Bill of Materials (CBOM) JSON export (`--format cbom`, `qrc/cbom.py`)
+- [x] Optional deep TLS group inspection (detecting hybrid `X25519MLKEM768` key share negotiation in `qrc/tls.py`)
+- [x] Certificate chain validation & expiry alerting (`parse_x509_metadata` UTCTime/GeneralizedTime expiry checks & `P0`/`P1` escalation)
 
 ### Milestone 5 — Small-Org Playbooks & Continuous Tracking (`v0.5.0` — Planned)
 **Goal:** Help organisations track migration progress quarter over quarter.

@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
+from .cbom import render_cbom
 from .classify import classify, list_primitives
 from .filescan import scan_path
 from .inventory import DiscoveryItem
@@ -145,6 +146,8 @@ def _run_audit(args: argparse.Namespace) -> int:
         rendered = render_json(report)
     elif args.format == "markdown":
         rendered = render_markdown(report)
+    elif args.format == "cbom":
+        rendered = render_cbom(report)
     else:
         rendered = render_text(report)
 
@@ -226,9 +229,9 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
     a.add_argument(
         "--format",
-        choices=("text", "markdown", "json"),
+        choices=("text", "markdown", "json", "cbom"),
         default="text",
-        help="Report output format",
+        help="Report output format (including CycloneDX 1.6 cbom)",
     )
     a.add_argument("--output", help="Optional path to write the rendered report")
     a.add_argument(

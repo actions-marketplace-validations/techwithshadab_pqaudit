@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import base64
+from dataclasses import dataclass
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
 import struct
 
+from .configs import is_supported_config_file, scan_config_text
 from .inventory import DiscoveryItem, make_discovery
 from .scan import CRYPTO_PACKAGE_HINTS, _normalize_name
 
@@ -160,15 +163,46 @@ def _decode_oid(oid_bytes: bytes) -> str:
     return ".".join(str(a) for a in arcs)
 
 
-def parse_x509_der(der: bytes) -> tuple[str | None, int | None, str | None]:
-    """Extract (public_key_primitive, key_bits, signature_hash_primitive) from X.509 DER."""
+@dataclass(frozen=True)
+class X509Info:
+    pubkey_primitive: str | None
+    key_bits: int | None
+    sig_hash: str | None
+    not_before: datetime | None = None
+    not_after: datetime | None = None
+    is_self_signed: bool | None = None
+
+
+def _parse_asn1_time(tag: int, raw: bytes) -> datetime | None:
+    try:
+        text = raw.decode("ascii").strip()
+        if tag == 0x17:  # UTCTime: YYMMDDHHMMSSZ
+            if text.endswith("Z"):
+                text = text[:-1]
+            dt = datetime.strptime(text, "%y%m%d%H%M%S")
+            # RFC 5280: 00-49 -> 2000-2049, 50-99 -> 1950-1999
+            year = dt.year
+            if year >= 2050:
+                year -= 100
+            return dt.replace(year=year, tzinfo=timezone.utc)
+        if tag == 0x18:  # GeneralizedTime: YYYYMMDDHHMMSSZ
+            if text.endswith("Z"):
+                text = text[:-1]
+            return datetime.strptime(text[:14], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+    return None
+
+
+def parse_x509_metadata(der: bytes) -> X509Info:
+    """Extract public key, signature hash, validity dates, and self-signed status from X.509 DER."""
     try:
         tag, cert_body, _ = _read_der_tlv(der, 0)
         if tag != 0x30:
-            return (None, None, None)
+            return X509Info(None, None, None)
         cert_fields = _iter_der_children(cert_body)
         if len(cert_fields) < 2:
-            return (None, None, None)
+            return X509Info(None, None, None)
 
         tbs_tag, tbs_body = cert_fields[0]
         sig_alg_tag, sig_alg_body = cert_fields[1]
@@ -182,11 +216,32 @@ def parse_x509_der(der: bytes) -> tuple[str | None, int | None, str | None]:
 
         pubkey_primitive: str | None = None
         key_bits: int | None = None
+        not_before: datetime | None = None
+        not_after: datetime | None = None
+        is_self_signed: bool | None = None
+
         if tbs_tag == 0x30:
             tbs_fields = _iter_der_children(tbs_body)
-            spki_index = 6 if (tbs_fields and tbs_fields[0][0] == 0xA0) else 5
-            if len(tbs_fields) > spki_index and tbs_fields[spki_index][0] == 0x30:
-                spki_fields = _iter_der_children(tbs_fields[spki_index][1])
+            offset = 1 if (tbs_fields and tbs_fields[0][0] == 0xA0) else 0
+            issuer_idx = offset + 2
+            validity_idx = offset + 3
+            subject_idx = offset + 4
+            spki_idx = offset + 5
+
+            if len(tbs_fields) > subject_idx:
+                issuer_bytes = tbs_fields[issuer_idx][1]
+                subject_bytes = tbs_fields[subject_idx][1]
+                if issuer_bytes and subject_bytes:
+                    is_self_signed = issuer_bytes == subject_bytes
+
+            if len(tbs_fields) > validity_idx and tbs_fields[validity_idx][0] == 0x30:
+                val_children = _iter_der_children(tbs_fields[validity_idx][1])
+                if len(val_children) >= 2:
+                    not_before = _parse_asn1_time(val_children[0][0], val_children[0][1])
+                    not_after = _parse_asn1_time(val_children[1][0], val_children[1][1])
+
+            if len(tbs_fields) > spki_idx and tbs_fields[spki_idx][0] == 0x30:
+                spki_fields = _iter_der_children(tbs_fields[spki_idx][1])
                 if spki_fields and spki_fields[0][0] == 0x30:
                     alg_children = _iter_der_children(spki_fields[0][1])
                     if alg_children and alg_children[0][0] == 0x06:
@@ -195,9 +250,22 @@ def parse_x509_der(der: bytes) -> tuple[str | None, int | None, str | None]:
                         if pubkey_primitive == "rsa" and len(spki_fields) >= 2 and spki_fields[1][0] == 0x03:
                             key_bits = _extract_rsa_bit_length(spki_fields[1][1])
 
-        return (pubkey_primitive, key_bits, sig_hash)
+        return X509Info(
+            pubkey_primitive=pubkey_primitive,
+            key_bits=key_bits,
+            sig_hash=sig_hash,
+            not_before=not_before,
+            not_after=not_after,
+            is_self_signed=is_self_signed,
+        )
     except ValueError:
-        return (None, None, None)
+        return X509Info(None, None, None)
+
+
+def parse_x509_der(der: bytes) -> tuple[str | None, int | None, str | None]:
+    """Extract (public_key_primitive, key_bits, signature_hash_primitive) from X.509 DER."""
+    info = parse_x509_metadata(der)
+    return (info.pubkey_primitive, info.key_bits, info.sig_hash)
 
 
 def _extract_rsa_bit_length(bit_string_bytes: bytes) -> int | None:
@@ -274,9 +342,28 @@ def _parse_openssh_private_key_type(pem_text: str) -> str | None:
         return None
 
 
-def _scan_pem_certificates(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+def _format_expiry_status(not_after: datetime | None, now: datetime) -> str:
+    if not_after is None:
+        return ""
+    delta_days = (not_after - now).days
+    date_str = not_after.strftime("%Y-%m-%d")
+    if not_after < now:
+        return f"; EXPIRED on {date_str}"
+    if delta_days <= 30:
+        return f"; EXPIRING SOON ({delta_days}d remaining, {date_str})"
+    return f"; valid until {date_str}"
+
+
+def _scan_pem_certificates(
+    path: Path,
+    text: str,
+    base: Path,
+    *,
+    now: datetime | None = None,
+) -> list[DiscoveryItem]:
     items: list[DiscoveryItem] = []
     rel = _relpath(path, base)
+    ref_now = now or datetime.now(timezone.utc)
     blocks = re.findall(
         r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----",
         text,
@@ -287,27 +374,33 @@ def _scan_pem_certificates(path: Path, text: str, base: Path) -> list[DiscoveryI
             der = base64.b64decode("".join(block.split()), validate=True)
         except Exception:
             continue
-        pk_algo, key_bits, sig_hash = parse_x509_der(der)
+        info = parse_x509_metadata(der)
         suffix = f"#{idx + 1}" if len(blocks) > 1 else ""
         loc = f"{rel}{suffix}"
-        if pk_algo:
-            bits_note = f"-{key_bits}" if key_bits else ""
+        if info.pubkey_primitive:
+            bits_note = f"-{info.key_bits}" if info.key_bits else ""
+            expiry_note = _format_expiry_status(info.not_after, ref_now)
+            self_signed_note = "; self-signed" if info.is_self_signed else ""
+            chain_note = f" (cert {idx + 1}/{len(blocks)} in chain)" if len(blocks) > 1 else ""
             items.append(
                 make_discovery(
                     source="certificate",
                     location=loc,
-                    primitive=pk_algo,
-                    detail=f"X.509 certificate public key ({pk_algo.upper()}{bits_note})",
+                    primitive=info.pubkey_primitive,
+                    detail=(
+                        f"X.509 certificate public key "
+                        f"({info.pubkey_primitive.upper()}{bits_note}{expiry_note}{self_signed_note}){chain_note}"
+                    ),
                     internet_facing=True,
                 )
             )
-        if sig_hash in ("md5", "sha-1"):
+        if info.sig_hash in ("md5", "sha-1"):
             items.append(
                 make_discovery(
                     source="certificate",
                     location=loc,
-                    primitive=sig_hash,
-                    detail=f"X.509 certificate signed with weak digest ({sig_hash.upper()})",
+                    primitive=info.sig_hash,
+                    detail=f"X.509 certificate signed with weak digest ({info.sig_hash.upper()})",
                     internet_facing=True,
                 )
             )
@@ -539,14 +632,18 @@ def scan_path(target: str | Path) -> tuple[DiscoveryItem, ...]:
             suffix in {".pem", ".crt", ".cer", ".pub", ".key"}
             or lower_name in {"authorized_keys", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
         )
+        is_infra_config = is_supported_config_file(file_path)
 
-        if not (is_manifest or is_key_or_cert):
+        if not (is_manifest or is_key_or_cert or is_infra_config):
             continue
 
         try:
             text = file_path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
+
+        if is_infra_config:
+            items.extend(scan_config_text(file_path, text, _relpath(file_path, base)))
 
         if lower_name == "pyproject.toml":
             items.extend(_parse_pyproject_toml(file_path, text, base))
