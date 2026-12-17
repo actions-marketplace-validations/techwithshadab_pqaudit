@@ -52,7 +52,7 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
     _CodeRule(_GO, re.compile(r'"crypto/des"'), "3des", "Go crypto/des import"),
     _CodeRule(_GO, re.compile(r'"crypto/rc4"'), "rc4", "Go crypto/rc4 import"),
     _CodeRule(_GO, re.compile(r"\brsa\.GenerateKey\s*\("), "rsa", "Go RSA GenerateKey call"),
-    _CodeRule(_GO, re.compile(r"\btls\.VersionTLS1[01]\b"), "sha-1", "Go legacy TLS 1.0/1.1 version configured", internet_facing=True),
+    _CodeRule(_GO, re.compile(r"\b(?:MinVersion|MaxVersion)\s*:\s*tls\.VersionTLS1[01]\b"), "sha-1", "Go legacy TLS 1.0/1.1 version configured", internet_facing=True),
     # Java / Kotlin
     _CodeRule(_JAVA, re.compile(r'MessageDigest\.getInstance\s*\(\s*"MD5"\s*\)', re.I), "md5", "Java MD5 MessageDigest"),
     _CodeRule(_JAVA, re.compile(r'MessageDigest\.getInstance\s*\(\s*"SHA-?1"\s*\)', re.I), "sha-1", "Java SHA-1 MessageDigest"),
@@ -98,12 +98,31 @@ _TEST_DIR_NAMES: frozenset[str] = frozenset({
     "spec",
     "fixtures",
     "testdata",
+    "test-ca",
+    "caddytest",
+    "bogo",
 })
+
+_TEST_FILE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"_test\.(?:go|py|rs|js|ts)$", re.I),
+    re.compile(r"^test_.*\.(?:py|js|ts)$", re.I),
+    re.compile(r"\.(?:test|spec)\.(?:js|ts|mjs|cjs|jsx|tsx)$", re.I),
+    re.compile(r"Test\.(?:java|kt)$"),
+)
 
 
 def is_test_source_path(rel_path: Path) -> bool:
-    """Return True if a relative path lives inside a test/fixture directory."""
-    return any(part.lower() in _TEST_DIR_NAMES for part in rel_path.parts[:-1])
+    """Return True if a relative path is a test file or lives inside a test/fixture directory."""
+    for part in rel_path.parts[:-1]:
+        low = part.lower()
+        if (
+            low in _TEST_DIR_NAMES
+            or low.endswith(("-test", "-tests", "_test", "_tests"))
+            or low.startswith(("test-", "test_"))
+        ):
+            return True
+    name = rel_path.name
+    return any(pat.search(name) for pat in _TEST_FILE_PATTERNS)
 
 
 def is_supported_code_file(path: Path) -> bool:

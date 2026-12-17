@@ -11,7 +11,7 @@ from .report import AuditReport
 from .risk import Priority, RemediationItem
 
 _SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
-_INFO_URI = "https://github.com/techwithshadab/quantum-ready-commons"
+_INFO_URI = "https://github.com/techwithshadab/pqcheck"
 
 
 def _sarif_level(priority: Priority) -> str:

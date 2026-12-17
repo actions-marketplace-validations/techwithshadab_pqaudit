@@ -36,6 +36,7 @@ _MAX_FILE_BYTES = 1_048_576  # 1 MiB safety limit
 
 _PUBKEY_OIDS: dict[str, str] = {
     "1.2.840.113549.1.1.1": "rsa",
+    "1.2.840.113549.1.1.10": "rsa-pss",
     "1.2.840.10045.2.1": "ecdsa",
     "1.2.840.10040.4.1": "dsa",
     "1.3.101.112": "ed25519",
@@ -84,6 +85,8 @@ _PEM_KEY_HEADERS: dict[str, tuple[str, str]] = {
 # Multi-ecosystem dependency hints
 _JS_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
     "jsonwebtoken": ("rsa", "Node JWT signing library; review RS*/ES* asymmetric token algorithms"),
+    "jws": ("rsa", "Node JWS signing library; review RS*/ES* asymmetric signature algorithms"),
+    "jwa": ("rsa", "Node JWA algorithm library; review RS*/ES* asymmetric signature algorithms"),
     "jose": ("rsa", "Node JOSE library; review RSA/EC key exchange and signature algorithms"),
     "node-rsa": ("rsa", "Node RSA library; vulnerable to Shor's algorithm"),
     "node-forge": ("rsa", "Pure-JS TLS/RSA/X.509 library; audit RSA and classical TLS usage"),
@@ -107,6 +110,8 @@ _RUST_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
     "x25519-dalek": ("x25519", "Rust X25519 crate; vulnerable to harvest-now-decrypt-later"),
     "ring": ("ecdh", "Rust crypto crate; audit classical ECC/RSA usage"),
     "rustls": ("ecdh", "Rust TLS stack; enable rustls post-quantum hybrid X25519MLKEM768 provider"),
+    "rustls-post-quantum": ("x25519mlkem768", "Rustls post-quantum hybrid X25519MLKEM768 provider crate"),
+    "aws-lc-rs": ("x25519mlkem768", "AWS-LC Rust crypto provider with native NIST ML-KEM / hybrid PQC support"),
     "openssl": ("ecdh", "Rust OpenSSL bindings; upgrade OpenSSL to 3.5+ for native PQC"),
     "ml-kem": ("ml-kem", "Rust ML-KEM (FIPS 203) post-quantum crate"),
     "ml-dsa": ("ml-dsa", "Rust ML-DSA (FIPS 204) post-quantum crate"),
@@ -592,16 +597,22 @@ def _parse_cargo_toml(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
     rel = _relpath(path, base)
     seen: set[str] = set()
     for crate, (primitive, note) in _RUST_CRYPTO_DEPS.items():
-        if re.search(rf"(?m)^\s*{re.escape(crate)}\s*=", text) and crate not in seen:
-            seen.add(crate)
-            items.append(
-                make_discovery(
-                    source="manifest",
-                    location=f"{rel} ({crate})",
-                    primitive=primitive,
-                    detail=f"Rust dependency `{crate}`: {note}",
-                )
+        match = re.search(rf"(?m)^\s*{re.escape(crate)}\s*=\s*([^\r\n]+)", text)
+        if not match or crate in seen:
+            continue
+        rhs = match.group(1)
+        # Skip workspace-internal path/workspace references so monorepos are not double-counted
+        if "path =" in rhs or "path=" in rhs or "workspace = true" in rhs or "workspace=true" in rhs:
+            continue
+        seen.add(crate)
+        items.append(
+            make_discovery(
+                source="manifest",
+                location=f"{rel} ({crate})",
+                primitive=primitive,
+                detail=f"Rust dependency `{crate}`: {note}",
             )
+        )
     return items
 
 
@@ -628,7 +639,12 @@ def _iter_files(root: Path) -> list[Path]:
     return found
 
 
-def scan_path(target: str | Path, *, include_code: bool = True) -> tuple[DiscoveryItem, ...]:
+def scan_path(
+    target: str | Path,
+    *,
+    include_code: bool = True,
+    include_tests: bool = False,
+) -> tuple[DiscoveryItem, ...]:
     """Scan a directory or file for SSH keys, X.509 certs, manifests, configs, and source code."""
     root = Path(target).resolve()
     if not root.exists():
@@ -649,24 +665,27 @@ def scan_path(target: str | Path, *, include_code: bool = True) -> tuple[Discove
         suffix = file_path.suffix.lower()
         rel_str = _relpath(file_path, base)
         rel_path = Path(rel_str)
+        in_test_path = not include_tests and is_test_source_path(rel_path)
 
         is_manifest = (
-            lower_name == "pyproject.toml"
-            or lower_name == "package.json"
-            or lower_name == "go.mod"
-            or lower_name == "cargo.toml"
-            or (lower_name.startswith("requirements") and lower_name.endswith(".txt"))
+            not in_test_path
+            and (
+                lower_name == "pyproject.toml"
+                or lower_name == "package.json"
+                or lower_name == "go.mod"
+                or lower_name == "cargo.toml"
+                or (lower_name.startswith("requirements") and lower_name.endswith(".txt"))
+            )
         )
         is_key_or_cert = (
-            suffix in {".pem", ".crt", ".cer", ".pub", ".key"}
-            or lower_name in {"authorized_keys", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
+            not in_test_path
+            and (
+                suffix in {".pem", ".crt", ".cer", ".pub", ".key"}
+                or lower_name in {"authorized_keys", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
+            )
         )
-        is_infra_config = is_supported_config_file(file_path)
-        is_code = (
-            include_code
-            and is_supported_code_file(file_path)
-            and not is_test_source_path(rel_path)
-        )
+        is_infra_config = not in_test_path and is_supported_config_file(file_path)
+        is_code = include_code and not in_test_path and is_supported_code_file(file_path)
 
         if not (is_manifest or is_key_or_cert or is_infra_config or is_code):
             continue

@@ -29,10 +29,10 @@ dependencies = []
 dev = ["pytest>=8.0"]
 
 [project.urls]
-Homepage = "https://github.com/techwithshadab/quantum-ready-commons"
-Repository = "https://github.com/techwithshadab/quantum-ready-commons"
-Issues = "https://github.com/techwithshadab/quantum-ready-commons/issues"
-Documentation = "https://github.com/techwithshadab/quantum-ready-commons/tree/main/docs"
+Homepage = "https://github.com/techwithshadab/pqcheck"
+Repository = "https://github.com/techwithshadab/pqcheck"
+Issues = "https://github.com/techwithshadab/pqcheck/issues"
+Documentation = "https://github.com/techwithshadab/pqcheck/tree/main/docs"
 
 [project.scripts]
 pqcheck = "pqcheck.cli:main"

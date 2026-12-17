@@ -95,7 +95,7 @@ def test_source_code_iac_and_pkcs8_scanning():
             encoding="utf-8",
         )
         (root / "main.go").write_text(
-            'package main\nimport "crypto/md5"\nfunc f() { _ = tls.VersionTLS10 }\n',
+            'package main\nimport "crypto/md5"\nfunc f() { _ = &tls.Config{MinVersion: tls.VersionTLS10} }\n',
             encoding="utf-8",
         )
         (root / "infra.tf").write_text(
@@ -107,13 +107,16 @@ def test_source_code_iac_and_pkcs8_scanning():
         tests_dir.mkdir()
         (tests_dir / "test_app.py").write_text("hashlib.md5(b'fixture')\n", encoding="utf-8")
 
-        # PKCS#8 private key (RSA OID + Ed25519 OID + encrypted)
+        # PKCS#8 private key (RSA OID + RSA-PSS OID + Ed25519 OID + encrypted)
         (root / "rsa_pkcs8.key").write_text(_make_pkcs8_pem("2a864886f70d010101"), encoding="utf-8")
+        (root / "rsapss_pkcs8.key").write_text(_make_pkcs8_pem("2a864886f70d01010a"), encoding="utf-8")
         (root / "ed25519_pkcs8.key").write_text(_make_pkcs8_pem("2b6570"), encoding="utf-8")
         (root / "enc.key").write_text(
             "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIF\n-----END ENCRYPTED PRIVATE KEY-----\n",
             encoding="utf-8",
         )
+        # Test directory key fixture should be excluded unless include_tests=True
+        (tests_dir / "fixture.key").write_text(_make_pkcs8_pem("2a864886f70d010101"), encoding="utf-8")
 
         items = scan_path(root)
         locs = {i.location for i in items}
@@ -126,10 +129,14 @@ def test_source_code_iac_and_pkcs8_scanning():
         assert "main.go:2" in locs
         assert "main.go:3" in locs
         assert "infra.tf:1" in locs
-        assert not any("tests/test_app.py" in loc for loc in locs)
+        assert not any("tests/" in loc for loc in locs)
+
+        items_with_tests = scan_path(root, include_tests=True)
+        assert any("tests/fixture.key" in i.location for i in items_with_tests)
 
         by_loc = {i.location: i for i in items}
         assert by_loc["rsa_pkcs8.key"].finding.primitive == "RSA"
+        assert by_loc["rsapss_pkcs8.key"].finding.primitive == "RSA"
         assert by_loc["ed25519_pkcs8.key"].finding.primitive == "Ed25519"
         assert by_loc["enc.key"].finding.exposure is Exposure.UNKNOWN
 

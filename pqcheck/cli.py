@@ -66,7 +66,7 @@ def _run_scan(args: argparse.Namespace) -> int:
 
     for path_str in args.path:
         try:
-            extra_discoveries.extend(scan_path(path_str))
+            extra_discoveries.extend(scan_path(path_str, include_tests=args.include_tests))
         except FileNotFoundError as exc:
             print(f"scan: {exc}", file=sys.stderr)
             return 2
@@ -155,7 +155,7 @@ def _run_audit(args: argparse.Namespace) -> int:
 
     for path_str in paths:
         try:
-            discoveries.extend(scan_path(path_str))
+            discoveries.extend(scan_path(path_str, include_tests=args.include_tests))
         except FileNotFoundError as exc:
             print(f"audit: {exc}", file=sys.stderr)
             return 2
@@ -282,6 +282,11 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="Opt-in live TLS endpoint to probe, e.g. example.com or example.com:443 (repeatable)",
     )
+    s.add_argument(
+        "--include-tests",
+        action="store_true",
+        help="Include test/fixture directories and test files when scanning paths",
+    )
     s.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
     s.add_argument("--format", choices=("text", "json"), default="text", help="Output format")
 
@@ -300,6 +305,11 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         help="Opt-in live TLS endpoint to probe, e.g. example.com:443 (repeatable)",
+    )
+    a.add_argument(
+        "--include-tests",
+        action="store_true",
+        help="Include test/fixture directories and test files when scanning paths",
     )
     a.add_argument(
         "--no-env",

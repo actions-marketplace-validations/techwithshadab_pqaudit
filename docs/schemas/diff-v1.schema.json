@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/techwithshadab/quantum-ready-commons/docs/schemas/diff-v1.schema.json",
+  "$id": "https://github.com/techwithshadab/pqcheck/docs/schemas/diff-v1.schema.json",
   "title": "Quantum Ready Commons Remediation Diff (v1.0.0)",
   "type": "object",
   "required": [

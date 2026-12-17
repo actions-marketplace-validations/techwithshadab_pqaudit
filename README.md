@@ -29,6 +29,7 @@ Zero external runtime dependencies (Python >= 3.10 standard library only).
 - Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Public Python API & schemas: [docs/API.md](docs/API.md)
 - Cryptographic methodology & NIST mapping: [docs/CRYPTO_METHODOLOGY.md](docs/CRYPTO_METHODOLOGY.md)
+- Real-world OSS benchmark report (Caddy, Rustls, Paramiko, Requests, node-jsonwebtoken): [docs/reports/oss-benchmark-2026.md](docs/reports/oss-benchmark-2026.md)
 - Small-organisation migration playbooks: [docs/playbooks/](docs/playbooks/)
 
 ## Quick Start
@@ -91,7 +92,7 @@ Add to `.pre-commit-config.yaml`:
 
 ```yaml
 repos:
-  - repo: https://github.com/techwithshadab/quantum-ready-commons
+  - repo: https://github.com/techwithshadab/pqcheck
     rev: v1.2.0
     hooks:
       - id: pqcheck
