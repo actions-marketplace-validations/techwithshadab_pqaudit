@@ -1,4 +1,4 @@
-# pqcheck: Public Python API (`v1.2.0`, PostQuantum Commons)
+# pqcheck: Public Python API (`v1.5.0`, PostQuantum Commons)
 
 All symbols listed in `pqcheck.__all__` follow **Semantic Versioning (SemVer 2.0.0)**:
 - Breaking changes to function signatures, dataclasses, or JSON schema required fields bump the **major** version.

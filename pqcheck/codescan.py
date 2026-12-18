@@ -31,6 +31,7 @@ _RUBY = frozenset({".rb"})
 _SWIFT = frozenset({".swift"})
 _TF = frozenset({".tf"})
 _YAML = frozenset({".yml", ".yaml"})
+_DOCKER = frozenset({".dockerfile"})
 
 _CODE_RULES: tuple[_CodeRule, ...] = (
     # Python
@@ -141,6 +142,37 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
         "YAML/Envoy/K8s TLS configuration allows deprecated TLS 1.0/1.1",
         internet_facing=True,
     ),
+    # Dockerfile / Containerfile
+    _CodeRule(
+        _DOCKER,
+        re.compile(r"\bopenssl\s+(?:genrsa|req\b[^\n]*-newkey\s+rsa:)", re.I),
+        "rsa",
+        "Dockerfile generates RSA key material via OpenSSL",
+    ),
+    _CodeRule(
+        _DOCKER,
+        re.compile(r"\bopenssl\s+dhparam\b", re.I),
+        "dh",
+        "Dockerfile generates classical Diffie-Hellman parameters via OpenSSL",
+    ),
+    _CodeRule(
+        _DOCKER,
+        re.compile(r"\bopenssl\s+(?:req|x509|dgst)\b[^\n]*-sha1\b", re.I),
+        "sha-1",
+        "Dockerfile invokes OpenSSL with broken SHA-1 digest",
+    ),
+    _CodeRule(
+        _DOCKER,
+        re.compile(r"\bopenssl\s+enc\b[^\n]*-(?:des|des3|rc4)\b", re.I),
+        "3des",
+        "Dockerfile invokes OpenSSL with classically broken DES/3DES/RC4 cipher",
+    ),
+    _CodeRule(
+        _DOCKER,
+        re.compile(r"\bopenssl\s+enc\b[^\n]*-aes-128-", re.I),
+        "aes-128",
+        "Dockerfile invokes OpenSSL with Grover-weakened AES-128 cipher",
+    ),
 )
 
 SUPPORTED_CODE_EXTENSIONS: frozenset[str] = frozenset().union(*(r.extensions for r in _CODE_RULES))
@@ -183,13 +215,24 @@ def is_test_source_path(rel_path: Path) -> bool:
     return any(pat.search(name) for pat in _TEST_FILE_PATTERNS)
 
 
+def _effective_code_extension(path: Path) -> str:
+    low_name = path.name.lower()
+    if (
+        low_name in ("dockerfile", "containerfile")
+        or low_name.startswith(("dockerfile.", "containerfile."))
+        or low_name.endswith(".dockerfile")
+    ):
+        return ".dockerfile"
+    return path.suffix.lower()
+
+
 def is_supported_code_file(path: Path) -> bool:
-    return path.suffix.lower() in SUPPORTED_CODE_EXTENSIONS
+    return _effective_code_extension(path) in SUPPORTED_CODE_EXTENSIONS
 
 
 def scan_source_text(path: Path, text: str, location: str) -> list[DiscoveryItem]:
     """Scan source code or IaC text for concrete cryptographic API usages."""
-    ext = path.suffix.lower()
+    ext = _effective_code_extension(path)
     active_rules = [r for r in _CODE_RULES if ext in r.extensions]
     if not active_rules:
         return []

@@ -9,7 +9,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_public_api_exports_and_versions():
-    assert pqcheck.__version__ == "1.4.0"
+    assert pqcheck.__version__ == "1.5.0"
     assert pqcheck.ORGANIZATION == "PostQuantum Commons"
     assert pqcheck.AUDIT_SCHEMA_VERSION == "1.0.0"
     assert pqcheck.DIFF_SCHEMA_VERSION == "1.0.0"

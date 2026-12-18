@@ -56,6 +56,7 @@
       }
     },
     "tls_probes": { "type": "array", "items": { "type": "object" } },
+    "ssh_probes": { "type": "array", "items": { "type": "object" } },
     "summary": {
       "type": "object",
       "required": ["P0", "P1", "P2", "P3", "OK"],

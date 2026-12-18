@@ -21,6 +21,7 @@ class PQCheckConfig:
     quantum_horizon_years: float = 10.0
     paths: tuple[str, ...] = ()
     hosts: tuple[str, ...] = ()
+    ssh_hosts: tuple[str, ...] = ()
     fail_on: str | None = None
     no_env: bool = False
     assets: tuple[AssetPolicy, ...] = field(default_factory=tuple)
@@ -166,6 +167,7 @@ def load_config(path: str | Path) -> PQCheckConfig:
         quantum_horizon_years=float(audit.get("quantum_horizon_years", 10.0)),
         paths=tuple(str(p) for p in (audit.get("paths") or ())),
         hosts=tuple(str(h) for h in (audit.get("hosts") or ())),
+        ssh_hosts=tuple(str(h) for h in (audit.get("ssh_hosts") or ())),
         fail_on=fail_on,
         no_env=bool(audit.get("no_env", False)),
         assets=tuple(asset_policies),

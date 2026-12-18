@@ -1,6 +1,6 @@
 """pqcheck: post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 ORGANIZATION = "PostQuantum Commons"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
@@ -22,9 +22,11 @@ from .diff import (
 from .filescan import X509Info, parse_x509_der, parse_x509_metadata, scan_path
 from .htmlreport import render_badge_svg, render_html
 from .inventory import DiscoveryItem, make_discovery
+from .mcp import MCP_TOOLS, handle_mcp_request, serve_mcp_stdio
 from .report import (
     AuditReport,
     exceeds_fail_threshold,
+    fails_pq_kex_policy,
     render_json,
     render_markdown,
     render_text,
@@ -46,6 +48,15 @@ from .scan import (
     is_tls_package,
     scan_environment,
 )
+from .ssh import (
+    SSHProbeResult,
+    discover_ssh_endpoint,
+    discoveries_from_ssh_probe,
+    is_pq_ssh_kex,
+    parse_ssh_kexinit_payload,
+    parse_ssh_target,
+    probe_ssh_endpoint,
+)
 from .standards import (
     AUTHORITATIVE_STANDARDS,
     STANDARDS_LAST_REVIEWED,
@@ -54,10 +65,15 @@ from .standards import (
     render_standards_text,
 )
 from .tls import (
+    TLS_NAMED_GROUPS,
     TLSProbeResult,
+    build_tls13_client_hello,
     discover_tls_endpoint,
     discoveries_from_tls_probe,
     is_hybrid_pqc_group,
+    parse_endpoint_target,
+    parse_tls_server_hello,
+    probe_tls13_hybrid_group,
     probe_tls_endpoint,
 )
 
@@ -85,11 +101,26 @@ __all__ = [
     "parse_x509_metadata",
     "scan_path",
     "scan_source_text",
+    "TLS_NAMED_GROUPS",
     "TLSProbeResult",
     "is_hybrid_pqc_group",
+    "parse_endpoint_target",
+    "build_tls13_client_hello",
+    "parse_tls_server_hello",
+    "probe_tls13_hybrid_group",
     "probe_tls_endpoint",
     "discoveries_from_tls_probe",
     "discover_tls_endpoint",
+    "SSHProbeResult",
+    "is_pq_ssh_kex",
+    "parse_ssh_target",
+    "parse_ssh_kexinit_payload",
+    "probe_ssh_endpoint",
+    "discoveries_from_ssh_probe",
+    "discover_ssh_endpoint",
+    "MCP_TOOLS",
+    "handle_mcp_request",
+    "serve_mcp_stdio",
     "Effort",
     "Priority",
     "RemediationItem",
@@ -98,6 +129,7 @@ __all__ = [
     "compute_readiness_score",
     "AuditReport",
     "exceeds_fail_threshold",
+    "fails_pq_kex_policy",
     "render_text",
     "render_markdown",
     "render_json",

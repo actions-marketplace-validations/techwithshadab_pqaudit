@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import sys
@@ -20,9 +21,11 @@ from .diff import (
 from .filescan import scan_path
 from .htmlreport import render_badge_svg, render_html
 from .inventory import DiscoveryItem
+from .mcp import serve_mcp_stdio
 from .report import (
     AuditReport,
     exceeds_fail_threshold,
+    fails_pq_kex_policy,
     render_json,
     render_markdown,
     render_text,
@@ -30,8 +33,50 @@ from .report import (
 from .risk import build_remediation_plan
 from .sarif import render_sarif
 from .scan import discover_environment, scan_environment
+from .ssh import SSHProbeResult, discover_ssh_endpoint, parse_ssh_target
 from .standards import render_standards_json, render_standards_text
-from .tls import TLSProbeResult, discover_tls_endpoint
+from .tls import TLSProbeResult, discover_tls_endpoint, parse_endpoint_target
+
+
+def _probe_endpoints_parallel(
+    tls_targets: list[str],
+    ssh_targets: list[str],
+    timeout: float,
+) -> tuple[list[TLSProbeResult], list[SSHProbeResult], list[DiscoveryItem]]:
+    """Probe multiple TLS/STARTTLS and SSHv2 endpoints concurrently in deterministic order."""
+    # Validate target syntax up front
+    for target in tls_targets:
+        parse_endpoint_target(target)
+    for target in ssh_targets:
+        parse_ssh_target(target)
+
+    tls_results: list[tuple[TLSProbeResult, tuple[DiscoveryItem, ...]]] = []
+    ssh_results: list[tuple[SSHProbeResult, tuple[DiscoveryItem, ...]]] = []
+    total = len(tls_targets) + len(ssh_targets)
+    if total == 0:
+        return ([], [], [])
+
+    if total == 1:
+        if tls_targets:
+            tls_results.append(discover_tls_endpoint(tls_targets[0], timeout=timeout))
+        else:
+            ssh_results.append(discover_ssh_endpoint(ssh_targets[0], timeout=timeout))
+    else:
+        max_workers = min(8, total)
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            tls_futs = [pool.submit(discover_tls_endpoint, t, timeout) for t in tls_targets]
+            ssh_futs = [pool.submit(discover_ssh_endpoint, t, timeout) for t in ssh_targets]
+            tls_results = [f.result() for f in tls_futs]
+            ssh_results = [f.result() for f in ssh_futs]
+
+    tls_probes = [p for p, _ in tls_results]
+    ssh_probes = [p for p, _ in ssh_results]
+    discoveries: list[DiscoveryItem] = []
+    for _, items in tls_results:
+        discoveries.extend(items)
+    for _, items in ssh_results:
+        discoveries.extend(items)
+    return (tls_probes, ssh_probes, discoveries)
 
 
 def _run_classify(args: argparse.Namespace) -> int:
@@ -76,22 +121,27 @@ def _run_scan(args: argparse.Namespace) -> int:
             print(f"scan: {exc}", file=sys.stderr)
             return 2
 
-    for target in args.host:
-        try:
-            probe, tls_items = discover_tls_endpoint(target, timeout=args.timeout)
-        except ValueError as exc:
-            print(f"scan: invalid host '{target}': {exc}", file=sys.stderr)
-            return 2
-        tls_probes.append(probe)
-        extra_discoveries.extend(tls_items)
+    try:
+        tls_probes, ssh_probes, net_items = _probe_endpoints_parallel(
+            list(args.host),
+            list(args.ssh),
+            timeout=args.timeout,
+        )
+    except ValueError as exc:
+        print(f"scan: invalid endpoint target: {exc}", file=sys.stderr)
+        return 2
+    extra_discoveries.extend(net_items)
 
     if args.format == "json":
         payload = {
             "environment": result.to_dict(),
             "discoveries": [item.to_dict() for item in extra_discoveries],
             "tls_probes": [probe.to_dict() for probe in tls_probes],
+            "ssh_probes": [probe.to_dict() for probe in ssh_probes],
         }
         print(json.dumps(payload, indent=2))
+        if args.require_pq_kex and fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes)):
+            return 2
         return 0
 
     print(f"Python: {result.python_version}")
@@ -107,13 +157,32 @@ def _run_scan(args: argparse.Namespace) -> int:
     if tls_probes:
         print("TLS endpoints:")
         for probe in tls_probes:
+            prefix = f"{probe.starttls}://" if probe.starttls else ""
             if probe.error:
-                print(f"  {probe.host}:{probe.port} -> ERROR: {probe.error}")
+                print(f"  {prefix}{probe.host}:{probe.port} -> ERROR: {probe.error}")
             else:
                 cert_info = probe.cert_key_algorithm or "unknown-cert"
+                group_note = f", group: {probe.negotiated_group}" if probe.negotiated_group else ""
+                srv_note = f", server: {probe.server_hint}" if probe.server_hint else ""
+                drop_note = " [WARNING: ML-KEM ClientHello dropped by middlebox]" if probe.middlebox_intolerance else ""
                 print(
-                    f"  {probe.host}:{probe.port} -> {probe.protocol} "
-                    f"{probe.cipher_name} (cert: {cert_info})"
+                    f"  {prefix}{probe.host}:{probe.port} -> {probe.protocol} "
+                    f"{probe.cipher_name} (cert: {cert_info}{group_note}{srv_note}){drop_note}"
+                )
+
+    if ssh_probes:
+        print("SSH endpoints:")
+        for probe in ssh_probes:
+            if probe.error:
+                print(f"  ssh://{probe.host}:{probe.port} -> ERROR: {probe.error}")
+            else:
+                kex_info = (
+                    f"PQ KEX: {', '.join(probe.pq_kex_algorithms)}"
+                    if probe.pq_kex_supported
+                    else "classical KEX only"
+                )
+                print(
+                    f"  ssh://{probe.host}:{probe.port} -> {probe.banner or 'SSH-2.0'} ({kex_info})"
                 )
 
     if extra_discoveries:
@@ -123,6 +192,9 @@ def _run_scan(args: argparse.Namespace) -> int:
                 f"  [{item.finding.exposure.value}] {item.finding.primitive} "
                 f"at {item.location}: {item.detail}"
             )
+
+    if args.require_pq_kex and fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes)):
+        return 2
     return 0
 
 
@@ -141,6 +213,7 @@ def _run_audit(args: argparse.Namespace) -> int:
 
     paths = list(cfg.paths) + list(args.path)
     hosts = list(cfg.hosts) + list(args.host)
+    ssh_hosts = list(cfg.ssh_hosts) + list(args.ssh)
     no_env = args.no_env or cfg.no_env
     data_lifetime = (
         args.data_lifetime if args.data_lifetime is not None else cfg.data_lifetime_years
@@ -165,14 +238,16 @@ def _run_audit(args: argparse.Namespace) -> int:
             print(f"audit: {exc}", file=sys.stderr)
             return 2
 
-    for target in hosts:
-        try:
-            probe, tls_items = discover_tls_endpoint(target, timeout=args.timeout)
-        except ValueError as exc:
-            print(f"audit: invalid host '{target}': {exc}", file=sys.stderr)
-            return 2
-        tls_probes.append(probe)
-        discoveries.extend(tls_items)
+    try:
+        tls_probes, ssh_probes, net_items = _probe_endpoints_parallel(
+            hosts,
+            ssh_hosts,
+            timeout=args.timeout,
+        )
+    except ValueError as exc:
+        print(f"audit: invalid endpoint target: {exc}", file=sys.stderr)
+        return 2
+    discoveries.extend(net_items)
 
     resolver = (
         (lambda loc: cfg.resolve_data_lifetime(loc, default_override=data_lifetime))
@@ -192,6 +267,7 @@ def _run_audit(args: argparse.Namespace) -> int:
         plan=plan,
         scanned_paths=tuple(paths),
         tls_probes=tuple(tls_probes),
+        ssh_probes=tuple(ssh_probes),
     )
 
     if args.format == "json":
@@ -222,6 +298,8 @@ def _run_audit(args: argparse.Namespace) -> int:
         print(rendered)
 
     if exceeds_fail_threshold(plan, fail_on):
+        return 2
+    if args.require_pq_kex and fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes)):
         return 2
     return 0
 
@@ -293,7 +371,18 @@ def main(argv: list[str] | None = None) -> int:
         "--host",
         action="append",
         default=[],
-        help="Opt-in live TLS endpoint to probe, e.g. example.com or example.com:443 (repeatable)",
+        help="Opt-in live TLS or mail STARTTLS endpoint, e.g. example.com, smtp://mail.example.com:587 (repeatable)",
+    )
+    s.add_argument(
+        "--ssh",
+        action="append",
+        default=[],
+        help="Opt-in live SSHv2 endpoint to inspect KEXINIT (no login), e.g. github.com:22 (repeatable)",
+    )
+    s.add_argument(
+        "--require-pq-kex",
+        action="store_true",
+        help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
     )
     s.add_argument(
         "--include-tests",
@@ -317,7 +406,18 @@ def main(argv: list[str] | None = None) -> int:
         "--host",
         action="append",
         default=[],
-        help="Opt-in live TLS endpoint to probe, e.g. example.com:443 (repeatable)",
+        help="Opt-in live TLS or mail STARTTLS endpoint, e.g. example.com:443, smtp://mail.example.com:587 (repeatable)",
+    )
+    a.add_argument(
+        "--ssh",
+        action="append",
+        default=[],
+        help="Opt-in live SSHv2 endpoint to inspect KEXINIT (no login), e.g. host:22 (repeatable)",
+    )
+    a.add_argument(
+        "--require-pq-kex",
+        action="store_true",
+        help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
     )
     a.add_argument(
         "--include-tests",
@@ -402,6 +502,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Output format",
     )
 
+    sub.add_parser(
+        "mcp",
+        help="Run zero-dependency Model Context Protocol (MCP) JSON-RPC server over stdio",
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "classify":
@@ -416,5 +521,7 @@ def main(argv: list[str] | None = None) -> int:
         return _run_init(args)
     if args.command == "standards":
         return _run_standards(args)
+    if args.command == "mcp":
+        return serve_mcp_stdio()
 
     return 1

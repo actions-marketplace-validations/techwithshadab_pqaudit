@@ -72,14 +72,17 @@ RSA: broken_by_shor
   why:          Shor's algorithm breaks integer factorisation; larger key sizes do not restore quantum safety.
 ```
 
-### 3. Scan & Audit your codebase, configs, or live TLS endpoints
+### 3. Scan & Audit your codebase, configs, live TLS/STARTTLS, or SSHv2 servers
 
 ```bash
 # Full audit with 15-year confidentiality lifetime (e.g., patient/legal records)
 pqcheck audit --path . --data-lifetime 15 --horizon 10
 
-# Opt-in live TLS endpoint check (protocol, cipher, hybrid X25519MLKEM768 group, cert expiry)
-pqcheck scan --host example.com:443
+# Live TLS 1.3 hybrid ML-KEM probe (works even on OpenSSL < 3.5!), mail STARTTLS, and SSHv2 KEXINIT (no login)
+pqcheck scan --host cloudflare.com --host smtp://mail.example.com:587 --ssh github.com:22
+
+# Enforce hybrid PQC key exchange in CI (exits 2 if any probed TLS/SSH endpoint lacks ML-KEM/sntrup)
+pqcheck scan --host cloudflare.com --ssh github.com:22 --require-pq-kex
 
 # Generate a board-ready HTML report + README readiness SVG badge
 pqcheck audit --path . --format html --output audit.html --badge pqc-badge.svg
@@ -87,6 +90,9 @@ pqcheck audit --path . --format html --output audit.html --badge pqc-badge.svg
 # Track remediation burn-down over time (fails CI on regressions)
 pqcheck audit --path . --format json --output q1.json
 pqcheck diff baseline.json q1.json --fail-on-regression
+
+# Run as a zero-dependency MCP server for AI agents (Antigravity, Claude Desktop, Cursor)
+pqcheck mcp
 ```
 
 > **Suppressing intentional non-security usage in code:** Add `# pqcheck: ignore` (or `// pqcheck: ignore`) on a line (for example, an MD5 cache key).
@@ -142,15 +148,16 @@ See the living, dated **[PQC Standards & Guidance Log](docs/PQC_STANDARDS_LOG.md
 
 ---
 
-## Supported Languages, Tools & Infrastructure (`v1.4.0`)
+## Supported Languages, Tools & Infrastructure (`v1.5.0`)
 
 | Surface | Supported Technologies |
 |---|---|
-| **Source Code (11 languages)** | Python, JavaScript / TypeScript, Go, C / C++, Rust, C# / .NET, Java / Kotlin, Solidity, PHP, Ruby, Swift |
-| **IaC & Cloud** | Terraform (`.tf`), Kubernetes / Envoy / YAML TLS configs (`.yml`, `.yaml`) |
+| **Source Code (11 languages)** | Python (including FIPS 203 `MLKEM` / FIPS 204 `MLDSA`), JavaScript / TypeScript, Go, C / C++, Rust, C# / .NET, Java / Kotlin, Solidity, PHP, Ruby, Swift |
+| **IaC, Cloud & Containers** | Terraform (`.tf`), Kubernetes / Envoy / YAML TLS configs (`.yml`, `.yaml`), Dockerfiles / Containerfiles |
 | **Dependency Manifests (9 ecosystems)** | `requirements*.txt`, `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`, `pom.xml`, `build.gradle(.kts)`, `*.csproj`, `Gemfile`, `composer.json` |
 | **Server & DB Configs (6 tools)** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`) |
-| **Keys, Certs & Live Endpoints** | X.509 PEM certificates (ASN.1 DER + expiry + chain), OpenSSH keys, PKCS#8 private keys, local Python/OpenSSL runtime, opt-in live TLS probing (`--host`) |
+| **Live Network Probing (Zero Deps)** | Raw TLS 1.3 hybrid ML-KEM ClientHello (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00` + middlebox drop detection, works even on OpenSSL < 3.5), mail STARTTLS (`smtp://`, `imap://`, `pop3://`, `smtps://`, `imaps://`, `pop3s://`), live SSHv2 RFC 4253 `KEXINIT` (`--ssh`, no login), parallel multi-endpoint probing, `--require-pq-kex` CI gate, CDN/server fingerprinting |
+| **Keys, Certs & AI Agents** | X.509 PEM certificates (ASN.1 DER + expiry + chain), OpenSSH keys, PKCS#8 private keys, local Python/OpenSSL runtime, built-in zero-dependency MCP server (`pqcheck mcp`) |
 
 ---
 

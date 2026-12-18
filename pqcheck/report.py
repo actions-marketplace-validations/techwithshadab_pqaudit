@@ -9,7 +9,8 @@ from typing import Any
 from . import AUDIT_SCHEMA_VERSION, ORGANIZATION, __version__
 from .risk import Priority, RemediationItem, compute_readiness_score
 from .scan import ScanResult
-from .tls import TLSProbeResult
+from .ssh import SSHProbeResult
+from .tls import TLSProbeResult, is_hybrid_pqc_group
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class AuditReport:
     plan: tuple[RemediationItem, ...]
     scanned_paths: tuple[str, ...] = ()
     tls_probes: tuple[TLSProbeResult, ...] = ()
+    ssh_probes: tuple[SSHProbeResult, ...] = ()
 
     def summary_counts(self) -> dict[str, int]:
         counts = {p.value: 0 for p in Priority}
@@ -45,6 +47,7 @@ class AuditReport:
             },
             "environment": self.environment.to_dict(),
             "tls_probes": [probe.to_dict() for probe in self.tls_probes],
+            "ssh_probes": [probe.to_dict() for probe in self.ssh_probes],
             "summary": self.summary_counts(),
             "remediation_plan": [entry.to_dict() for entry in self.plan],
         }
@@ -59,6 +62,23 @@ def exceeds_fail_threshold(
         return False
     threshold = Priority[fail_on.upper()]
     return any(entry.priority.rank <= threshold.rank for entry in plan)
+
+
+def fails_pq_kex_policy(
+    tls_probes: tuple[TLSProbeResult, ...] = (),
+    ssh_probes: tuple[SSHProbeResult, ...] = (),
+) -> bool:
+    """Return True if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange."""
+    for probe in tls_probes:
+        if probe.error:
+            return True
+        if probe.hybrid_pqc_supported is True or is_hybrid_pqc_group(probe.negotiated_group):
+            continue
+        return True
+    for probe in ssh_probes:
+        if probe.error or not probe.pq_kex_supported:
+            return True
+    return False
 
 
 def render_json(report: AuditReport) -> str:
@@ -82,12 +102,31 @@ def render_text(report: AuditReport) -> str:
         lines.append(f"Scanned paths: {', '.join(report.scanned_paths)}")
 
     for probe in report.tls_probes:
+        prefix = f"{probe.starttls}://" if probe.starttls else ""
         if probe.error:
-            lines.append(f"TLS probe {probe.host}:{probe.port}: ERROR ({probe.error})")
+            lines.append(f"TLS probe {prefix}{probe.host}:{probe.port}: ERROR ({probe.error})")
         else:
+            group_note = f" | group: {probe.negotiated_group}" if probe.negotiated_group else ""
+            srv_note = f" | server: {probe.server_hint}" if probe.server_hint else ""
+            drop_note = " | WARNING: ML-KEM ClientHello middlebox drop" if probe.middlebox_intolerance else ""
             lines.append(
-                f"TLS probe {probe.host}:{probe.port}: "
+                f"TLS probe {prefix}{probe.host}:{probe.port}: "
                 f"{probe.protocol or 'unknown'} / {probe.cipher_name or 'unknown'}"
+                f"{group_note}{srv_note}{drop_note}"
+            )
+
+    for probe in report.ssh_probes:
+        if probe.error:
+            lines.append(f"SSH probe ssh://{probe.host}:{probe.port}: ERROR ({probe.error})")
+        else:
+            kex_note = (
+                f"PQ KEX: {', '.join(probe.pq_kex_algorithms)}"
+                if probe.pq_kex_supported
+                else "classical KEX only (no ML-KEM/sntrup)"
+            )
+            lines.append(
+                f"SSH probe ssh://{probe.host}:{probe.port}: "
+                f"{probe.banner or 'SSH-2.0'} | {kex_note}"
             )
 
     score, grade = report.readiness_score_and_grade()
@@ -147,9 +186,17 @@ def render_markdown(report: AuditReport) -> str:
         lines.append(f"- **Scanned paths:** {', '.join(f'`{p}`' for p in report.scanned_paths)}")
     if report.tls_probes:
         probe_summary = ", ".join(
-            f"`{p.host}:{p.port}` ({p.protocol or 'error'})" for p in report.tls_probes
+            f"`{p.host}:{p.port}` ({p.protocol or 'error'}"
+            f"{', ' + p.negotiated_group if p.negotiated_group else ''})"
+            for p in report.tls_probes
         )
         lines.append(f"- **TLS endpoints:** {probe_summary}")
+    if report.ssh_probes:
+        ssh_summary = ", ".join(
+            f"`ssh://{p.host}:{p.port}` ({'PQ KEX' if p.pq_kex_supported else ('error' if p.error else 'classical KEX')})"
+            for p in report.ssh_probes
+        )
+        lines.append(f"- **SSH endpoints:** {ssh_summary}")
 
     score, grade = report.readiness_score_and_grade()
     lines.extend([
