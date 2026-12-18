@@ -45,11 +45,12 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+docs = ["mkdocs-material>=9.5"]
 
 [project.urls]
-Homepage = "https://github.com/techwithshadab/pqaudit"
+Homepage = "https://techwithshadab.github.io/pqaudit/"
 Repository = "https://github.com/techwithshadab/pqaudit"
-Documentation = "https://github.com/techwithshadab/pqaudit/tree/main/docs"
+Documentation = "https://techwithshadab.github.io/pqaudit/"
 Changelog = "https://github.com/techwithshadab/pqaudit/blob/main/CHANGELOG.md"
 Issues = "https://github.com/techwithshadab/pqaudit/issues"
 
