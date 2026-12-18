@@ -9,17 +9,17 @@ hybrid NIST ML-KEM (`mlkem768x25519-sha256`) by default.
 
 ---
 
-## Step 1 — Check Your OpenSSH Version
+## Step 1: Check Your OpenSSH Version
 
 ```bash
 ssh -V
 ```
 
 - **OpenSSH 9.9+**: Supports NIST-standardised `mlkem768x25519-sha256` (hybrid ML-KEM-768 + X25519).
-- **OpenSSH 9.0–9.8**: Supports `sntrup761x25519-sha512@openssh.com` (interim hybrid PQ KEX).
+- **OpenSSH 9.0-9.8**: Supports `sntrup761x25519-sha512@openssh.com` (interim hybrid PQ KEX).
 - **OpenSSH < 9.0**: Upgrade your OS or OpenSSH package before modifying `sshd_config`.
 
-## Step 2 — Harden `/etc/ssh/sshd_config`
+## Step 2: Harden `/etc/ssh/sshd_config`
 
 ```sshdconfig
 # Prefer NIST hybrid ML-KEM key exchange, disable SHA-1 and legacy DH groups
@@ -41,7 +41,7 @@ Validate before restarting so you do not lock yourself out:
 sudo sshd -t && sudo systemctl reload sshd
 ```
 
-## Step 3 — Audit & Verify with `pqcheck`
+## Step 3: Audit & Verify with `pqcheck`
 
 ```bash
 pqcheck audit --no-env --path /etc/ssh/sshd_config --format markdown

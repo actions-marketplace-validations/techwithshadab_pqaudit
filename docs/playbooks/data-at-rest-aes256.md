@@ -1,7 +1,7 @@
 # Playbook: Migrating Data-at-Rest & Backups to AES-256 and SHA-384+
 
 **Who this is for:** Small organisations storing medical records, financial archives, donor
-databases, or encrypted backups that must stay confidential for 7–25+ years.
+databases, or encrypted backups that must stay confidential for 7-25+ years.
 
 **Why this matters:** Grover's algorithm reduces the effective strength of symmetric keys and
 hash preimage resistance by roughly half. Moving from `AES-128` to `AES-256` and retiring
@@ -18,7 +18,7 @@ pqcheck audit --path . --data-lifetime 15 --format json --output baseline.json
 ```
 
 Look for:
-- **`P0` (Classically broken)**: `DES`, `3DES`, `RC4`, `MD5`, `SHA-1` — replace immediately.
+- **`P0` (Classically broken)**: `DES`, `3DES`, `RC4`, `MD5`, `SHA-1` (replace immediately).
 - **`P1` (Asymmetric encryption at rest)**: Any backup or file encryption using direct `RSA` or `ECDH` key wrapping (e.g. legacy PGP/GPG RSA-encrypted archives).
 - **`P2`/`P3` (Grover-weakened)**: `AES-128` symmetric encryption or `SHA-256` archival signatures.
 

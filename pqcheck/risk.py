@@ -132,8 +132,8 @@ def _suggest_next_step(item: DiscoveryItem) -> str:
         )
     if finding.exposure is Exposure.CLASSICALLY_BROKEN:
         return (
-            f"Replace {finding.primitive} immediately with {finding.replacement} — "
-            "this is vulnerable to classical attacks today."
+            f"Replace {finding.primitive} immediately with {finding.replacement}. "
+            "This is vulnerable to classical attacks today."
         )
     if finding.exposure is Exposure.UNKNOWN:
         return (

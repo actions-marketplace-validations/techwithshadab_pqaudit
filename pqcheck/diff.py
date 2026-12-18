@@ -152,7 +152,7 @@ def render_diff_json(result: DiffResult) -> str:
 
 def render_diff_text(result: DiffResult) -> str:
     lines = [
-        "pqcheck — Remediation Burn-Down Diff (PostQuantum Commons)",
+        "pqcheck: Remediation Burn-Down Diff (PostQuantum Commons)",
         "=" * 58,
         (
             f"Resolved: {len(result.resolved)}  |  Improved: {len(result.improved)}  |  "
@@ -175,7 +175,7 @@ def render_diff_text(result: DiffResult) -> str:
     if result.added:
         lines.append("New findings (regression):")
         for c in result.added:
-            lines.append(f"  + [{c.after_priority}] {c.primitive} at {c.location} — {c.detail}")
+            lines.append(f"  + [{c.after_priority}] {c.primitive} at {c.location}: {c.detail}")
 
     if result.regressed:
         lines.append("Worsened priority (regression):")
@@ -190,7 +190,7 @@ def render_diff_text(result: DiffResult) -> str:
 
 def render_diff_markdown(result: DiffResult) -> str:
     lines = [
-        "# pqcheck — Remediation Burn-Down Diff",
+        "# pqcheck: Remediation Burn-Down Diff",
         "",
         "| Metric | Count |",
         "|---|---:|",

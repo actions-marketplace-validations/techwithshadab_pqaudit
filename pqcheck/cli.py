@@ -121,7 +121,7 @@ def _run_scan(args: argparse.Namespace) -> int:
         for item in extra_discoveries:
             print(
                 f"  [{item.finding.exposure.value}] {item.finding.primitive} "
-                f"at {item.location} — {item.detail}"
+                f"at {item.location}: {item.detail}"
             )
     return 0
 

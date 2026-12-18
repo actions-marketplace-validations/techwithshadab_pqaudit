@@ -85,7 +85,7 @@ def test_report_renderers_and_fail_threshold():
     assert "RSA" in text
 
     md = render_markdown(report)
-    assert "# pqcheck — Post-Quantum Readiness Audit" in md
+    assert "# pqcheck: Post-Quantum Readiness Audit" in md
     assert "PostQuantum Commons" in md
     assert "| # | Priority |" in md
 

@@ -9,10 +9,10 @@ organisations.
 
 ## 1. Authoritative Standards Referenced
 
-- **NIST FIPS 203** (August 2024): *Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM)* — primary replacement for RSA/ECDH/X25519/DH key establishment.
-- **NIST FIPS 204** (August 2024): *Module-Lattice-Based Digital Signature Standard (ML-DSA)* — primary replacement for RSA/ECDSA/Ed25519/DSA signatures.
-- **NIST FIPS 205** (August 2024): *Stateless Hash-Based Digital Signature Standard (SLH-DSA)* — conservative hash-based signature alternative.
-- **NIST IR 8547** (2024): *Transition to Post-Quantum Cryptography Standards* — transition timelines and deprecation guidance for quantum-vulnerable public-key algorithms.
+- **NIST FIPS 203** (August 2024): *Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM)*: primary replacement for RSA/ECDH/X25519/DH key establishment.
+- **NIST FIPS 204** (August 2024): *Module-Lattice-Based Digital Signature Standard (ML-DSA)*: primary replacement for RSA/ECDSA/Ed25519/DSA signatures.
+- **NIST FIPS 205** (August 2024): *Stateless Hash-Based Digital Signature Standard (SLH-DSA)*: conservative hash-based signature alternative.
+- **NIST IR 8547** (2024): *Transition to Post-Quantum Cryptography Standards*: transition timelines and deprecation guidance for quantum-vulnerable public-key algorithms.
 - **NIST SP 800-131A Rev. 2**: Transitioning the use of cryptographic algorithms and key lengths (disallowing MD5, SHA-1, DES, 3DES, RC4).
 - **CycloneDX v1.6 Specification**: Cryptographic Bill of Materials (`cryptoProperties`, OIDs, and NIST quantum security levels).
 
@@ -47,7 +47,7 @@ Priority mapping:
 - **`P3 (Monitor)`**: `WEAKENED` assets with short confidentiality lifetimes.
 - **`OK (Acceptable)`**: NIST PQC standards, hybrids, `AES-192`/`AES-256`/`ChaCha20-Poly1305`, `SHA-384`/`SHA-512`/`BLAKE2b`.
 
-### Readiness Score (`0–100`, Grade `A–F`)
+### Readiness Score (`0-100`, Grade `A-F`)
 To avoid unfairly collapsing large repositories to `0/100` when a single primitive appears
 across many files, `compute_readiness_score()` scores by **distinct `(priority, primitive)`
 risk classes** with per-tier caps:

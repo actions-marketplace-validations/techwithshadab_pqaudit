@@ -1,4 +1,4 @@
-# Default code owner — approval required for all pull requests targeting main.
+# Default code owner: approval required for all pull requests targeting main.
 * @techwithshadab
 
 # Sensitive cryptographic rules, standards log, and CI/release gatekeepers

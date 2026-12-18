@@ -173,7 +173,7 @@ def load_config(path: str | Path) -> PQCheckConfig:
 
 
 STARTER_PROFILES: dict[str, str] = {
-    "default": """# pqcheck configuration — PostQuantum Commons
+    "default": """# pqcheck configuration (PostQuantum Commons)
 [audit]
 data_lifetime_years = 5
 quantum_horizon_years = 10
@@ -184,7 +184,7 @@ hosts = []
 [assets."*.pub"]
 data_lifetime_years = 5
 """,
-    "clinic": """# pqcheck (PostQuantum Commons) — Healthcare / Clinic Profile
+    "clinic": """# pqcheck (PostQuantum Commons): Healthcare / Clinic Profile
 # Patient records often require 15-25+ years of confidentiality (high HNDL priority).
 [audit]
 data_lifetime_years = 10
@@ -205,7 +205,7 @@ data_lifetime_years = 20
 [assets."*marketing*"]
 data_lifetime_years = 1
 """,
-    "ngo": """# pqcheck (PostQuantum Commons) — NGO / Nonprofit Profile
+    "ngo": """# pqcheck (PostQuantum Commons): NGO / Nonprofit Profile
 # Protects donor, legal, and beneficiary records with long confidentiality needs.
 [audit]
 data_lifetime_years = 7
@@ -223,7 +223,7 @@ data_lifetime_years = 20
 [assets."*public*"]
 data_lifetime_years = 1
 """,
-    "local-gov": """# pqcheck (PostQuantum Commons) — Local Government / Municipal Profile
+    "local-gov": """# pqcheck (PostQuantum Commons): Local Government / Municipal Profile
 # Protects citizen tax, permit, and legal records over multi-decade retention windows.
 [audit]
 data_lifetime_years = 10
@@ -241,7 +241,7 @@ data_lifetime_years = 25
 [assets."*public*"]
 data_lifetime_years = 1
 """,
-    "startup": """# pqcheck (PostQuantum Commons) — Small Firm / Startup Profile
+    "startup": """# pqcheck (PostQuantum Commons): Small Firm / Startup Profile
 [audit]
 data_lifetime_years = 5
 quantum_horizon_years = 10

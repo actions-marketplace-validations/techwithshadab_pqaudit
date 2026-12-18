@@ -8,9 +8,9 @@
 
 ## Executive Summary
 
-To validate **`pqcheck`** on real production codebases that small organisations directly depend on — spanning **Python, JavaScript/Node, Go, and Rust** — we audited shallow clones of five widely used open-source repositories under a standard **10-year data confidentiality lifetime** ($X = 10$) and **10-year quantum horizon** ($Z = 10$).
+To validate **`pqcheck`** on real production codebases that small organisations directly depend on (spanning **Python, JavaScript/Node, Go, and Rust**), we audited shallow clones of five widely used open-source repositories under a standard **10-year data confidentiality lifetime** ($X = 10$) and **10-year quantum horizon** ($Z = 10$).
 
-All five scans completed in **214–375 ms** with zero external runtime dependencies.
+All five scans completed in **214-375 ms** with zero external runtime dependencies.
 
 | Repository | Ecosystem | Commit | Scan Time | Readiness Score | P0 | P1 | P2 | P3 | OK (PQC) | Key Signal |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -24,34 +24,34 @@ All five scans completed in **214–375 ms** with zero external runtime dependen
 
 ## Per-Repository Findings & Practical Interpretation for Small Organisations
 
-### 1. `caddyserver/caddy` (`23ef0d1`) — **88 / 100 (Grade B)**
-- **OK (Post-Quantum Ready)**: `go.mod (github.com/cloudflare/circl)` — Hybrid `X25519MLKEM768` post-quantum cryptography support.
-- **P1 [HNDL]**: `go.mod (golang.org/x/crypto)` — Classical SSH/crypto package; ensure Go 1.24+ runtime so TLS 1.3 negotiates `X25519MLKEM768` by default.
+### 1. `caddyserver/caddy` (`23ef0d1`): **88 / 100 (Grade B)**
+- **OK (Post-Quantum Ready)**: `go.mod (github.com/cloudflare/circl)` (Hybrid `X25519MLKEM768` post-quantum cryptography support).
+- **P1 [HNDL]**: `go.mod (golang.org/x/crypto)` (Classical SSH/crypto package; ensure Go 1.24+ runtime so TLS 1.3 negotiates `X25519MLKEM768` by default).
 - **Takeaway for small orgs**: Caddy is one of the lowest-effort paths to hybrid post-quantum TLS for clinics, NGOs, and small firms. See [docs/playbooks/tls-hybrid-pqc.md](../playbooks/tls-hybrid-pqc.md).
 
-### 2. `auth0/node-jsonwebtoken` (`b924272`) — **88 / 100 (Grade B)**
-- **P1 [HNDL]**: `package.json (jws)` — Asymmetric JWT/JWS signing (`RS256`/`ES256`).
+### 2. `auth0/node-jsonwebtoken` (`b924272`): **88 / 100 (Grade B)**
+- **P1 [HNDL]**: `package.json (jws)` (Asymmetric JWT/JWS signing, `RS256`/`ES256`).
 - **Takeaway for small orgs**: Short-lived access tokens signed with `RS256`/`ES256` are not a harvest-now-decrypt-later confidentiality crisis today, but long-lived identity/signing tokens should be tracked for NIST **ML-DSA (FIPS 204)** support as JOSE/JWT standards mature.
 
-### 3. `rustls/rustls` (`8f38b3d`) — **76 / 100 (Grade B)**
-- **OK (Post-Quantum Ready)**: `Cargo.toml (aws-lc-rs)` and `rustls-bench/Cargo.toml (aws-lc-rs)` — AWS-LC Rust provider with native NIST ML-KEM / hybrid `X25519MLKEM768`.
-- **P1 [HNDL]**: `Cargo.toml (openssl)`, `Cargo.toml (ring)` — Optional/secondary classical providers.
+### 3. `rustls/rustls` (`8f38b3d`): **76 / 100 (Grade B)**
+- **OK (Post-Quantum Ready)**: `Cargo.toml (aws-lc-rs)` and `rustls-bench/Cargo.toml (aws-lc-rs)` (AWS-LC Rust provider with native NIST ML-KEM / hybrid `X25519MLKEM768`).
+- **P1 [HNDL]**: `Cargo.toml (openssl)`, `Cargo.toml (ring)` (Optional/secondary classical providers).
 - **Takeaway for small orgs**: Rust services using `rustls` with the default `aws-lc-rs` crypto provider already gain hybrid post-quantum key exchange; avoid pinning to legacy `ring`-only TLS configurations for long-lived confidential traffic.
 
-### 4. `paramiko/paramiko` (`e930732`) — **40 / 100 (Grade D)**
+### 4. `paramiko/paramiko` (`e930732`): **40 / 100 (Grade D)**
 - **P1 [HNDL]**:
-  - `paramiko/rsakey.py:189` — Python RSA key generation
-  - `pyproject.toml (cryptography)` — Core crypto dependency
+  - `paramiko/rsakey.py:189`: Python RSA key generation
+  - `pyproject.toml (cryptography)`: Core crypto dependency
 - **P1 (Near-term)**:
-  - `paramiko/ecdsakey.py:270` — Python elliptic-curve key generation
-  - `paramiko/kex_ecdh_nist.py:59` — NIST ECDH key exchange
-  - `pyproject.toml (pynacl)` — Curve25519/Ed25519 bindings
+  - `paramiko/ecdsakey.py:270`: Python elliptic-curve key generation
+  - `paramiko/kex_ecdh_nist.py:59`: NIST ECDH key exchange
+  - `pyproject.toml (pynacl)`: Curve25519/Ed25519 bindings
 - **Takeaway for small orgs**: Pure-Python SSH automation scripts using Paramiko currently negotiate classical SSH key exchange. For sensitive backups or patient/client file transfers over SSH, prefer **OpenSSH 9.9+** (`mlkem768x25519-sha256` enabled by default). See [docs/playbooks/openssh-hybrid-kex.md](../playbooks/openssh-hybrid-kex.md).
 
-### 5. `psf/requests` (`76dfda3`) — **25 / 100 (Grade F)**
+### 5. `psf/requests` (`76dfda3`): **25 / 100 (Grade F)**
 - **P0 (Classically Broken)**:
-  - `src/requests/auth.py:179` — `hashlib.md5` (RFC 2617 HTTP Digest Auth)
-  - `src/requests/auth.py:187`, `src/requests/auth.py:237` — `hashlib.sha1` (RFC 7616 HTTP Digest Auth)
+  - `src/requests/auth.py:179`: `hashlib.md5` (RFC 2617 HTTP Digest Auth)
+  - `src/requests/auth.py:187`, `src/requests/auth.py:237`: `hashlib.sha1` (RFC 7616 HTTP Digest Auth)
 - **Nuance & Takeaway**: `requests` retains MD5/SHA-1 inside `HTTPDigestAuth` for backwards compatibility with legacy RFC 2617/7616 servers (passing `usedforsecurity=False` for FIPS compatibility). Small organisations using `requests` should avoid `HTTPDigestAuth` with MD5/SHA-1, use HTTPS + Bearer/OAuth/mTLS tokens instead, and run on **Python + OpenSSL 3.5+** for hybrid PQC TLS.
 
 ---

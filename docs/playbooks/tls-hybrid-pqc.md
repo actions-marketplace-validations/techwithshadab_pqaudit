@@ -10,7 +10,7 @@ and immediately protects new traffic against future quantum decryption while rem
 
 ---
 
-## Option A — Cloudflare (Fastest, < 10 minutes)
+## Option A: Cloudflare (Fastest, < 10 minutes)
 
 1. Put your domain behind Cloudflare (orange-cloud proxy).
 2. Under **SSL/TLS → Edge Certificates**:
@@ -21,7 +21,7 @@ and immediately protects new traffic against future quantum decryption while rem
    pqcheck scan --host your-portal.example:443
    ```
 
-## Option B — Caddy (Automatic HTTPS + Go 1.24+ Hybrid PQC)
+## Option B: Caddy (Automatic HTTPS + Go 1.24+ Hybrid PQC)
 
 Caddy built with Go 1.24+ negotiates `X25519MLKEM768` automatically for TLS 1.3.
 
@@ -40,7 +40,7 @@ Verify your `Caddyfile`:
 pqcheck audit --no-env --path /etc/caddy/Caddyfile
 ```
 
-## Option C — Nginx + OpenSSL 3.5+
+## Option C: Nginx + OpenSSL 3.5+
 
 1. Upgrade your base OS / container image to one shipping **OpenSSL 3.5+** (native NIST FIPS 203 ML-KEM support).
 2. Update your `nginx.conf` server block:
@@ -55,7 +55,7 @@ pqcheck audit --no-env --path /etc/caddy/Caddyfile
    pqcheck audit --no-env --path /etc/nginx/nginx.conf --host portal.clinic.example:443
    ```
 
-## Option D — Apache (`mod_ssl` + OpenSSL 3.5+)
+## Option D: Apache (`mod_ssl` + OpenSSL 3.5+)
 
 ```apache
 SSLProtocol -all +TLSv1.2 +TLSv1.3

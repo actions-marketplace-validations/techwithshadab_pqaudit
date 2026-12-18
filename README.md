@@ -2,7 +2,7 @@
 
 # `pqcheck`
 
-**Post-Quantum Readiness Auditing for Small Organisations — by PostQuantum Commons**
+**Post-Quantum Readiness Auditing for Small Organisations, by PostQuantum Commons**
 
 [![CI](https://github.com/techwithshadab/pqcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqcheck/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -20,13 +20,13 @@
 
 ## Why `pqcheck`?
 
-Most post-quantum migration tooling is built for enterprises with a dedicated cryptography team. **Small organisations** — clinics, local governments, NGOs, and small firms — run the exact same vulnerable RSA/ECC algorithms, hold sensitive records with 10–25 year confidentiality lifetimes, and have nobody whose full-time job this is. **Harvest-now-decrypt-later does not discriminate by headcount.**
+Most post-quantum migration tooling is built for enterprises with a dedicated cryptography team. **Small organisations** (clinics, local governments, NGOs, and small firms) run the exact same vulnerable RSA/ECC algorithms, hold sensitive records with 10-25 year confidentiality lifetimes, and have nobody whose full-time job this is. **Harvest-now-decrypt-later does not discriminate by headcount.**
 
 `pqcheck` answers three questions honestly, with **zero external runtime dependencies**:
 
 1. **What cryptography am I actually using?** Source code across **11 programming languages + IaC** (Python, JS/TS, Go, C/C++, Rust, C#/.NET, Java/Kotlin, Solidity, PHP, Ruby, Swift, Terraform, YAML/Envoy/K8s), live TLS endpoints, X.509 certificates, SSH & PKCS#8 keys, server/DB configs (`sshd_config`, `nginx.conf`, `Caddyfile`, Apache, HAProxy, PostgreSQL), and dependency manifests across 9 ecosystems.
 2. **How exposed is it?** Classified against finalised **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, weighted by **Mosca's Theorem** ($X + Y \ge Z$).
-3. **What do I do first?** A ranked, small-org costed remediation plan (`P0`–`P3` + Readiness Score `0–100 / Grade A–F`), CycloneDX 1.6 CBOM, GitHub Code Scanning SARIF, executive HTML report, and quarter-over-quarter burn-down diffs.
+3. **What do I do first?** A ranked, small-org costed remediation plan (`P0`-`P3` + Readiness Score `0-100 / Grade A-F`), CycloneDX 1.6 CBOM, GitHub Code Scanning SARIF, executive HTML report, and quarter-over-quarter burn-down diffs.
 
 ```mermaid
 flowchart LR
@@ -39,7 +39,7 @@ flowchart LR
 
 ## Quick Start
 
-Requires **Python 3.10+** (pure standard library — zero `pip` dependency bloat).
+Requires **Python 3.10+** (pure standard library, zero `pip` dependency bloat).
 
 ```bash
 pip install -e .
@@ -97,7 +97,7 @@ pqcheck diff baseline.json q1.json --fail-on-regression
 
 | Format / Command | Flag | Best For |
 |---|---|---|
-| **Terminal Plan** | `--format text` | Developers & sysadmins triaging `P0`–`P3` quick wins |
+| **Terminal Plan** | `--format text` | Developers & sysadmins triaging `P0`-`P3` quick wins |
 | **Executive HTML** | `--format html` | Clinics/NGOs sharing or printing PDF reports for boards & auditors |
 | **Markdown Report** | `--format markdown` | GitHub issues, PR comments, and wiki documentation |
 | **SARIF 2.1.0** | `--format sarif` | GitHub Code Scanning / Security tab & IDE inline annotations |
@@ -156,9 +156,9 @@ See the living, dated **[PQC Standards & Guidance Log](docs/PQC_STANDARDS_LOG.md
 
 ## How the Readiness Score Works
 
-`pqcheck` calculates a **0–100 Post-Quantum Readiness Score** and **A–F Letter Grade** so both engineers and non-technical leadership can track migration progress without getting overwhelmed by raw finding counts.
+`pqcheck` calculates a **0-100 Post-Quantum Readiness Score** and **A-F Letter Grade** so both engineers and non-technical leadership can track migration progress without getting overwhelmed by raw finding counts.
 
-### Step 1 — Prioritise Each Finding via Mosca's Theorem ($X + Y \ge Z$)
+### Step 1: Prioritise Each Finding via Mosca's Theorem ($X + Y \ge Z$)
 
 Each discovered asset is weighted by:
 - **$X$ (`data_lifetime_years`)**: how long the protected data must remain confidential (configurable globally or per-asset in `pqcheck.toml`, default `5` years),
@@ -173,7 +173,7 @@ Each discovered asset is weighted by:
 | **`P3` (Monitor)** | Grover-weakened primitives protecting short-lived data |
 | **`OK` (Acceptable)** | NIST PQC & hybrid standards (`ML-KEM`, `ML-DSA`, `SLH-DSA`, `LMS`/`XMSS`, `X25519MLKEM768`), `AES-256`, `ChaCha20-Poly1305`, `SHA-384`/`512`, `Argon2id` |
 
-### Step 2 — Score by Distinct Risk Classes (Capped, Fair to Large Repos)
+### Step 2: Score by Distinct Risk Classes (Capped, Fair to Large Repos)
 
 Starting from **100**, `pqcheck` scores by **distinct `(priority, primitive)` risk classes** with per-tier caps so repeated occurrences of one algorithm across a large codebase do not unfairly collapse the score to `0/100`:
 
@@ -186,14 +186,14 @@ Starting from **100**, `pqcheck` scores by **distinct `(priority, primitive)` ri
 | **Breadth penalty** | `-1` per 25 extra `P0`/`P1` call sites beyond distinct classes | max `-10` |
 | **PQC adoption credit** | **`+8`** when at least one NIST PQC or hybrid primitive is present and `P0 == 0` | max `100` |
 
-**Grade Bands:** **A** (`90–100`) · **B** (`75–89`) · **C** (`60–74`) · **D** (`40–59`) · **F** (`0–39`).  
+**Grade Bands:** **A** (`90-100`) · **B** (`75-89`) · **C** (`60-74`) · **D** (`40-59`) · **F** (`0-39`).  
 Full cryptographic assumptions and review notes live in [docs/CRYPTO_METHODOLOGY.md](docs/CRYPTO_METHODOLOGY.md).
 
 ---
 
 ## Real-World Flagship Benchmark (Bitcoin, Ethereum, Claude, OpenAI, Microsoft, Cloudflare)
 
-Audited across 6 household-name repositories in **0.4–2.2 seconds each** (`X = 10y`, `Z = 10y`). Full findings & nuance in **[docs/reports/flagship-oss-benchmark-2026.md](docs/reports/flagship-oss-benchmark-2026.md)** (plus our earlier infrastructure benchmark in [oss-benchmark-2026.md](docs/reports/oss-benchmark-2026.md)).
+Audited across 6 household-name repositories in **0.4-2.2 seconds each** (`X = 10y`, `Z = 10y`). Full findings & nuance in **[docs/reports/flagship-oss-benchmark-2026.md](docs/reports/flagship-oss-benchmark-2026.md)** (plus our earlier infrastructure benchmark in [oss-benchmark-2026.md](docs/reports/oss-benchmark-2026.md)).
 
 | Project | Repository | Languages | Score | P0 | P1 | P2 | OK (PQC) | Key Signal |
 |---|---|---|---:|---:|---:|---:|---:|---|

@@ -1,4 +1,4 @@
-"""pqcheck — Post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
+"""pqcheck: post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
 
 __version__ = "1.4.0"
 ORGANIZATION = "PostQuantum Commons"

@@ -83,7 +83,7 @@ def render_html(report: AuditReport) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Post-Quantum Readiness Audit — pqcheck (PostQuantum Commons)</title>
+<title>Post-Quantum Readiness Audit | pqcheck (PostQuantum Commons)</title>
 <style>
   :root {{
     --bg: #f8fafc; --card: #ffffff; --text: #0f172a; --muted: #475569;

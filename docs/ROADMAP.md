@@ -1,4 +1,4 @@
-# PostQuantum Commons (`pqcheck`) — Product Roadmap
+# PostQuantum Commons (`pqcheck`): Product Roadmap
 
 ## Vision
 
@@ -7,7 +7,7 @@ jargon-free answer to three questions without needing a dedicated cryptography t
 
 1. **What cryptography am I actually using?**
 2. **How exposed is it?** (classified against finalised NIST PQC standards and weighted by confidentiality lifetime)
-3. **What do I do first?** (a prioritised, costed remediation plan — not a wall of findings)
+3. **What do I do first?** (a prioritised, costed remediation plan, not a wall of findings)
 
 ---
 
@@ -20,7 +20,7 @@ Before Milestone 1, the repository contained an initial scaffold (`qrc/classify.
 |---|---|---|
 | **Classification** | 6 hardcoded primitives (`rsa`, `ecdsa`, `ecdh`, `dh`, `aes-128`, `aes-256`) + unknown fallback | Missing primitives cited in `README.md` (`sha-256`, `slh-dsa`), missing real-world aliases (`rsa-2048`, `ed25519`, `x25519`, `chacha20`, `sha-1`, `md5`, `3des`, `ml-kem`, `ml-dsa`, hybrid PQC), no classically broken distinction, no usage context (key exchange vs. signatures vs. symmetric). |
 | **Discovery (`scan`)** | Local Python version, `ssl.OPENSSL_VERSION`, and installed Python TLS packages | No SSH key / X.509 certificate file scanning, no dependency manifest scanning (`requirements.txt`, `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`), no live TLS endpoint inspection, no broader crypto library inventory, and scan findings are not fed into the classifier. |
-| **Risk & Prioritisation** | Not implemented | No Harvest-Now-Decrypt-Later (HNDL) / Mosca's Theorem weighting by data confidentiality lifetime, no prioritisation (`P0`–`P3`), no small-org effort/cost estimation, and no remediation plan generator. |
+| **Risk & Prioritisation** | Not implemented | No Harvest-Now-Decrypt-Later (HNDL) / Mosca's Theorem weighting by data confidentiality lifetime, no prioritisation (`P0`-`P3`), no small-org effort/cost estimation, and no remediation plan generator. |
 | **Reporting & Output** | Plain-text stdout only | No JSON/Markdown output, no file export, no CI policy exit gates (`--fail-on`). |
 | **Packaging & Engineering** | Raw source directory, no `pyproject.toml` or CI | Not `pip`-installable, no `qrc` script entry point or `python -m qrc`, no GitHub Actions CI, empty `docs/`, no Quick Start in `README.md`. |
 
@@ -28,7 +28,7 @@ Before Milestone 1, the repository contained an initial scaffold (`qrc/classify.
 
 ## Phased Roadmap
 
-### Milestone 1 — Foundation, Packaging & Complete NIST Classifier (`v0.1.0`)
+### Milestone 1: Foundation, Packaging & Complete NIST Classifier (`v0.1.0`)
 **Goal:** Make `qrc` cleanly installable and cover all real-world classical and NIST PQC primitives.
 
 - [x] `pyproject.toml` (PEP 621, MPL-2.0, Python >= 3.10, zero required runtime dependencies, `qrc` CLI entry point)
@@ -42,7 +42,7 @@ Before Milestone 1, the repository contained an initial scaffold (`qrc/classify.
   - Primitive `Category` metadata (`key_exchange`, `signature`, `asymmetric`, `symmetric`, `hash`, `unknown`) to support HNDL risk modelling
 - [x] JSON output option (`--format json`) on CLI commands
 
-### Milestone 2 — Multi-Source Cryptographic Discovery (`v0.2.0`)
+### Milestone 2: Multi-Source Cryptographic Discovery (`v0.2.0`)
 **Goal:** Answer *"What cryptography am I actually using?"* across environments, codebases, keys/certs, and live TLS endpoints using zero external dependencies.
 
 - [x] **Python runtime & package scanner** (`qrc/scan.py`): Python version, OpenSSL version, TLS packages, and broader cryptography packages (`rsa`, `ecdsa`, `paramiko`, `pycryptodome`, `pynacl`, `pyjwt`, `liboqs`, etc.)
@@ -53,7 +53,7 @@ Before Milestone 1, the repository contained an initial scaffold (`qrc/classify.
 - [x] **Live TLS endpoint prober** (`qrc/tls.py`): Opt-in (`--host host[:port]`) TLS handshake inspection reporting protocol version, negotiated cipher suite, underlying symmetric/hash/KEX primitives, and certificate subject/expiry/public key algorithm
 - [x] Unified `DiscoveryItem` inventory connecting every discovered asset to `classify()`
 
-### Milestone 3 — HNDL Risk Weighting & Prioritised Remediation (`v0.3.0`)
+### Milestone 3: HNDL Risk Weighting & Prioritised Remediation (`v0.3.0`)
 **Goal:** Answer *"How exposed is it?"* and *"What do I do first?"* with a prioritised, costed action plan for small organisations.
 
 - [x] **HNDL / Mosca's Theorem risk engine** (`qrc/risk.py`):
@@ -64,9 +64,9 @@ Before Milestone 1, the repository contained an initial scaffold (`qrc/classify.
   - Combines environment, filesystem, and optional TLS endpoint discovery into a single deduplicated, priority-sorted remediation plan
   - Supports `text`, `markdown`, and `json` formats plus `--output <path>`
   - Supports CI policy gating via `--fail-on p0|p1|p2|p3`
-- [x] **CI workflow** (`.github/workflows/ci.yml`) running unit and integration tests across Python 3.10–3.12
+- [x] **CI workflow** (`.github/workflows/ci.yml`) running unit and integration tests across Python 3.10-3.12
 
-### Milestone 4 — Infrastructure Configs & CBOM Export (`v0.4.0`)
+### Milestone 4: Infrastructure Configs & CBOM Export (`v0.4.0`)
 **Goal:** Extend discovery to common small-org servers and enable standards-based compliance exports.
 
 - [x] Config parsers for `sshd_config`, `nginx.conf`, `Caddyfile`, and Apache SSL configs (`qrc/configs.py`)
@@ -74,14 +74,14 @@ Before Milestone 1, the repository contained an initial scaffold (`qrc/classify.
 - [x] Optional deep TLS group inspection (detecting hybrid `X25519MLKEM768` key share negotiation in `qrc/tls.py`)
 - [x] Certificate chain validation & expiry alerting (`parse_x509_metadata` UTCTime/GeneralizedTime expiry checks & `P0`/`P1` escalation)
 
-### Milestone 5 — Small-Org Playbooks & Continuous Tracking (`v0.5.0`)
+### Milestone 5: Small-Org Playbooks & Continuous Tracking (`v0.5.0`)
 **Goal:** Help organisations track migration progress quarter over quarter.
 
 - [x] Baseline snapshot diffing (`qrc diff baseline.json current.json` in `qrc/diff.py`, with `--fail-on-regression`) to track remediation burn-down
 - [x] Actionable small-org migration guides in `docs/playbooks/` (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
 - [x] Configuration file (`qrc.toml`, `qrc/config.py`) for per-asset confidentiality lifetimes (e.g., patient records: 25 years, marketing site: 1 year)
 
-### Milestone 6 — v1.0+ Stability, Adoption & Rebrand (`v1.0.0` – `v1.2.0`)
+### Milestone 6: v1.0+ Stability, Adoption & Rebrand (`v1.0.0`-`v1.2.0`)
 - [x] Stable public Python API (`pqcheck.__all__`, `docs/API.md`) and versioned JSON/CBOM schemas (`docs/schemas/audit-v1.schema.json`, `diff-v1.schema.json`, `cbom-v1.6.schema.json`)
 - [x] Automated PyPI release workflow with wheel/sdist builds, SHA-256 checksums, build provenance attestation, and CBOM artifact (`.github/workflows/release.yml`)
 - [x] Cryptographic methodology & rule-set review specification (`docs/CRYPTO_METHODOLOGY.md`) backed by automated rule/alias/schema invariant tests (`tests/test_release.py`)

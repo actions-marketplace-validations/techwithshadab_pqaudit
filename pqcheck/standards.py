@@ -90,16 +90,16 @@ AUTHORITATIVE_STANDARDS: tuple[StandardRecord, ...] = (
         authority="NSA",
         identifier="CNSA 2.0",
         title="Commercial National Security Algorithm Suite 2.0",
-        status="Active Mandate (2022–2033)",
+        status="Active Mandate (2022-2033)",
         algorithms=("ML-KEM-1024", "ML-DSA-87", "LMS", "XMSS", "AES-256", "SHA-384", "SHA-512"),
-        key_deadline="Software/firmware signing 2025–2030; web/cloud/networking 2025–2033",
+        key_deadline="Software/firmware signing 2025-2030; web/cloud/networking 2025-2033",
         url="https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF",
     ),
     StandardRecord(
         authority="IETF",
         identifier="TLS 1.3 & SSH Hybrid PQC",
         title="Hybrid Post-Quantum Key Exchange for TLS 1.3 and OpenSSH",
-        status="Widely Deployed (2024–2026)",
+        status="Widely Deployed (2024-2026)",
         algorithms=("X25519MLKEM768", "SecP256r1MLKEM768", "mlkem768x25519-sha256"),
         key_deadline="Immediate HNDL mitigation on internet-facing TLS and SSH",
         url="https://datatracker.ietf.org/wg/tls/documents/",
@@ -133,7 +133,7 @@ def render_standards_text() -> str:
         "",
     ]
     for s in AUTHORITATIVE_STANDARDS:
-        lines.append(f"[{s.authority}] {s.identifier} — {s.title}")
+        lines.append(f"[{s.authority}] {s.identifier}: {s.title}")
         lines.append(f"  Status:     {s.status}")
         lines.append(f"  Algorithms: {', '.join(s.algorithms)}")
         lines.append(f"  Guidance:   {s.key_deadline}")

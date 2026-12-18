@@ -8,7 +8,7 @@ Before opening an issue or pull request, keep these non-negotiable invariants in
 
 1. **Zero external runtime dependencies**: `pqcheck` must run on **Python ≥ 3.10 standard library only** so small clinics, NGOs, and municipal teams can run it anywhere without dependency conflicts.
 2. **Fail closed on unknown cryptography**: Unrecognised algorithms are always flagged as `Exposure.UNKNOWN` (`manual review`), never assumed safe.
-3. **Never expose private key material**: Key scanners may inspect only unencrypted headers and public algorithm OIDs — never read, log, or serialize private key scalars or passphrases.
+3. **Never expose private key material**: Key scanners may inspect only unencrypted headers and public algorithm OIDs; never read, log, or serialize private key scalars or passphrases.
 4. **Authoritative standards citations**: Any change to [`pqcheck/classify.py`](pqcheck/classify.py) or [`pqcheck/standards.py`](pqcheck/standards.py) must cite an authoritative standard (NIST, NSA CNSA 2.0, IETF, ISO, BSI, ANSSI, or UK NCSC) and update [`docs/PQC_STANDARDS_LOG.md`](docs/PQC_STANDARDS_LOG.md).
 
 ---
@@ -62,4 +62,4 @@ Use one of our structured [Issue Templates](.github/ISSUE_TEMPLATE/):
 1. Add the canonical rule (with `standards` and `cnsa2_status`) and aliases in [`pqcheck/classify.py`](pqcheck/classify.py).
 2. Update [`docs/PQC_STANDARDS_LOG.md`](docs/PQC_STANDARDS_LOG.md) and [`pqcheck/standards.py`](pqcheck/standards.py) if introducing a new standard or deadline.
 3. Add unit tests in `tests/` covering positive matches, aliases, and edge cases.
-4. Run `pytest -v` — `tests/test_release.py` automatically verifies rule and alias invariants.
+4. Run `pytest -v`; `tests/test_release.py` automatically verifies rule and alias invariants.
