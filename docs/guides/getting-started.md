@@ -7,6 +7,12 @@
 
 ## Installation
 
+=== "uvx (Zero Install)"
+    ```bash
+    uvx pqaudit scan --host cloudflare.com --ssh github.com:22
+    uvx pqaudit audit --path .
+    ```
+
 === "pip"
     ```bash
     pip install pqaudit
@@ -20,6 +26,16 @@
 === "uv"
     ```bash
     uv tool install pqaudit
+    ```
+
+=== "Docker (GHCR)"
+    ```bash
+    docker run --rm -v "$PWD:/workspace:ro" ghcr.io/techwithshadab/pqaudit:latest audit --no-env --path /workspace
+    ```
+
+=== "Homebrew"
+    ```bash
+    brew install --formula https://raw.githubusercontent.com/techwithshadab/pqaudit/main/packaging/homebrew/pqaudit.rb
     ```
 
 Verify installation:

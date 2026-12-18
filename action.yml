@@ -271,7 +271,9 @@ runs:
             f"{pol_line}{delta_line}\n\n"
             "| P0 | P1 | P2 | P3 | OK |\n"
             "|---:|---:|---:|---:|---:|\n"
-            f"| {p0} | {p1} | {p2} | {p3} | {ok} |\n"
+            f"| {p0} | {p1} | {p2} | {p3} | {ok} |\n\n"
+            "_Audited by [pqaudit](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit) "
+            "(Apache-2.0, zero-dependency post-quantum readiness scanner)_\n"
         )
         (out_dir / "pr_comment.md").write_text(comment, encoding="utf-8")
         PY

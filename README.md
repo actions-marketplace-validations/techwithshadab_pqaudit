@@ -4,6 +4,7 @@
 
 [![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg?v=1.0.2)](https://pypi.org/project/pqaudit/)
 [![GitHub Release](https://img.shields.io/github/v/release/techwithshadab/pqaudit.svg?v=1.0.2)](https://github.com/techwithshadab/pqaudit/releases/tag/v1.0.2)
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-pqaudit-10b981.svg?logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit)
 [![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg?v=1.0.2)](https://pypi.org/project/pqaudit/)
 [![CI](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-MkDocs%20Material-06b6d4.svg)](https://techwithshadab.github.io/pqaudit/)
@@ -14,7 +15,7 @@
 
 Discover what cryptography you run, score post-quantum readiness and crypto-agility against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, enforce compliance policies, and generate config hardening patches in under a second with **Python 3.10+ standard library only**.
 
-Full documentation site: **[https://techwithshadab.github.io/pqaudit/](https://techwithshadab.github.io/pqaudit/)** | Wiki: **[GitHub Wiki](https://github.com/techwithshadab/pqaudit/wiki)** | PyPI: **[pypi.org/project/pqaudit](https://pypi.org/project/pqaudit/)** | Latest Release: **[v1.0.2](https://github.com/techwithshadab/pqaudit/releases/tag/v1.0.2)**
+**[Documentation](https://techwithshadab.github.io/pqaudit/)** | **[Live PQC Leaderboard](https://techwithshadab.github.io/pqaudit/leaderboard/)** | **[Interactive HTML Demo](https://techwithshadab.github.io/pqaudit/demo/sample-report.html)** | **[GitHub Marketplace Action](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit)** | **[GitHub Wiki](https://github.com/techwithshadab/pqaudit/wiki)** | **[PyPI](https://pypi.org/project/pqaudit/)**
 
 ---
 
@@ -37,20 +38,29 @@ Most post-quantum migration tooling requires heavy enterprise servers or dozens 
 
 ---
 
-## Installation
+## Installation & Zero-Install Trial
 
 Requires **Python 3.10+** (pure standard library, zero external runtime dependencies).
 
 ```bash
-pip install pqaudit
+# Try in 1 second with zero install (uvx)
+uvx pqaudit scan --host cloudflare.com --ssh github.com:22
+uvx pqaudit audit --path .
 ```
 
-Or install in an isolated environment with `pipx` / `uv`:
+Install permanently via PyPI, `pipx`, `uv`, Docker (GHCR), or Homebrew:
 
 ```bash
+# PyPI / pip / pipx / uv
+pip install pqaudit
 pipx install pqaudit
-# or
 uv tool install pqaudit
+
+# Docker (multi-arch GHCR container, zero Python setup required)
+docker run --rm -v "$PWD:/workspace:ro" ghcr.io/techwithshadab/pqaudit:latest audit --no-env --path /workspace
+
+# Homebrew (direct formula)
+brew install --formula https://raw.githubusercontent.com/techwithshadab/pqaudit/main/packaging/homebrew/pqaudit.rb
 ```
 
 ---
@@ -281,3 +291,5 @@ Audited across 11 flagship organizations and core infrastructure packages in **0
 ## License
 
 Apache License 2.0 (**Apache-2.0**). See [LICENSE](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE) and [NOTICE](https://github.com/techwithshadab/pqaudit/blob/main/NOTICE). The `pqaudit` name and marks are reserved under Section 6 of Apache-2.0.
+
+<!-- mcp-name: io.github.techwithshadab/pqaudit -->

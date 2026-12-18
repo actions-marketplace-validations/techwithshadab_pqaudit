@@ -1,8 +1,8 @@
 # GitHub Action, CI/CD & Pre-Commit
 
-## Official Reusable GitHub Action (`techwithshadab/pqaudit`)
+## Official GitHub Marketplace Action (`techwithshadab/pqaudit`)
 
-Add full post-quantum auditing, compliance policy gating, idempotent PR summary comments, and GitHub Code Scanning SARIF upload in one step:
+Published on the **[GitHub Marketplace](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit)**. Add full post-quantum auditing, compliance policy gating, idempotent PR summary comments, and GitHub Code Scanning SARIF upload in one step:
 
 ```yaml
 name: Post-Quantum Readiness

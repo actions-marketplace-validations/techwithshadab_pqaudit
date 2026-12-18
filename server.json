@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.techwithshadab/pqaudit",
+  "title": "pqaudit Post-Quantum Cryptography Auditor",
+  "description": "Zero-dependency post-quantum cryptography readiness auditor, Scoring v2 engine, live TLS 1.3 ML-KEM and SSHv2 prober, PCAP analyzer, compliance policy gate, config remediator, and AI/MCP security scanner.",
+  "version": "1.0.2",
+  "websiteUrl": "https://techwithshadab.github.io/pqaudit/",
+  "repository": {
+    "url": "https://github.com/techwithshadab/pqaudit",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "pqaudit",
+      "version": "1.0.2",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Start the zero-dependency JSON-RPC 2.0 MCP stdio server"
+        }
+      ]
+    }
+  ]
+}

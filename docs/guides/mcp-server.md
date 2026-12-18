@@ -2,9 +2,9 @@
 
 `pqaudit mcp` launches a **zero-dependency Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio**, allowing AI coding agents (Antigravity, Claude Desktop, Cursor, VS Code Copilot) to classify primitives, audit repositories, probe live TLS/SSH endpoints, inspect PCAP captures, generate remediation diffs, and aggregate portfolios directly.
 
-## Client Configuration
+## Registry & One-Line Client Configuration
 
-Add `pqaudit` to your MCP client configuration (`mcp_config.json`, `.cursor/mcp.json`, or `claude_desktop_config.json`):
+`pqaudit` ships official MCP Registry (`server.json`, namespace `io.github.techwithshadab/pqaudit`) and Smithery (`smithery.yaml`) manifests. Add `pqaudit` to your MCP client configuration (`mcp_config.json`, `.cursor/mcp.json`, VS Code `.vscode/mcp.json`, or `claude_desktop_config.json`):
 
 ```json
 {
