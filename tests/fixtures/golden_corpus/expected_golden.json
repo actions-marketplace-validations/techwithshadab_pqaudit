@@ -1,0 +1,24 @@
+{
+  "description": "Golden analyzer reference set for pqcheck regression verification",
+  "data_lifetime_years": 10.0,
+  "quantum_horizon_years": 10.0,
+  "expected_summary": {
+    "P0": 4,
+    "P1": 1,
+    "P2": 0,
+    "P3": 0,
+    "OK": 2
+  },
+  "expected_findings": [
+    { "location": "legacy_app.py:5", "primitive": "MD5", "priority": "P0" },
+    { "location": "nginx_hybrid.conf", "primitive": "ECDH", "priority": "P0" },
+    { "location": "nginx_hybrid.conf", "primitive": "RSA", "priority": "P0" },
+    { "location": "nginx_hybrid.conf", "primitive": "X25519", "priority": "P0" },
+    { "location": "nginx_hybrid.conf", "primitive": "ECDSA", "priority": "P1" },
+    { "location": "nginx_hybrid.conf", "primitive": "AES-256", "priority": "OK" },
+    { "location": "nginx_hybrid.conf", "primitive": "Hybrid X25519MLKEM768", "priority": "OK" }
+  ],
+  "must_not_flag": [
+    "legacy_app.py:8"
+  ]
+}
