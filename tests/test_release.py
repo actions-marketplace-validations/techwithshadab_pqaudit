@@ -90,6 +90,8 @@ def test_versioned_schemas_match_generated_outputs():
 def test_documentation_and_playbooks_present():
     required_docs = [
         REPO_ROOT / "CONTRIBUTING.md",
+        REPO_ROOT / "CLA.md",
+        REPO_ROOT / "NOTICE",
         REPO_ROOT / "CODE_OF_CONDUCT.md",
         REPO_ROOT / "SECURITY.md",
         REPO_ROOT / "CHANGELOG.md",

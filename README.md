@@ -6,7 +6,7 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg)](https://pypi.org/project/pqaudit/)
 [![CI](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml)
 [![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
-[![License: MPL-2.0](https://img.shields.io/pypi/l/pqaudit.svg)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
+[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 
 Discover what cryptography you run, weight Harvest-Now-Decrypt-Later (HNDL) exposure against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, and ship a prioritized remediation plan in under a second with **Python 3.10+ standard library only**.
 
@@ -238,11 +238,11 @@ Audited across 11 flagship organizations and core infrastructure packages in **0
 
 ## Community, Governance, and Security
 
-- **Contributing:** See [CONTRIBUTING.md](https://github.com/techwithshadab/pqaudit/blob/main/CONTRIBUTING.md) for development setup, PR conventions, and adding new cryptographic rules or scanners.
+- **Contributing & CLA:** See [CONTRIBUTING.md](https://github.com/techwithshadab/pqaudit/blob/main/CONTRIBUTING.md) and [CLA.md](https://github.com/techwithshadab/pqaudit/blob/main/CLA.md) for development setup, PR conventions, and contributor licensing.
 - **Code of Conduct:** See [CODE_OF_CONDUCT.md](https://github.com/techwithshadab/pqaudit/blob/main/CODE_OF_CONDUCT.md).
 - **Security Policy:** See [SECURITY.md](https://github.com/techwithshadab/pqaudit/blob/main/SECURITY.md) for responsible vulnerability disclosure and our no-private-key-leakage guarantee.
 - **Changelog:** See [CHANGELOG.md](https://github.com/techwithshadab/pqaudit/blob/main/CHANGELOG.md).
 
 ## License
 
-Mozilla Public License 2.0 (**MPL-2.0**). See [LICENSE](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE).
+Apache License 2.0 (**Apache-2.0**). See [LICENSE](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE) and [NOTICE](https://github.com/techwithshadab/pqaudit/blob/main/NOTICE). The `pqaudit` name and marks are reserved under Section 6 of Apache-2.0.

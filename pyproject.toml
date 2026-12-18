@@ -7,8 +7,8 @@ name = "pqaudit"
 dynamic = ["version"]
 description = "Zero-dependency post-quantum cryptography readiness auditor for source code, configs, keys, live TLS/STARTTLS, and SSHv2."
 readme = "README.md"
-license = "MPL-2.0"
-license-files = ["LICENSE"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 authors = [{ name = "Shadab Hussain", email = "shadab.entrepreneur@outlook.com" }]
 keywords = [

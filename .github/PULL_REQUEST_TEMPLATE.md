@@ -26,3 +26,4 @@ Fixes #
 - [ ] Added/updated unit & integration tests (`pytest -v` passes)
 - [ ] Verified `pqaudit audit --no-env --path . --fail-on p0` passes with zero false positives
 - [ ] Updated docs/schemas if CLI flags, public API, or JSON schemas changed
+- [ ] I agree to the terms of the [Contributor License Agreement (CLA.md)](../CLA.md) for this contribution
