@@ -1,4 +1,4 @@
-# pqaudit: Public Python API (`v1.7.0`, PostQuantum Commons)
+# pqaudit: Public Python API (`v2.0.0`, PostQuantum Commons)
 
 All symbols listed in `pqaudit.__all__` follow **Semantic Versioning (SemVer 2.0.0)**:
 - Breaking changes to function signatures, dataclasses, or JSON schema required fields bump the **major** version.
@@ -39,7 +39,21 @@ cbom_json = pqaudit.render_cbom(report)
 sarif_json = pqaudit.render_sarif(report)
 html_doc = pqaudit.render_html(report)
 
-# 5. Diff two audit JSON reports for remediation burn-down
+# 5. Evaluate a built-in compliance policy pack (e.g. nist-ir-8547, cnsa-2.0, hyperscaler-2029)
+policy_eval = pqaudit.evaluate_policy(report, policy_id="nist-ir-8547")
+print(policy_eval.policy_name, policy_eval.passed, len(policy_eval.violations))
+
+# 6. Passively analyze a .pcap / .pcapng network capture offline
+analysis, pcap_report = pqaudit.audit_pcap_file("capture.pcapng")
+
+# 7. Generate dry-run hardening patches for Nginx, Caddy, Apache, HAProxy, OpenSSH, PostgreSQL
+patches = pqaudit.generate_remediation_patches("./infra")
+
+# 8. Aggregate multiple repo JSON reports or CBOMs into an org-wide portfolio dashboard
+portfolio = pqaudit.aggregate_report_files(["reports/api.json", "reports/edge.cbom.json"])
+portfolio_html = pqaudit.render_portfolio_html(portfolio)
+
+# 9. Diff two audit JSON reports for remediation burn-down
 diff = pqaudit.diff_reports(baseline_dict, report.to_dict())
 print(pqaudit.render_diff_text(diff))
 ```

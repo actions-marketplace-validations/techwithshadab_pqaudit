@@ -339,7 +339,10 @@ def parse_caddyfile(text: str, location: str) -> list[DiscoveryItem]:
 def parse_haproxy_config(text: str, location: str) -> list[DiscoveryItem]:
     """Parse HAProxy TLS directives (ssl-default-bind-ciphers, ssl-min-ver, force-tlsv10/11)."""
     items: list[DiscoveryItem] = []
-    for match in re.finditer(r"(?im)^\s*(?:ssl-default-bind-options|bind)\b[^\r\n#]*\b(force-tlsv1[01]|ssl-min-ver\s+TLSv1(?:\.[01])?)\b", text):
+    for match in re.finditer(
+        r"(?im)^\s*(?:ssl-default-bind-options|bind)\b[^\r\n#]*\b(force-tlsv1[01]|ssl-min-ver\s+TLSv1(?:\.[01])?(?!\.\d))\b",
+        text,
+    ):
         items.append(
             make_discovery(
                 source="config",
@@ -377,7 +380,10 @@ def parse_haproxy_config(text: str, location: str) -> list[DiscoveryItem]:
 def parse_postgresql_config(text: str, location: str) -> list[DiscoveryItem]:
     """Parse PostgreSQL postgresql.conf TLS directives."""
     items: list[DiscoveryItem] = []
-    for match in re.finditer(r"(?im)^\s*ssl_min_protocol_version\s*=\s*['\"]?(TLSv1(?:\.[01])?)['\"]?", text):
+    for match in re.finditer(
+        r"(?im)^\s*ssl_min_protocol_version\s*=\s*['\"]?(TLSv1(?:\.[01])?)(?!\.\d)['\"]?",
+        text,
+    ):
         items.append(
             make_discovery(
                 source="config",

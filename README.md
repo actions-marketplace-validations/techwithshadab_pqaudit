@@ -98,6 +98,18 @@ pqaudit diff baseline.json q1.json --fail-on-regression
 # Enrich an existing CycloneDX or SPDX JSON SBOM into a CycloneDX 1.6 CBOM
 pqaudit enrich-sbom sbom.json --format cbom --output cbom.json
 
+# Fleet probing via target list or opt-in CT log discovery + compliance policy gate
+pqaudit audit --targets-file fleet.txt --discover-ct example.com --policy nist-ir-8547
+
+# Offline passive PCAP / PCAPNG TLS and SSH handshake inspection (zero libpcap/scapy)
+pqaudit pcap capture.pcapng --policy hyperscaler-2029 --format html --output pcap-audit.html
+
+# Generate dry-run hardening diffs for Nginx, Caddy, Apache, HAProxy, OpenSSH, PostgreSQL
+pqaudit remediate ./infra/ --format diff
+
+# Aggregate audit snapshots across an organization into an Executive HTML dashboard
+pqaudit aggregate reports/*.json --format html --output org-dashboard.html
+
 # Run as a zero-dependency MCP server for AI agents (Antigravity, Claude Desktop, Cursor)
 pqaudit mcp
 ```
@@ -118,16 +130,17 @@ pqaudit mcp
 | **Versioned JSON** | `--format json` | Automation, dashboards, and `pqaudit diff` burn-down snapshots |
 | **SVG Readiness Badge** | `--badge badge.svg` | Displaying `PQC readiness: 88/100 (B)` directly in READMEs |
 
-### GitHub Code Scanning (SARIF)
+### Official Reusable GitHub Action
 
 ```yaml
-- name: Run pqaudit PQC audit
-  run: pqaudit audit --no-env --path . --format sarif --output pqaudit.sarif --fail-on p0
-
-- name: Upload SARIF to GitHub Security tab
-  uses: github/codeql-action/upload-sarif@v4
+- name: Run pqaudit Post-Quantum Readiness Audit
+  uses: techwithshadab/pqaudit@v2
   with:
-    sarif_file: pqaudit.sarif
+    path: .
+    policy: nist-ir-8547
+    fail-on: p0
+    comment-pr: "true"
+    upload-sarif: "true"
 ```
 
 ### Pre-commit Hook
@@ -135,7 +148,7 @@ pqaudit mcp
 ```yaml
 repos:
   - repo: https://github.com/techwithshadab/pqaudit
-    rev: v1.7.0
+    rev: v2.0.0
     hooks:
       - id: pqaudit
 ```

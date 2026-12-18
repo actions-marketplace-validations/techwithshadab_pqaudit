@@ -1,11 +1,23 @@
 """pqaudit: post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
 
-__version__ = "1.8.0"
+__version__ = "2.0.0"
 ORGANIZATION = "PostQuantum Commons"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
 CBOM_SPEC_VERSION = "1.6"
 
+from .aggregate import (
+    PortfolioReport,
+    PortfolioRepoSummary,
+    aggregate_report_files,
+    aggregate_reports,
+    portfolio_exceeds_fail_threshold,
+    render_portfolio_cbom,
+    render_portfolio_html,
+    render_portfolio_json,
+    render_portfolio_markdown,
+    render_portfolio_text,
+)
 from .agility import AgilityAssessment, AgilitySignal, compute_crypto_agility
 from .archivescan import is_supported_archive_file, scan_archive_file
 from .astscan import scan_python_ast
@@ -51,6 +63,13 @@ from .policy import (
     evaluate_policy,
     list_policies,
     resolve_policy_id,
+)
+from .remediate import (
+    RemediationPatch,
+    apply_remediation_patches,
+    detect_config_type,
+    generate_config_patch,
+    generate_remediation_patches,
 )
 from .report import (
     AuditReport,
@@ -162,6 +181,21 @@ __all__ = [
     "resolve_policy_id",
     "list_policies",
     "evaluate_policy",
+    "PortfolioRepoSummary",
+    "PortfolioReport",
+    "aggregate_reports",
+    "aggregate_report_files",
+    "portfolio_exceeds_fail_threshold",
+    "render_portfolio_text",
+    "render_portfolio_markdown",
+    "render_portfolio_json",
+    "render_portfolio_cbom",
+    "render_portfolio_html",
+    "RemediationPatch",
+    "detect_config_type",
+    "generate_config_patch",
+    "generate_remediation_patches",
+    "apply_remediation_patches",
     "TLS_NAMED_GROUPS",
     "TLSProbeResult",
     "is_hybrid_pqc_group",

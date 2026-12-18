@@ -1,0 +1,312 @@
+name: "pqaudit Post-Quantum Readiness Audit"
+description: "Zero-dependency post-quantum cryptography readiness audit, compliance policy gating, SARIF code scanning upload, and PR summary comments."
+author: "PostQuantum Commons"
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  path:
+    description: "Path to scan (repository directory or file)"
+    required: false
+    default: "."
+  hosts:
+    description: "Optional comma-separated live HTTPS/STARTTLS endpoints to probe"
+    required: false
+    default: ""
+  ssh-hosts:
+    description: "Optional comma-separated live SSHv2 endpoints to probe"
+    required: false
+    default: ""
+  targets-file:
+    description: "Optional path to a newline-delimited fleet targets file"
+    required: false
+    default: ""
+  policy:
+    description: "Optional compliance policy pack (nist-ir-8547, cnsa-2.0, omb-m-23-02, eu-pqc, uk-ncsc, hyperscaler-2029)"
+    required: false
+    default: ""
+  data-lifetime:
+    description: "Data confidentiality lifetime X in years"
+    required: false
+    default: ""
+  horizon:
+    description: "Estimated years Z to a CRQC"
+    required: false
+    default: ""
+  fail-on:
+    description: "Fail the workflow if any finding meets or exceeds this priority (p0, p1, p2, p3)"
+    required: false
+    default: ""
+  require-pq-kex:
+    description: "Fail the workflow if any probed TLS or SSH endpoint lacks hybrid/pure PQC KEX ('true' or 'false')"
+    required: false
+    default: "false"
+  baseline:
+    description: "Optional baseline JSON audit report path for Readiness Score delta and burn-down diff"
+    required: false
+    default: ""
+  comment-pr:
+    description: "Post or update a pull request summary comment with readiness scores and deltas ('true' or 'false')"
+    required: false
+    default: "false"
+  upload-sarif:
+    description: "Upload SARIF 2.1.0 findings to GitHub Code Scanning ('true' or 'false')"
+    required: false
+    default: "false"
+  html-path:
+    description: "Optional path to write the interactive executive HTML report"
+    required: false
+    default: ""
+  cbom-path:
+    description: "Optional path to write the CycloneDX 1.6 CBOM JSON file"
+    required: false
+    default: ""
+  badge-path:
+    description: "Optional path to write a Shields-style SVG readiness badge"
+    required: false
+    default: ""
+  python-version:
+    description: "Python version to use for running pqaudit"
+    required: false
+    default: "3.12"
+  pqaudit-version:
+    description: "PyPI version specifier for pqaudit (e.g. '==2.0.0' or empty for latest)"
+    required: false
+    default: ""
+
+outputs:
+  readiness-score:
+    description: "0-100 Post-Quantum Readiness Score"
+    value: ${{ steps.run_audit.outputs.readiness_score }}
+  readiness-grade:
+    description: "A-F Post-Quantum Readiness Grade"
+    value: ${{ steps.run_audit.outputs.readiness_grade }}
+  agility-score:
+    description: "0-100 Crypto-Agility Score"
+    value: ${{ steps.run_audit.outputs.agility_score }}
+  agility-grade:
+    description: "A-F Crypto-Agility Grade"
+    value: ${{ steps.run_audit.outputs.agility_grade }}
+  p0-count:
+    description: "Count of P0 Immediate findings"
+    value: ${{ steps.run_audit.outputs.p0_count }}
+  p1-count:
+    description: "Count of P1 Near-term findings"
+    value: ${{ steps.run_audit.outputs.p1_count }}
+  policy-passed:
+    description: "Whether the configured compliance policy passed ('true', 'false', or 'none')"
+    value: ${{ steps.run_audit.outputs.policy_passed }}
+  json-path:
+    description: "Path to generated JSON audit report"
+    value: ${{ steps.run_audit.outputs.json_path }}
+  sarif-path:
+    description: "Path to generated SARIF 2.1.0 report"
+    value: ${{ steps.run_audit.outputs.sarif_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install pqaudit
+      shell: bash
+      env:
+        PQAUDIT_VERSION: ${{ inputs.pqaudit-version }}
+      run: |
+        python3 -m pip install --upgrade pip
+        python3 -m pip install "pqaudit${PQAUDIT_VERSION}"
+
+    - name: Run pqaudit audit
+      id: run_audit
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_HOSTS: ${{ inputs.hosts }}
+        INPUT_SSH_HOSTS: ${{ inputs.ssh-hosts }}
+        INPUT_TARGETS_FILE: ${{ inputs.targets-file }}
+        INPUT_POLICY: ${{ inputs.policy }}
+        INPUT_DATA_LIFETIME: ${{ inputs.data-lifetime }}
+        INPUT_HORIZON: ${{ inputs.horizon }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_REQUIRE_PQ_KEX: ${{ inputs.require-pq-kex }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_HTML_PATH: ${{ inputs.html-path }}
+        INPUT_CBOM_PATH: ${{ inputs.cbom-path }}
+        INPUT_BADGE_PATH: ${{ inputs.badge-path }}
+      run: |
+        set -euo pipefail
+        OUT_DIR="${RUNNER_TEMP}/pqaudit-action"
+        mkdir -p "$OUT_DIR"
+        JSON_FILE="${OUT_DIR}/audit.json"
+        SARIF_FILE="${OUT_DIR}/audit.sarif"
+        MD_FILE="${OUT_DIR}/audit.md"
+
+        BASE_ARGS=(audit --no-env)
+        if [ -n "$INPUT_PATH" ]; then
+          BASE_ARGS+=(--path "$INPUT_PATH")
+        fi
+        if [ -n "$INPUT_HOSTS" ]; then
+          IFS=',' read -ra HOST_ARR <<< "$INPUT_HOSTS"
+          for h in "${HOST_ARR[@]}"; do
+            h_trim="$(echo "$h" | xargs)"
+            [ -n "$h_trim" ] && BASE_ARGS+=(--host "$h_trim")
+          done
+        fi
+        if [ -n "$INPUT_SSH_HOSTS" ]; then
+          IFS=',' read -ra SSH_ARR <<< "$INPUT_SSH_HOSTS"
+          for s in "${SSH_ARR[@]}"; do
+            s_trim="$(echo "$s" | xargs)"
+            [ -n "$s_trim" ] && BASE_ARGS+=(--ssh "$s_trim")
+          done
+        fi
+        if [ -n "$INPUT_TARGETS_FILE" ]; then
+          BASE_ARGS+=(--targets-file "$INPUT_TARGETS_FILE")
+        fi
+        if [ -n "$INPUT_POLICY" ]; then
+          BASE_ARGS+=(--policy "$INPUT_POLICY")
+        fi
+        if [ -n "$INPUT_DATA_LIFETIME" ]; then
+          BASE_ARGS+=(--data-lifetime "$INPUT_DATA_LIFETIME")
+        fi
+        if [ -n "$INPUT_HORIZON" ]; then
+          BASE_ARGS+=(--horizon "$INPUT_HORIZON")
+        fi
+        if [ -n "$INPUT_BADGE_PATH" ]; then
+          BASE_ARGS+=(--badge "$INPUT_BADGE_PATH")
+        fi
+
+        # Capture exit status from gated JSON run without aborting artifact export
+        GATE_ARGS=("${BASE_ARGS[@]}")
+        if [ -n "$INPUT_FAIL_ON" ]; then
+          GATE_ARGS+=(--fail-on "$INPUT_FAIL_ON")
+        fi
+        if [ "$INPUT_REQUIRE_PQ_KEX" = "true" ]; then
+          GATE_ARGS+=(--require-pq-kex)
+        fi
+
+        set +e
+        pqaudit "${GATE_ARGS[@]}" --format json --output "$JSON_FILE"
+        AUDIT_EXIT=$?
+        set -e
+
+        # Generate companion SARIF, Markdown, HTML, and CBOM outputs
+        pqaudit "${BASE_ARGS[@]}" --format sarif --output "$SARIF_FILE" || true
+        pqaudit "${BASE_ARGS[@]}" --format markdown --output "$MD_FILE" || true
+        if [ -n "$INPUT_HTML_PATH" ]; then
+          pqaudit "${BASE_ARGS[@]}" --format html --output "$INPUT_HTML_PATH" || true
+        fi
+        if [ -n "$INPUT_CBOM_PATH" ]; then
+          pqaudit "${BASE_ARGS[@]}" --format cbom --output "$INPUT_CBOM_PATH" || true
+        fi
+
+        # Compute summary metrics and optional baseline diff for PR comment
+        python3 - "$JSON_FILE" "$OUT_DIR" "$INPUT_BASELINE" <<'PY'
+        import json, os, pathlib, sys
+        from pqaudit.diff import diff_report_files
+
+        json_path = pathlib.Path(sys.argv[1])
+        out_dir = pathlib.Path(sys.argv[2])
+        baseline = sys.argv[3].strip()
+        data = json.loads(json_path.read_text(encoding="utf-8"))
+        readiness = data.get("readiness", {})
+        agility = data.get("crypto_agility", {})
+        summary = data.get("summary", {})
+        policy = data.get("policy")
+
+        r_score = readiness.get("score", 0)
+        r_grade = readiness.get("grade", "F")
+        a_score = agility.get("score", 0)
+        a_grade = agility.get("grade", "F")
+        p0 = summary.get("P0", 0)
+        p1 = summary.get("P1", 0)
+        p2 = summary.get("P2", 0)
+        p3 = summary.get("P3", 0)
+        ok = summary.get("OK", 0)
+        pol_status = "none" if policy is None else ("true" if policy.get("passed") else "false")
+
+        gh_out = os.environ.get("GITHUB_OUTPUT")
+        if gh_out:
+            with open(gh_out, "a", encoding="utf-8") as fh:
+                fh.write(f"readiness_score={r_score}\n")
+                fh.write(f"readiness_grade={r_grade}\n")
+                fh.write(f"agility_score={a_score}\n")
+                fh.write(f"agility_grade={a_grade}\n")
+                fh.write(f"p0_count={p0}\n")
+                fh.write(f"p1_count={p1}\n")
+                fh.write(f"policy_passed={pol_status}\n")
+                fh.write(f"json_path={json_path}\n")
+                fh.write(f"sarif_path={out_dir / 'audit.sarif'}\n")
+
+        delta_line = ""
+        if baseline and pathlib.Path(baseline).is_file():
+            base_data = json.loads(pathlib.Path(baseline).read_text(encoding="utf-8"))
+            base_score = base_data.get("readiness", {}).get("score", r_score)
+            diff_res = diff_report_files(baseline, json_path)
+            delta = r_score - base_score
+            delta_line = (
+                f"\n- **Baseline Delta:** Readiness `{delta:+d}` | "
+                f"New: `{len(diff_res.new_findings)}` | "
+                f"Resolved: `{len(diff_res.resolved_findings)}` | "
+                f"Worsened: `{len(diff_res.worsened_findings)}`"
+            )
+
+        pol_line = ""
+        if policy is not None:
+            pol_line = (
+                f"\n- **Compliance Policy ({policy['policy_id']}):** "
+                f"`{'PASS' if policy['passed'] else 'FAIL'}` "
+                f"(violations={policy['violation_count']}, warnings={policy['warning_count']})"
+            )
+
+        comment = (
+            "<!-- pqaudit-pr-comment -->\n"
+            "## Post-Quantum Readiness Audit (`pqaudit`)\n\n"
+            f"- **Readiness Score:** `{r_score}/100` (**Grade {r_grade}**)\n"
+            f"- **Crypto-Agility Score:** `{a_score}/100` (**Grade {a_grade}**)"
+            f"{pol_line}{delta_line}\n\n"
+            "| P0 | P1 | P2 | P3 | OK |\n"
+            "|---:|---:|---:|---:|---:|\n"
+            f"| {p0} | {p1} | {p2} | {p3} | {ok} |\n"
+        )
+        (out_dir / "pr_comment.md").write_text(comment, encoding="utf-8")
+        PY
+
+        echo "audit_exit=${AUDIT_EXIT}" >> "$GITHUB_OUTPUT"
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: ${{ inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.run_audit.outputs.sarif_path }}
+
+    - name: Post or update PR summary comment
+      if: ${{ inputs.comment-pr == 'true' && github.event_name == 'pull_request' }}
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require("fs");
+          const body = fs.readFileSync(`${process.env.RUNNER_TEMP}/pqaudit-action/pr_comment.md`, "utf8");
+          const marker = "<!-- pqaudit-pr-comment -->";
+          const { owner, repo } = context.repo;
+          const issue_number = context.issue.number;
+          const comments = await github.rest.issues.listComments({ owner, repo, issue_number, per_page: 100 });
+          const existing = comments.data.find(c => c.body && c.body.includes(marker));
+          if (existing) {
+            await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+          } else {
+            await github.rest.issues.createComment({ owner, repo, issue_number, body });
+          }
+
+    - name: Enforce audit exit code
+      shell: bash
+      env:
+        AUDIT_EXIT: ${{ steps.run_audit.outputs.audit_exit }}
+      run: |
+        if [ "${AUDIT_EXIT:-0}" -ne 0 ]; then
+          echo "pqaudit gate failed with exit code ${AUDIT_EXIT}"
+          exit "${AUDIT_EXIT}"
+        fi
