@@ -44,7 +44,29 @@ _AI_SCAN_EXTENSIONS = frozenset(
     }
 )
 
-_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal"})
+_LOCAL_HOSTS = frozenset(
+    {
+        "localhost",
+        "127.0.0.1",
+        "::1",
+        "0.0.0.0",
+        "host.docker.internal",
+        "www.w3.org",
+        "w3.org",
+        "schemas.xmlsoap.org",
+        "schemas.openxmlformats.org",
+        "purl.org",
+        "creativecommons.org",
+        "apache.org",
+        "www.apache.org",
+        "opensource.org",
+        "spdx.org",
+    }
+)
+_DOC_ONLY_HOSTS = frozenset({"github.com", "milvus.io", "weaviate.io", "pinecone.io", "qdrant.tech"})
+_URL_CONTEXT_RE = re.compile(
+    r"""(?i)(?:url|uri|endpoint|host|base_url|server|client|connect|fetch|download|upload|http\.get|requests\.|httpx\.|aiohttp|qdrant|pinecone|weaviate|milvus|chroma)\s*[\(:=]"""
+)
 
 _VECTOR_DB_RE = re.compile(
     r"(?i)\b(pinecone|weaviate|qdrant|milvus|chromadb|chroma_client|pgvector|opensearch|lancedb)\b"
@@ -83,6 +105,8 @@ def is_mcp_config_file(path: Path) -> bool:
 
 def is_supported_ai_file(path: Path) -> bool:
     name = path.name.lower()
+    if name.endswith(".min.js") or name.endswith(".bundle.js"):
+        return False
     if is_mcp_config_file(path):
         return True
     if name.startswith(".env"):
@@ -97,6 +121,8 @@ def _is_remote_host(url: str) -> tuple[bool, str]:
         return (False, "")
     host = (parsed.hostname or "").lower()
     if not host or host in _LOCAL_HOSTS or host.endswith(".local"):
+        return (False, host)
+    if host.startswith("docs.") or host in _DOC_ONLY_HOSTS:
         return (False, host)
     port_suffix = f":{parsed.port}" if parsed.port else ""
     return (True, f"{host}{port_suffix}")
@@ -268,9 +294,31 @@ def scan_ai_text(
         )
 
     lines = text.splitlines()
+    in_py_docstring = False
+    in_block_comment = False
     for line_no, raw_line in enumerate(lines, start=1):
         stripped = raw_line.strip()
-        if not stripped or stripped.startswith(("#", "//", "/*", "*")):
+        if not stripped:
+            continue
+        # Skip multi-line Python docstrings and C/JS block comments
+        if in_block_comment:
+            if "*/" in stripped:
+                in_block_comment = False
+            continue
+        if stripped.startswith("/*"):
+            if "*/" not in stripped[2:]:
+                in_block_comment = True
+            continue
+        triple_cnt = stripped.count('"""') + stripped.count("'''")
+        if in_py_docstring:
+            if triple_cnt % 2 == 1:
+                in_py_docstring = False
+            continue
+        if stripped.startswith(('"""', "'''")):
+            if triple_cnt % 2 == 1:
+                in_py_docstring = True
+            continue
+        if stripped.startswith(("#", "//", "*")):
             continue
         ignore_reason = extract_ignore_reason(raw_line)
 
@@ -278,33 +326,34 @@ def scan_ai_text(
         if has_vector_ctx and (
             _VECTOR_DB_RE.search(raw_line) or _TLS_VERIFY_OFF_RE.search(raw_line) or "encrypted" in raw_line.lower()
         ):
-            for url_match in _URL_RE.finditer(raw_line):
-                url = url_match.group(1)
-                is_remote, host_port = _is_remote_host(url)
-                if not is_remote:
-                    continue
-                if url.lower().startswith("http://"):
-                    if ignore_reason is not None:
-                        if suppressed_out is not None:
-                            suppressed_out.append(SuppressedFinding(f"{location}:{line_no}", "plaintext-transport", ignore_reason, raw_line.strip()))
+            if _URL_CONTEXT_RE.search(raw_line):
+                for url_match in _URL_RE.finditer(raw_line):
+                    url = url_match.group(1)
+                    is_remote, host_port = _is_remote_host(url)
+                    if not is_remote:
                         continue
-                    _add(
-                        "ai_rag",
-                        line_no,
-                        "plaintext-transport",
-                        f"Vector DB / RAG endpoint uses unencrypted HTTP (`http://{host_port}`); embeddings and retrieved enterprise documents traverse plaintext.",
-                        internet=True,
-                        conf="high",
-                    )
-                elif url.lower().startswith("https://") and _VECTOR_DB_RE.search(raw_line):
-                    _add(
-                        "ai_rag",
-                        line_no,
-                        "ecdh",
-                        f"Remote RAG / Vector DB endpoint (`https://{host_port}`) handles concentrated enterprise embeddings; verify hybrid X25519MLKEM768 transit against HNDL.",
-                        internet=True,
-                        conf="medium",
-                    )
+                    if url.lower().startswith("http://"):
+                        if ignore_reason is not None:
+                            if suppressed_out is not None:
+                                suppressed_out.append(SuppressedFinding(f"{location}:{line_no}", "plaintext-transport", ignore_reason, raw_line.strip()))
+                            continue
+                        _add(
+                            "ai_rag",
+                            line_no,
+                            "plaintext-transport",
+                            f"Vector DB / RAG endpoint uses unencrypted HTTP (`http://{host_port}`); embeddings and retrieved enterprise documents traverse plaintext.",
+                            internet=True,
+                            conf="high",
+                        )
+                    elif url.lower().startswith("https://") and _VECTOR_DB_RE.search(raw_line):
+                        _add(
+                            "ai_rag",
+                            line_no,
+                            "ecdh",
+                            f"Remote RAG / Vector DB endpoint (`https://{host_port}`) handles concentrated enterprise embeddings; verify hybrid X25519MLKEM768 transit against HNDL.",
+                            internet=True,
+                            conf="medium",
+                        )
             if _TLS_VERIFY_OFF_RE.search(raw_line):
                 if ignore_reason is not None:
                     if suppressed_out is not None:
@@ -326,24 +375,25 @@ def scan_ai_text(
             or _ENCRYPTION_OFF_RE.search(raw_line)
             or _AES128_ASSIGN_RE.search(raw_line)
         ):
-            for url_match in _URL_RE.finditer(raw_line):
-                url = url_match.group(1)
-                is_remote, host_port = _is_remote_host(url)
-                if not is_remote:
-                    continue
-                if url.lower().startswith("http://"):
-                    if ignore_reason is not None:
-                        if suppressed_out is not None:
-                            suppressed_out.append(SuppressedFinding(f"{location}:{line_no}", "plaintext-transport", ignore_reason, raw_line.strip()))
+            if _URL_CONTEXT_RE.search(raw_line):
+                for url_match in _URL_RE.finditer(raw_line):
+                    url = url_match.group(1)
+                    is_remote, host_port = _is_remote_host(url)
+                    if not is_remote:
                         continue
-                    _add(
-                        "ai_model",
-                        line_no,
-                        "plaintext-transport",
-                        f"Model weight or training corpus transfer uses unencrypted HTTP (`http://{host_port}`).",
-                        internet=True,
-                        conf="high",
-                    )
+                    if url.lower().startswith("http://"):
+                        if ignore_reason is not None:
+                            if suppressed_out is not None:
+                                suppressed_out.append(SuppressedFinding(f"{location}:{line_no}", "plaintext-transport", ignore_reason, raw_line.strip()))
+                            continue
+                        _add(
+                            "ai_model",
+                            line_no,
+                            "plaintext-transport",
+                            f"Model weight or training corpus transfer uses unencrypted HTTP (`http://{host_port}`).",
+                            internet=True,
+                            conf="high",
+                        )
             if _ENCRYPTION_OFF_RE.search(raw_line):
                 _add(
                     "ai_model",

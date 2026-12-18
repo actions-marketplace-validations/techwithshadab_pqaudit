@@ -1,0 +1,45 @@
+# MCP Server for AI Coding Agents
+
+`pqaudit mcp` launches a **zero-dependency Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio**, allowing AI coding agents (Antigravity, Claude Desktop, Cursor, VS Code Copilot) to classify primitives, audit repositories, probe live TLS/SSH endpoints, inspect PCAP captures, generate remediation diffs, and aggregate portfolios directly.
+
+## Client Configuration
+
+Add `pqaudit` to your MCP client configuration (`mcp_config.json`, `.cursor/mcp.json`, or `claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "pqaudit": {
+      "command": "pqaudit",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Or via `uvx` without pre-installing globally:
+
+```json
+{
+  "mcpServers": {
+    "pqaudit": {
+      "command": "uvx",
+      "args": ["pqaudit", "mcp"]
+    }
+  }
+}
+```
+
+## Exposed MCP Tools (9 Tools)
+
+| Tool Name | Description |
+|---|---|
+| `classify_primitive` | Classify any primitive against NIST FIPS 203/204/205, NIST IR 8547, and NSA CNSA 2.0 |
+| `audit_path` | Run Scoring v2 audit on a path with optional `policy`, `org_profile`, `target_type`, and `min_confidence` |
+| `probe_tls` | Live raw TLS 1.3 hybrid ML-KEM & STARTTLS wire probe with middlebox detection |
+| `probe_ssh` | Live SSHv2 RFC 4253 `KEXINIT` hybrid PQC probe (zero login attempts) |
+| `analyze_pcap` | Offline passive `.pcap` / `.pcapng` TLS and SSH handshake analysis |
+| `enrich_sbom` | Ingest a CycloneDX or SPDX JSON SBOM and emit PQC-enriched findings |
+| `generate_remediation_patches` | Dry-run unified diffs hardening Nginx, Caddy, Apache, HAProxy, OpenSSH, and PostgreSQL |
+| `aggregate_portfolio` | Merge multiple audit JSONs or CBOMs into an org-wide portfolio summary + trend |
+| `list_pqc_standards` / `list_compliance_policies` | Return the living standards registry and built-in compliance policy packs |

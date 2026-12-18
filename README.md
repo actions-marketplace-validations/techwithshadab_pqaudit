@@ -5,10 +5,15 @@
 [![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg)](https://pypi.org/project/pqaudit/)
 [![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg)](https://pypi.org/project/pqaudit/)
 [![CI](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-MkDocs%20Material-06b6d4.svg)](https://techwithshadab.github.io/pqaudit/)
 [![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
 [![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 
+![pqaudit Architecture Overview](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-architecture-overview.jpg)
+
 Discover what cryptography you run, weight Harvest-Now-Decrypt-Later (HNDL) exposure against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, and ship a prioritized remediation plan in under a second with **Python 3.10+ standard library only**.
+
+Full documentation site: **[https://techwithshadab.github.io/pqaudit/](https://techwithshadab.github.io/pqaudit/)** | Project Wiki: **[GitHub Wiki](https://github.com/techwithshadab/pqaudit/wiki)**
 
 ---
 
@@ -183,6 +188,8 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 
 ## How Scoring v2 Works
 
+![pqaudit Scoring v2 Model](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-scoring-v2-model.jpg)
+
 `pqaudit` produces four orthogonal, deterministic metrics (never an opaque black-box score):
 1. **Post-Quantum Readiness Score (`0-100` / `Grade A-F`, or `N/A (Unverified)` when 0 assets are discovered)**: weighted by Mosca's Theorem (`X + Y >= Z`), discovery confidence (`usedforsecurity=False` incurs `0` points), usage role (HNDL confidentiality transit/at-rest vs. long-term signing vs. ephemeral auth), cryptanalytic qubit tier (`T0`-`T4`), and optional CARAF data impact tiers (`pqaudit.toml`).
 2. **Crypto-Agility Score (`0-100` / `Grade A-F`, or `N/A`)**: measures how fast and safely algorithms can rotate (hardcoded code crypto, static public-key pins, primitive sprawl, long-lived certs, middlebox drops, and static/long-lived NHI keys).
@@ -224,23 +231,31 @@ Full cryptographic assumptions and review notes live in [docs/CRYPTO_METHODOLOGY
 
 ---
 
-## Real-World OSS Benchmark (11 Repositories)
+## AI & Agentic Post-Quantum Threat Auditing
 
-Audited across 11 flagship organizations and core infrastructure packages in **0.23-2.18 seconds each** (`X = 10y`, `Z = 10y`). Full findings and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)**.
+![AI & Agentic Post-Quantum Threat Surface](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-ai-agentic-pqc.jpg)
 
-| Project | Repository | Languages | Score | P0 | P1 | P2 | OK (PQC) | Key Signal |
-|---|---|---|---:|---:|---:|---:|---:|---|
-| **Caddy** | `caddyserver/caddy` | Go | **96/100 (A)** | 0 | 1 | 0 | **1** | Ships Cloudflare CIRCL hybrid PQC (`X25519MLKEM768`) |
-| **Rustls** | `rustls/rustls` | Rust | **96/100 (A)** | 0 | 2 | 0 | **2** | Default `aws-lc-rs` provider supports native `X25519MLKEM768` |
-| **Cloudflare** | `cloudflare/circl` | Go | **88/100 (B)** | 0 | 19 | 0 | **4** | **4 Hybrid `X25519MLKEM768` PQC modules** + 18 `BLS12-381` pairing modules |
-| **OpenAI** | `openai/openai-python` | Python | **88/100 (B)** | 0 | 3 | 0 | 0 | Clean SDK; TLS via `httpx2`/`aiohttp`/`urllib3` (needs OpenSSL 3.5+) |
-| **Auth0** | `auth0/node-jsonwebtoken` | Node.js | **88/100 (B)** | 0 | 1 | 0 | 0 | Asymmetric `jws` token signing (`RS*`/`ES*`) |
-| **Microsoft** | `microsoft/semantic-kernel` | C# + Python | **80/100 (B)** | 0 | 5 | 0 | 0 | .NET `System.IdentityModel.Tokens.Jwt` + Python `pyjwt`/`httpx`/`aiohttp` |
-| **Paramiko** | `paramiko/paramiko` | Python | **68/100 (C)** | 0 | 9 | 0 | **2** | Adds FIPS 203 `MLKEM768` hybrid SSH KEX (`kex_mlkem.py`) + classical SSH keys |
-| **Anthropic (Claude)** | `anthropics/anthropic-sdk-python` | Python | **63/100 (C)** | 1\* | 2 | 0 | 0 | Clean SDK + TLS via `httpx2`/`aiohttp` + 1 Git blob SHA-1 helper (**88/100 B** with `# pqaudit: ignore`) |
-| **Ethereum** | `ethereum/go-ethereum` | Go | **53/100 (D)** | 0 | 199 | 0 | 0 | Shor-broken `110 secp256k1`, `77 Schnorr`, `5 ECDSA`, `4 BLS12-381`, `golang-jwt` |
-| **Requests** | `psf/requests` | Python | **48/100 (D)** | 3 | 1 | 0 | 0 | Legacy RFC 2617/7616 HTTP Digest Auth (`MD5`/`SHA-1`) + `urllib3` TLS transport |
-| **Bitcoin** | `bitcoin/bitcoin` | C / C++ | **42/100 (D)** | 9 | 194 | 14 | 0 | Shor-broken `112 secp256k1`, `82 BIP-340 Schnorr` + legacy `14 RIPEMD-160` & `9 SHA-1` |
+Run `pqaudit audit --path . --target-type ai-agent --probe-mcp --view agent` to audit remote MCP configs (`mcp.json`), RAG/vector DB clients (Pinecone, Qdrant, Weaviate, Milvus, Chroma, pgvector), model weights/training pipelines, and Non-Human Identities (static service accounts & long-lived RS256/ES256 agent JWTs).
+
+---
+
+## Real-World OSS Benchmark (11 Repositories, Scoring v2)
+
+Audited across 11 flagship organizations and core infrastructure packages in **0.01-3.75 seconds each** (`X = 10y`, `Z = 10y`, `pqaudit v1.0.0`). Full Score Waterfalls, contextual `--target-type` comparisons, and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)**.
+
+| Project | Repository | Readiness (`app`) | Contextual (`--target-type`) | Agility | Maturity | P0 | P1 | P2 | OK | Key Scoring v2 Signal |
+|---|---|---:|---|---:|:---:|---:|---:|---:|---:|---|
+| **Caddy** | `caddyserver/caddy` | **96/100 (A)** | `infra`: **96/A** | 100/A | **L3** | 0 | 2 | 0 | **2** | Ships Cloudflare CIRCL hybrid PQC (`X25519MLKEM768`) |
+| **Rustls** | `rustls/rustls` | **96/100 (A)** | `library`: **96/A** | 100/A | **L3** | 0 | 5 | 0 | **4** | Default `aws-lc-rs` provider supports native `X25519MLKEM768` |
+| **Cloudflare** | `cloudflare/circl` | **93/100 (A)** | `library`: **96/A** | 85/B | **L3** | 0 | 21 | 0 | **4** | 4 hybrid `X25519MLKEM768` modules + library weighting for pairing code |
+| **Requests** | `psf/requests` | **88/100 (B)** | `library`: **88/B** | 100/A | **L2** | 0 | 1 | 0 | **3** | AST + Scoring v2 gives `0` deduction to 3 `usedforsecurity=False` hashes |
+| **Auth0** | `auth0/node-jsonwebtoken` | **88/100 (B)** | `library`: **88/B** | 100/A | **L2** | 0 | 1 | 0 | 0 | Asymmetric `jws` token signing (`RS*`/`ES*`) tracked for ML-DSA |
+| **OpenAI** | `openai/openai-python` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | 0 | Clean SDK; lockfile TLS (`httpx`/`aiohttp`/`urllib3`) + ephemeral JWT (`P2`) |
+| **Microsoft** | `microsoft/semantic-kernel` | **75/100 (B)** | `ai-agent`: **75/B** | 100/A | **L2** | 0 | 10 | 3 | 0 | .NET JWT + Python MCP/OAuth `pyjwt`/`httpx`/`aiohttp` (0 P0s) |
+| **Bitcoin** | `bitcoin/bitcoin` | **62/100 (C)** | `protocol`: **62/C** | 70/C | **L1** | 9 | 194 | 14 | 0 | Shor-broken `112 secp256k1`, `82 Schnorr` + `14 RIPEMD-160`, `9 OP_SHA1` |
+| **Anthropic (Claude)** | `anthropics/anthropic-sdk-python` | **60/100 (C)** | `ai-agent`: **60/C** | 90/A | **L1** | 1\* | 7 | 1 | 0 | Clean SDK + lockfile TLS + 1 Git blob SHA-1 (`85/B` with `# pqaudit: ignore`) |
+| **Ethereum** | `ethereum/go-ethereum` | **52/100 (D)** | `protocol`: **52/D** | 70/C | **L1** | 0 | 208 | 0 | 0 | Shor-broken `112 secp256k1`, `77 Schnorr`, `8 BLS12-381`, `5 ECDSA`, `4 ECDH` |
+| **Paramiko** | `paramiko/paramiko` | **20/100 (F)** | `library`: **30/F** | 70/C | **L1** | 4 | 9 | 0 | **2** | Python AST caught 4 aliased `SHA-1`/`MD5` calls locking `+8` ML-KEM credit |
 
 ---
 

@@ -1,0 +1,64 @@
+# Scoring v2 & Risk Model
+
+![pqaudit Scoring v2 Model](../assets/pqaudit-scoring-v2-model.jpg)
+
+`pqaudit` Scoring v2 synthesizes best practices from **IBM Guardium Quantum Safe (QSRI)**, **Palo Alto Networks**, **NIST NCCoE SP 1800-38**, **FS-ISAC**, **Oxford CARAF**, **Waterloo IQC (Mosca's Theorem)**, **Google Quantum AI (Gidney 2025)**, and **Stanford (Dan Boneh's migration-safety guidance)** into a 100% deterministic, auditable model.
+
+---
+
+## Four Orthogonal Outputs
+
+1. **Post-Quantum Readiness Score (`0-100` / `A-F`, or `N/A`)**:
+   - **Never lies on empty scans:** if 0 cryptographic assets are discovered, `pqaudit` returns `score: null` and `grade: "N/A"` (`Unverified`), never a false `100/100 (Grade A)`.
+   - Scores by distinct `(priority, primitive)` classes with per-tier caps (`P0` max `-55`, `P1` max `-40`, `P2` max `-15`, `P3` max `-6`, breadth max `-10`) plus `+8` PQC adoption credit (unlocked when `P0 == 0` and finalized NIST PQC/hybrid is detected).
+2. **Crypto-Agility Score (`0-100` / `A-F`, or `N/A`)**:
+   - Measures rotation readiness across hardcoded code crypto, static public-key pinning (`Public-Key-Pins` / `pin-sha256`), primitive sprawl, long-lived/unmanaged certs (`>365d`), missing hybrid TLS/SSH transport, middlebox ML-KEM drops, and static/long-lived Non-Human Identities.
+3. **Audit Coverage (`unverified` | `partial` | `comprehensive`)**:
+   - Tracks inspected vs. missing planes (`code`, `dependencies`, `configs_iac`, `certs_keys`, `live_transport`, `ai_agentic`).
+4. **PQC Maturity Level (`L0` to `L4`)**:
+   - `L0 Unassessed`: 0 assets discovered.
+   - `L1 Inventoried`: Baseline CBOM exists; `P0` findings or agility blockers (`<75`) remain.
+   - `L2 Classically Clean & Agile`: Zero `P0` findings and Agility >= 75.
+   - `L3 Hybrid Transit PQC`: `L2` + verified hybrid ML-KEM key exchange (`X25519MLKEM768` / `mlkem768x25519-sha256`).
+   - `L4 Full Post-Quantum Ready`: `L3` + NIST PQC signature adoption (`ML-DSA`/`SLH-DSA`/`LMS`/`XMSS`) and zero remaining `P1` findings.
+
+---
+
+## Key Accuracy Improvements in Scoring v2
+
+### Confidence Weighting
+- **`high` (`1.0x`)**: live TLS/SSH probes, X.509 certs, configs, direct AST/source security calls.
+- **`medium` (`0.6x`)**: transitive lockfile hints, ambiguous regex matches.
+- **`low` (`0.25x`, capped at `P2` max)**: unverified heuristic or SBOM hints.
+- **`non_security` (`0.0x`, `Priority.OK`)**: Python `usedforsecurity=False` calls (e.g., cache keys, RFC HTTP Digest hashes in `requests`) incur **0 point deduction** while remaining visible in the CBOM and waterfall.
+
+### Usage-Role Separation
+- **`confidentiality_transit` & `confidentiality_at_rest`**: triggers active **HNDL** when Mosca's threshold ($X + Y \ge Z$) is exceeded.
+- **`long_term_signing`**: tracked for Forge-Later / `ML-DSA` agility rather than confidentiality HNDL.
+- **`ephemeral_auth`**: short-lived JWTs (`RS256`/`ES256`) are not HNDL-vulnerable today and do not trigger false `P0` HNDL alarms.
+
+### Cryptanalytic Qubit Tiers (`T0`-`T4`) & Migration Safety
+- Orders urgency by cryptanalytic resource thresholds: `T0_classical` (broken today) > `T1_shor_ecc_rsa2048` (`secp256k1`, `P-256`, `RSA-2048` under Gidney 2025 <1M physical qubits) > `T2_shor_large` (`RSA-4096`, `P-384`) > `T3_grover` (`AES-128`, `SHA-256`) > `T4_pqc_safe`.
+- **Dan Boneh Migration Safety Guardrail**: draft/broken PQC (`Kyber-512` draft00, `SIKE`, `Rainbow`) never receives the `+8` PQC credit and triggers a Migration Safety Warning; finalized hybrid KEM (`X25519MLKEM768`) earns full credit.
+
+---
+
+## Explainability: Score Waterfall, What-If Quick Wins & Persona Views
+
+- **Score Waterfall**: every report prints the exact point-by-point deduction/credit ledger.
+- **What-If Quick Wins Simulator**: simulates removing each actionable risk class and ranks fixes by **points recovered per engineering day**.
+- **Persona Views (`--view`)**:
+  - `developer` *(default)*: full waterfall, quick wins, and file:line remediation plan with CARAF treatments.
+  - `executive`: concise 1-page summary without verbose line dumps.
+  - `auditor`: full parameter lock, policy evidence, and complete suppression audit trail.
+  - `agent`: structured JSON with `next_best_actions` for automated coding agents.
+
+---
+
+## Profiles & Opt-In Target Context
+
+| Flag | Options | Effect |
+|---|---|---|
+| `--org-profile` | `startup`, `smb` *(default)*, `enterprise`, `regulated-fin-health`, `gov-defense` | Calibrates Mosca's default `X`, migration multiplier `Y`, and threat horizon `Z`. |
+| `--target-type` | `app` *(default)*, `library`, `protocol`, `infra`, `ai-agent` | Opt-in context tuning (e.g., fairer code-implementation weighting for PQC-capable crypto libraries; elevated HNDL lifetimes for `ai-agent` model weights and RAG stores). |
+| `--min-confidence` | `high`, `medium`, `low` | Filter scoring and CI gating to higher-confidence findings. |

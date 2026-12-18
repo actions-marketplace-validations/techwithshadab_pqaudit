@@ -1,0 +1,53 @@
+# pqaudit
+
+**Zero-dependency post-quantum cryptography readiness auditor, Scoring v2 engine, compliance policy gate, config remediator, and AI/MCP security scanner.**
+
+![pqaudit Architecture Overview](assets/pqaudit-architecture-overview.jpg)
+
+`pqaudit` runs anywhere **Python 3.10+** is installed with **zero external runtime dependencies** (pure Python standard library only) under **Apache License 2.0**.
+
+---
+
+## Install in 5 Seconds
+
+```bash
+pip install pqaudit
+```
+
+Or run isolated via `pipx` / `uv`:
+
+```bash
+pipx install pqaudit
+# or
+uv tool install pqaudit
+```
+
+---
+
+## Why Engineering & Security Teams Use pqaudit
+
+| Pillar | What You Get Out of the Box |
+|---|---|
+| **Full-Stack Discovery** | 11 programming languages + Python AST semantic analyzer, 9 manifest ecosystems, 7 transitive lockfiles, Cloud KMS/CloudFormation/K8s `cert-manager`, 6 server/DB configs, `.jar`/`.whl`/OCI `.tar` archives, raw TLS 1.3 hybrid ML-KEM & STARTTLS, live SSHv2 `KEXINIT`, offline `.pcap`/`.pcapng`, and AI/MCP/RAG/NHI stacks. |
+| **Transparent Scoring v2** | Four orthogonal metrics (**Readiness `0-100` or `N/A`**, **Crypto-Agility `0-100`**, **Audit Coverage**, and **`L0`-`L4` Maturity**), exact **Score Waterfall**, and a **"What-If" Highest-ROI Quick Wins Simulator**. Never returns a misleading `100/100` on an unverified scan. |
+| **Compliance & CI/CD Gating** | 6 built-in policy packs (`nist-ir-8547`, `cnsa-2.0`, `omb-m-23-02`, `eu-pqc`, `uk-ncsc`, `hyperscaler-2029`), custom `pqaudit.toml` rules, official GitHub Action, SARIF 2.1.0, CycloneDX 1.6 CBOM, and burn-down diffs. |
+| **Close the Loop** | Dry-run and `--apply` hardening patches (`pqaudit remediate`) for Nginx, Caddy, Apache, HAProxy, OpenSSH, and PostgreSQL, org-wide portfolio dashboards (`pqaudit aggregate`), and a zero-dep **MCP server** (`pqaudit mcp`) for AI coding agents. |
+
+---
+
+## Scoring v2 at a Glance
+
+![pqaudit Scoring v2 Model](assets/pqaudit-scoring-v2-model.jpg)
+
+## Built for Modern AI & Agentic Infrastructure
+
+![AI & Agentic Post-Quantum Threat Surface](assets/pqaudit-ai-agentic-pqc.jpg)
+
+---
+
+## Next Steps
+
+- [Installation & Quick Start](guides/getting-started.md)
+- [CLI Reference & Examples](guides/cli-reference.md)
+- [Scoring v2 & Risk Model](guides/scoring-v2.md)
+- [2026 Flagship OSS Benchmark (11 Repositories)](reports/oss-benchmark-2026.md)

@@ -1,0 +1,101 @@
+# CLI Reference & Examples
+
+`pqaudit` provides **12 focused subcommands** (accessible via `pqaudit <command>` or `python -m pqaudit <command>`).
+
+| Subcommand | Purpose |
+|---|---|
+| `audit` | Full discovery, Scoring v2 assessment, policy enforcement, and report export |
+| `scan` | Fast cryptographic inventory across local paths, fleet files, CT logs, TLS, and SSH |
+| `classify` | Look up any primitive against 65+ NIST FIPS 203/204/205 and NSA CNSA 2.0 rules |
+| `standards` | Display the living registry of authoritative PQC standards and deadlines |
+| `policies` | List all 6 built-in compliance policy packs |
+| `pcap` | Passively inspect `.pcap` and `.pcapng` captures offline for TLS & SSH handshakes |
+| `remediate` | Generate dry-run (or `--apply`) hardening patches for 6 server/DB configs |
+| `aggregate` | Merge JSON audit reports & CBOMs into an org-wide portfolio dashboard |
+| `diff` | Compare baseline vs. current JSON snapshots with Readiness/Agility/Maturity deltas |
+| `enrich-sbom` | Ingest a CycloneDX or SPDX SBOM JSON and output an enriched CycloneDX 1.6 CBOM |
+| `init` | Generate a sector-tailored `pqaudit.toml` starter configuration |
+| `mcp` | Launch the zero-dependency JSON-RPC 2.0 MCP server over stdio |
+
+---
+
+## `pqaudit audit`
+
+```bash
+pqaudit audit [options]
+```
+
+Key flags:
+- `--path PATH`: Directory or file to scan (repeatable)
+- `--host TARGET`: Live HTTPS/TLS or mail STARTTLS endpoint (repeatable)
+- `--ssh TARGET`: Live SSHv2 endpoint (`host[:port]` or `ssh://host[:port]`, repeatable)
+- `--targets-file FILE`: Bulk newline-delimited TLS/STARTTLS/SSH fleet target file (repeatable)
+- `--discover-ct DOMAIN`: Opt-in Certificate Transparency subdomain discovery (`--ct-max-hosts 50`)
+- `--probe-mcp`: Opt-in live TLS hybrid ML-KEM probing for remote `https://` MCP servers in `mcp.json`
+- `--org-profile PROFILE`: Calibrate Mosca's `X`, `Y`, `Z` (`startup`, `smb`, `enterprise`, `regulated-fin-health`, `gov-defense`)
+- `--target-type TYPE`: Opt-in target context (`app`, `library`, `protocol`, `infra`, `ai-agent`; default `app`)
+- `--data-lifetime YEARS` / `--horizon YEARS`: Override Mosca's `X` and `Z`
+- `--policy PACK`: Enforce a compliance pack (`nist-ir-8547`, `cnsa-2.0`, `omb-m-23-02`, `eu-pqc`, `uk-ncsc`, `hyperscaler-2029`)
+- `--min-confidence LEVEL`: Minimum discovery confidence (`high`, `medium`, `low`)
+- `--view VIEW`: Persona output (`developer`, `executive`, `auditor`, `agent`)
+- `--format FORMAT`: `text`, `markdown`, `json`, `cbom`, `sarif`, `html`
+- `--output FILE` / `--badge FILE`: Save rendered report and/or SVG badge
+- `--fail-on LEVEL`: CI exit code `2` on findings at or above `p0`, `p1`, `p2`, or `p3`
+- `--require-pq-kex`: CI exit code `2` if any live TLS/SSH probe lacks hybrid or pure PQC KEX
+- `--no-env`: Skip local Python/OpenSSL environment inspection
+- `--include-tests`: Include test and fixture directories
+
+### Practical Examples
+
+```bash
+# Executive 1-page Markdown summary for regulated banking/healthcare
+pqaudit audit --no-env --path . --org-profile regulated-fin-health --view executive --format markdown
+
+# AI/Agentic repo audit with live remote MCP probing and agent JSON output
+pqaudit audit --no-env --path . --target-type ai-agent --probe-mcp --view agent
+
+# Cryptographic library audit filtering to high-confidence findings only
+pqaudit audit --no-env --path . --target-type library --min-confidence high --fail-on p0
+
+# Fleet audit combining a target file + CT discovery + 2029 Hyperscaler policy
+pqaudit audit --no-env --targets-file fleet.txt --discover-ct example.com --policy hyperscaler-2029
+```
+
+---
+
+## `pqaudit pcap`
+
+```bash
+pqaudit pcap capture.pcapng --policy hyperscaler-2029 --format html --output pcap-report.html
+pqaudit pcap capture.pcap --require-pq-kex --format json
+```
+
+## `pqaudit remediate`
+
+```bash
+# Dry-run unified diff (safe default, writes nothing)
+pqaudit remediate ./infra/ --format diff
+
+# Apply in place with automatic .bak backups
+pqaudit remediate ./infra/nginx.conf --apply
+```
+
+## `pqaudit aggregate`
+
+```bash
+# Merge a directory of repo JSON reports and CBOMs into an Executive HTML dashboard
+pqaudit aggregate ./org-reports/ --format html --output org-dashboard.html
+
+# Compare against a prior quarter portfolio snapshot for burn-down trends
+pqaudit aggregate ./q2-reports/ --baseline q1-portfolio.json --format markdown
+```
+
+## `pqaudit classify` & `pqaudit standards`
+
+```bash
+pqaudit classify rsa-2048
+pqaudit classify secp256k1
+pqaudit classify ml-kem-1024 --format json
+pqaudit classify --list
+pqaudit standards
+```
