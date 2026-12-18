@@ -272,6 +272,12 @@ def test_reusable_github_action_manifest_integrity():
     assert "<!-- pqaudit-pr-comment -->" in text
     assert "github/codeql-action/upload-sarif@v3" in text
     assert "actions/github-script@v7" in text
+    # Enforce GitHub Marketplace action.yml validation rules (description <= 125 chars, branding present)
+    desc_lines = [line for line in text.splitlines() if line.startswith("description:")]
+    assert desc_lines, "Missing top-level description in action.yml"
+    desc_val = desc_lines[0].split(":", 1)[1].strip().strip('"').strip("'")
+    assert 1 <= len(desc_val) <= 125, f"action.yml description exceeds GitHub Marketplace 125-char limit ({len(desc_val)} chars)"
+    assert "branding:" in text and "icon:" in text and "color:" in text
     for key in (
         "readiness-score:",
         "agility-score:",

@@ -1,5 +1,5 @@
 name: "pqaudit Post-Quantum Readiness Audit"
-description: "Zero-dependency post-quantum cryptography readiness audit, compliance policy gating, SARIF code scanning upload, and PR summary comments."
+description: "Audit post-quantum cryptography readiness, enforce NIST/CNSA 2.0 policies, upload SARIF, and comment on PRs"
 author: "PostQuantum Commons"
 branding:
   icon: "shield"
@@ -71,7 +71,7 @@ inputs:
     required: false
     default: "3.12"
   pqaudit-version:
-    description: "PyPI version specifier for pqaudit (e.g. '==1.0.0' or empty for latest)"
+    description: "PyPI version specifier for pqaudit (e.g. '==1.0.2' or empty for latest)"
     required: false
     default: ""
 
