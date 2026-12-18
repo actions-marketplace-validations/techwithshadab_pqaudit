@@ -22,8 +22,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install build, validation, and test tools
-        run: python -m pip install --upgrade pip build pytest twine
+      - name: Install package, build, validation, and test tools
+        run: python -m pip install --upgrade pip build twine && python -m pip install -e ".[dev]"
 
       - name: Run full test suite
         run: pytest -v
