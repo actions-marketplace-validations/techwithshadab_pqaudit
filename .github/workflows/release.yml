@@ -37,7 +37,7 @@ jobs:
           python -m pqcheck audit --no-env --path . --format cbom --output dist/pqcheck-cbom.json
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "dist/*"
 
