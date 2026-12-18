@@ -14,6 +14,8 @@ from . import ORGANIZATION, __version__
 from .classify import classify, list_primitives
 from .filescan import scan_path
 from .inventory import SuppressedFinding
+from .pcap import audit_pcap_file
+from .policy import evaluate_policy, list_policies
 from .report import AuditReport
 from .risk import build_remediation_plan
 from .sbom import enrich_sbom_file
@@ -73,6 +75,10 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                     "type": "boolean",
                     "description": "Include local Python/OpenSSL runtime packages (default false)",
                     "default": False,
+                },
+                "policy": {
+                    "type": "string",
+                    "description": "Optional compliance policy pack (e.g. nist-ir-8547, cnsa-2.0, eu-pqc, uk-ncsc, omb-m-23-02, hyperscaler-2029)",
                 },
             },
             "required": ["path"],
@@ -152,6 +158,34 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
             "required": ["sbom_path"],
         },
     },
+    {
+        "name": "analyze_pcap",
+        "description": (
+            "Passively inspect a local .pcap or .pcapng network capture offline (zero external deps) "
+            "for TLS ClientHello/ServerHello/Certificate and SSHv2 KEXINIT cryptographic handshakes."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pcap_path": {"type": "string", "description": "Path to .pcap or .pcapng file"},
+                "data_lifetime_years": {"type": "number", "default": 5.0},
+                "quantum_horizon_years": {"type": "number", "default": 10.0},
+                "policy": {"type": "string", "description": "Optional compliance policy pack"},
+            },
+            "required": ["pcap_path"],
+        },
+    },
+    {
+        "name": "list_compliance_policies",
+        "description": (
+            "List built-in post-quantum compliance policy packs (NIST IR 8547, NSA CNSA 2.0, "
+            "US OMB M-23-02, EU PQC Roadmap, UK NCSC, and 2029 Hyperscaler Readiness)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
 )
 
 
@@ -190,6 +224,18 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
                 scanned_paths=(path,),
                 suppressed_findings=tuple(suppressed),
             )
+            policy_arg = str(arguments.get("policy", "")).strip()
+            if policy_arg:
+                pe = evaluate_policy(report, policy_id=policy_arg)
+                report = AuditReport(
+                    environment=report.environment,
+                    data_lifetime_years=report.data_lifetime_years,
+                    quantum_horizon_years=report.quantum_horizon_years,
+                    plan=report.plan,
+                    scanned_paths=report.scanned_paths,
+                    suppressed_findings=report.suppressed_findings,
+                    policy_evaluation=pe,
+                )
             return (report.to_dict(), False)
 
         if name == "probe_tls":
@@ -239,6 +285,38 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
                 quantum_horizon_years=float(arguments.get("quantum_horizon_years", 10.0)),
             )
             return (report.to_dict(), False)
+
+        if name == "analyze_pcap":
+            pcap_path = str(arguments.get("pcap_path", "")).strip()
+            if not pcap_path:
+                return ({"error": "pcap_path is required"}, True)
+            analysis, report = audit_pcap_file(
+                pcap_path,
+                data_lifetime_years=float(arguments.get("data_lifetime_years", 5.0)),
+                quantum_horizon_years=float(arguments.get("quantum_horizon_years", 10.0)),
+            )
+            policy_arg = str(arguments.get("policy", "")).strip()
+            if policy_arg:
+                pe = evaluate_policy(report, policy_id=policy_arg)
+                report = AuditReport(
+                    environment=report.environment,
+                    data_lifetime_years=report.data_lifetime_years,
+                    quantum_horizon_years=report.quantum_horizon_years,
+                    plan=report.plan,
+                    scanned_paths=report.scanned_paths,
+                    policy_evaluation=pe,
+                )
+            payload = report.to_dict()
+            payload["pcap"] = {
+                "capture_format": analysis.capture_format,
+                "packet_count": analysis.packet_count,
+                "tls_flows": [f.to_dict() for f in analysis.tls_flows],
+                "ssh_flows": [f.to_dict() for f in analysis.ssh_flows],
+            }
+            return (payload, False)
+
+        if name == "list_compliance_policies":
+            return ({"policies": list(list_policies())}, False)
 
         return ({"error": f"Unknown tool: {name}"}, True)
     except Exception as exc:

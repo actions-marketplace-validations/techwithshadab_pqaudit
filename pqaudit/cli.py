@@ -19,9 +19,18 @@ from .diff import (
     render_diff_text,
 )
 from .filescan import scan_path
+from .fleet import discover_ct_hosts, load_targets_file
 from .htmlreport import render_badge_svg, render_html
 from .inventory import DiscoveryItem, SuppressedFinding
 from .mcp import serve_mcp_stdio
+from .pcap import audit_pcap_file
+from .policy import (
+    COMPLIANCE_POLICIES,
+    CustomPolicyRules,
+    evaluate_policy,
+    list_policies,
+    resolve_policy_id,
+)
 from .report import (
     AuditReport,
     exceeds_fail_threshold,
@@ -110,6 +119,33 @@ def _run_classify(args: argparse.Namespace) -> int:
     return 0
 
 
+def _expand_fleet_targets(
+    tls_hosts: list[str],
+    ssh_hosts: list[str],
+    targets_files: list[str],
+    ct_domains: list[str],
+    *,
+    timeout: float,
+    ct_max_hosts: int,
+) -> tuple[list[str], list[str]]:
+    """Combine explicit hosts, --targets-file files, and opt-in --discover-ct domains."""
+    tls_out: dict[str, None] = {h: None for h in tls_hosts}
+    ssh_out: dict[str, None] = {h: None for h in ssh_hosts}
+
+    for tf in targets_files:
+        parsed = load_targets_file(tf)
+        for h in parsed.tls_targets:
+            tls_out.setdefault(h, None)
+        for s in parsed.ssh_targets:
+            ssh_out.setdefault(s, None)
+
+    for domain in ct_domains:
+        for host in discover_ct_hosts(domain, timeout=timeout, max_hosts=ct_max_hosts):
+            tls_out.setdefault(host, None)
+
+    return (list(tls_out.keys()), list(ssh_out.keys()))
+
+
 def _run_scan(args: argparse.Namespace) -> int:
     result = scan_environment()
     extra_discoveries: list[DiscoveryItem] = []
@@ -123,13 +159,21 @@ def _run_scan(args: argparse.Namespace) -> int:
             return 2
 
     try:
-        tls_probes, ssh_probes, net_items = _probe_endpoints_parallel(
+        tls_targets, ssh_targets = _expand_fleet_targets(
             list(args.host),
             list(args.ssh),
+            list(args.targets_file),
+            list(args.discover_ct),
+            timeout=args.timeout,
+            ct_max_hosts=args.ct_max_hosts,
+        )
+        tls_probes, ssh_probes, net_items = _probe_endpoints_parallel(
+            tls_targets,
+            ssh_targets,
             timeout=args.timeout,
         )
-    except ValueError as exc:
-        print(f"scan: invalid endpoint target: {exc}", file=sys.stderr)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        print(f"scan: {exc}", file=sys.stderr)
         return 2
     extra_discoveries.extend(net_items)
 
@@ -213,6 +257,7 @@ def _run_audit(args: argparse.Namespace) -> int:
     paths = list(cfg.paths) + list(args.path)
     hosts = list(cfg.hosts) + list(args.host)
     ssh_hosts = list(cfg.ssh_hosts) + list(args.ssh)
+    targets_files = list(cfg.targets_files) + list(args.targets_file)
     no_env = args.no_env or cfg.no_env
     data_lifetime = (
         args.data_lifetime if args.data_lifetime is not None else cfg.data_lifetime_years
@@ -222,6 +267,20 @@ def _run_audit(args: argparse.Namespace) -> int:
         print("audit: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
         return 2
     fail_on = args.fail_on or cfg.fail_on
+
+    policy_id: str | None = None
+    if args.policy:
+        try:
+            policy_id = resolve_policy_id(args.policy)
+        except ValueError as exc:
+            print(f"audit: {exc}", file=sys.stderr)
+            return 2
+    elif cfg.policy.pack:
+        try:
+            policy_id = resolve_policy_id(cfg.policy.pack)
+        except ValueError as exc:
+            print(f"audit: {exc}", file=sys.stderr)
+            return 2
 
     env_result = scan_environment()
     discoveries: list[DiscoveryItem] = []
@@ -241,13 +300,21 @@ def _run_audit(args: argparse.Namespace) -> int:
             return 2
 
     try:
-        tls_probes, ssh_probes, net_items = _probe_endpoints_parallel(
+        tls_targets, ssh_targets = _expand_fleet_targets(
             hosts,
             ssh_hosts,
+            targets_files,
+            list(args.discover_ct),
+            timeout=args.timeout,
+            ct_max_hosts=args.ct_max_hosts,
+        )
+        tls_probes, ssh_probes, net_items = _probe_endpoints_parallel(
+            tls_targets,
+            ssh_targets,
             timeout=args.timeout,
         )
-    except ValueError as exc:
-        print(f"audit: invalid endpoint target: {exc}", file=sys.stderr)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        print(f"audit: {exc}", file=sys.stderr)
         return 2
     discoveries.extend(net_items)
 
@@ -272,6 +339,23 @@ def _run_audit(args: argparse.Namespace) -> int:
         ssh_probes=tuple(ssh_probes),
         suppressed_findings=tuple(suppressed),
     )
+    if policy_id is not None or not cfg.policy.is_empty:
+        policy_eval = evaluate_policy(
+            report,
+            policy_id=policy_id,
+            custom_rules=cfg.policy if not cfg.policy.is_empty else None,
+        )
+        report = AuditReport(
+            environment=report.environment,
+            data_lifetime_years=report.data_lifetime_years,
+            quantum_horizon_years=report.quantum_horizon_years,
+            plan=report.plan,
+            scanned_paths=report.scanned_paths,
+            tls_probes=report.tls_probes,
+            ssh_probes=report.ssh_probes,
+            suppressed_findings=report.suppressed_findings,
+            policy_evaluation=policy_eval,
+        )
 
     if args.format == "json":
         rendered = render_json(report)
@@ -303,6 +387,8 @@ def _run_audit(args: argparse.Namespace) -> int:
     if exceeds_fail_threshold(plan, fail_on):
         return 2
     if args.require_pq_kex and fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes)):
+        return 2
+    if report.policy_evaluation is not None and not report.policy_evaluation.passed:
         return 2
     return 0
 
@@ -354,6 +440,13 @@ def _run_enrich_sbom(args: argparse.Namespace) -> int:
     if args.data_lifetime < 0 or args.horizon < 0:
         print("enrich-sbom: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
         return 2
+    policy_id: str | None = None
+    if args.policy:
+        try:
+            policy_id = resolve_policy_id(args.policy)
+        except ValueError as exc:
+            print(f"enrich-sbom: {exc}", file=sys.stderr)
+            return 2
     try:
         report = enrich_sbom_file(
             args.sbom,
@@ -363,6 +456,17 @@ def _run_enrich_sbom(args: argparse.Namespace) -> int:
     except (FileNotFoundError, ValueError, OSError) as exc:
         print(f"enrich-sbom: {exc}", file=sys.stderr)
         return 2
+
+    if policy_id is not None:
+        pe = evaluate_policy(report, policy_id=policy_id)
+        report = AuditReport(
+            environment=report.environment,
+            data_lifetime_years=report.data_lifetime_years,
+            quantum_horizon_years=report.quantum_horizon_years,
+            plan=report.plan,
+            scanned_paths=report.scanned_paths,
+            policy_evaluation=pe,
+        )
 
     if args.format == "json":
         rendered = render_json(report)
@@ -387,6 +491,100 @@ def _run_enrich_sbom(args: argparse.Namespace) -> int:
 
     if exceeds_fail_threshold(report.plan, args.fail_on):
         return 2
+    if report.policy_evaluation is not None and not report.policy_evaluation.passed:
+        return 2
+    return 0
+
+
+def _run_pcap(args: argparse.Namespace) -> int:
+    if args.data_lifetime < 0 or args.horizon < 0:
+        print("pcap: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
+        return 2
+    policy_id: str | None = None
+    if args.policy:
+        try:
+            policy_id = resolve_policy_id(args.policy)
+        except ValueError as exc:
+            print(f"pcap: {exc}", file=sys.stderr)
+            return 2
+    try:
+        analysis, report = audit_pcap_file(
+            args.capture,
+            data_lifetime_years=args.data_lifetime,
+            quantum_horizon_years=args.horizon,
+        )
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        print(f"pcap: {exc}", file=sys.stderr)
+        return 2
+
+    if policy_id is not None:
+        pe = evaluate_policy(report, policy_id=policy_id)
+        report = AuditReport(
+            environment=report.environment,
+            data_lifetime_years=report.data_lifetime_years,
+            quantum_horizon_years=report.quantum_horizon_years,
+            plan=report.plan,
+            scanned_paths=report.scanned_paths,
+            policy_evaluation=pe,
+        )
+
+    if args.format == "json":
+        payload = report.to_dict()
+        payload["pcap"] = {
+            "capture_format": analysis.capture_format,
+            "packet_count": analysis.packet_count,
+            "tls_flows": [f.to_dict() for f in analysis.tls_flows],
+            "ssh_flows": [f.to_dict() for f in analysis.ssh_flows],
+        }
+        rendered = json.dumps(payload, indent=2)
+    elif args.format == "markdown":
+        rendered = render_markdown(report)
+    elif args.format == "cbom":
+        rendered = render_cbom(report)
+    elif args.format == "sarif":
+        rendered = render_sarif(report)
+    elif args.format == "html":
+        rendered = render_html(report)
+    else:
+        header = (
+            f"PCAP Capture: {analysis.path} ({analysis.capture_format}, "
+            f"{analysis.packet_count} packet(s), {len(analysis.tls_flows)} TLS flow(s), "
+            f"{len(analysis.ssh_flows)} SSH flow(s))\n"
+        )
+        rendered = header + render_text(report)
+
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered + "\n", encoding="utf-8")
+        print(f"PCAP audit report written to {out_path}")
+    else:
+        print(rendered)
+
+    if exceeds_fail_threshold(report.plan, args.fail_on):
+        return 2
+    if args.require_pq_kex:
+        has_classical_tls = any(
+            not f.hybrid_pqc_selected and not f.hybrid_pqc_offered for f in analysis.tls_flows
+        )
+        has_classical_ssh = any(not f.pq_kex_supported for f in analysis.ssh_flows)
+        if has_classical_tls or has_classical_ssh:
+            return 2
+    if report.policy_evaluation is not None and not report.policy_evaluation.passed:
+        return 2
+    return 0
+
+
+def _run_policies(args: argparse.Namespace) -> int:
+    policies = list_policies()
+    if args.format == "json":
+        print(json.dumps(list(policies), indent=2))
+        return 0
+    for p in policies:
+        print(f"{p['policy_id']}: {p['name']}")
+        print(f"  authority: {p['authority']}")
+        print(f"  deadline:  {p['deadline']}")
+        print(f"  summary:   {p['summary']}")
     return 0
 
 
@@ -423,6 +621,24 @@ def main(argv: list[str] | None = None) -> int:
         help="Opt-in live SSHv2 endpoint to inspect KEXINIT (no login), e.g. github.com:22 (repeatable)",
     )
     s.add_argument(
+        "--targets-file",
+        action="append",
+        default=[],
+        help="Newline-delimited file of HTTPS, STARTTLS, and ssh:// endpoints to probe in parallel (repeatable)",
+    )
+    s.add_argument(
+        "--discover-ct",
+        action="append",
+        default=[],
+        help="Opt-in Certificate Transparency (crt.sh) subdomain discovery for a domain (repeatable)",
+    )
+    s.add_argument(
+        "--ct-max-hosts",
+        type=int,
+        default=50,
+        help="Maximum hostnames to probe per --discover-ct domain (default: 50)",
+    )
+    s.add_argument(
         "--require-pq-kex",
         action="store_true",
         help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
@@ -456,6 +672,32 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         help="Opt-in live SSHv2 endpoint to inspect KEXINIT (no login), e.g. host:22 (repeatable)",
+    )
+    a.add_argument(
+        "--targets-file",
+        action="append",
+        default=[],
+        help="Newline-delimited file of HTTPS, STARTTLS, and ssh:// endpoints to probe in parallel (repeatable)",
+    )
+    a.add_argument(
+        "--discover-ct",
+        action="append",
+        default=[],
+        help="Opt-in Certificate Transparency (crt.sh) subdomain discovery for a domain (repeatable)",
+    )
+    a.add_argument(
+        "--ct-max-hosts",
+        type=int,
+        default=50,
+        help="Maximum hostnames to probe per --discover-ct domain (default: 50)",
+    )
+    a.add_argument(
+        "--policy",
+        help=(
+            "Compliance policy pack to enforce (e.g. "
+            + ", ".join(sorted(COMPLIANCE_POLICIES))
+            + ")"
+        ),
     )
     a.add_argument(
         "--require-pq-kex",
@@ -575,10 +817,59 @@ def main(argv: list[str] | None = None) -> int:
     )
     es.add_argument("--output", help="Optional path to write the enriched report")
     es.add_argument(
+        "--policy",
+        help="Compliance policy pack to enforce on enriched findings",
+    )
+    es.add_argument(
         "--fail-on",
         choices=("p0", "p1", "p2", "p3"),
         help="Exit with code 2 if any finding meets or exceeds this priority (for CI)",
     )
+
+    pc = sub.add_parser(
+        "pcap",
+        help="Passively inspect a .pcap or .pcapng packet capture offline for TLS and SSH handshakes",
+    )
+    pc.add_argument("capture", help="Path to .pcap or .pcapng capture file")
+    pc.add_argument(
+        "--data-lifetime",
+        type=float,
+        default=5.0,
+        help="Years data must remain confidential (Mosca's X, default: 5)",
+    )
+    pc.add_argument(
+        "--horizon",
+        type=float,
+        default=10.0,
+        help="Estimated years to a CRQC (Mosca's Z, default: 10)",
+    )
+    pc.add_argument(
+        "--policy",
+        help="Compliance policy pack to enforce on passively observed handshakes",
+    )
+    pc.add_argument(
+        "--format",
+        choices=("text", "markdown", "json", "cbom", "sarif", "html"),
+        default="text",
+        help="Report output format (default: text)",
+    )
+    pc.add_argument("--output", help="Optional path to write the PCAP audit report")
+    pc.add_argument(
+        "--fail-on",
+        choices=("p0", "p1", "p2", "p3"),
+        help="Exit with code 2 if any finding meets or exceeds this priority (for CI)",
+    )
+    pc.add_argument(
+        "--require-pq-kex",
+        action="store_true",
+        help="Exit with code 2 if any captured TLS or SSH flow lacks hybrid/pure PQC KEX",
+    )
+
+    pol = sub.add_parser(
+        "policies",
+        help="List built-in post-quantum compliance policy packs",
+    )
+    pol.add_argument("--format", choices=("text", "json"), default="text", help="Output format")
 
     args = parser.parse_args(argv)
 
@@ -598,5 +889,9 @@ def main(argv: list[str] | None = None) -> int:
         return serve_mcp_stdio()
     if args.command == "enrich-sbom":
         return _run_enrich_sbom(args)
+    if args.command == "pcap":
+        return _run_pcap(args)
+    if args.command == "policies":
+        return _run_policies(args)
 
     return 1
