@@ -94,18 +94,33 @@ _JS_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
     "ssh2": ("ecdh", "Node SSH2 client/server; check for hybrid post-quantum key exchange"),
     "tweetnacl": ("ed25519", "NaCl bindings (Curve25519/Ed25519); plan asymmetric migration"),
     "crypto-js": ("aes-128", "JS symmetric/hash library; audit AES key lengths and MD5/SHA-1 usage"),
+    "ethers": ("secp256k1", "Ethereum JS SDK using secp256k1 ECDSA signing"),
+    "viem": ("secp256k1", "TypeScript Ethereum library using secp256k1 ECDSA signing"),
+    "web3": ("secp256k1", "Ethereum web3.js SDK using secp256k1 ECDSA signing"),
+    "@noble/secp256k1": ("secp256k1", "Noble secp256k1 elliptic-curve library"),
+    "@noble/curves": ("ecdsa", "Noble elliptic-curve cryptography library"),
+    "bitcoinjs-lib": ("secp256k1", "Bitcoin JS library using secp256k1 ECDSA/Schnorr"),
+    "tiny-secp256k1": ("secp256k1", "Native secp256k1 bindings for Bitcoin/Web3"),
 }
 
 _GO_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
     "golang.org/x/crypto": ("ecdh", "Go extended crypto/SSH library; ensure Go 1.24+ ML-KEM support"),
     "github.com/cloudflare/circl": ("x25519mlkem768", "Cloudflare CIRCL post-quantum crypto library"),
     "github.com/golang-jwt/jwt": ("rsa", "Go JWT library; audit RSA/ECDSA token signing"),
+    "github.com/decred/dcrd/dcrec/secp256k1": ("secp256k1", "Go secp256k1 library (Bitcoin/Ethereum ECC)"),
+    "github.com/btcsuite/btcd": ("secp256k1", "Go Bitcoin cryptography/secp256k1 library"),
+    "github.com/supranational/blst": ("bls12-381", "Go BLS12-381 pairing-based signature library"),
+    "github.com/consensys/gnark-crypto": ("bls12-381", "Go elliptic-curve / pairing cryptography library"),
 }
 
 _RUST_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
     "rsa": ("rsa", "Rust RSA crate; vulnerable to Shor's algorithm"),
     "p256": ("ecdsa", "Rust NIST P-256 crate; broken by Shor's algorithm"),
     "p384": ("ecdsa", "Rust NIST P-384 crate; broken by Shor's algorithm"),
+    "k256": ("secp256k1", "Rust secp256k1 crate; broken by Shor's algorithm"),
+    "secp256k1": ("secp256k1", "Rust libsecp256k1 bindings; broken by Shor's algorithm"),
+    "blst": ("bls12-381", "Rust BLS12-381 pairing signature crate; broken by Shor's algorithm"),
+    "bls12_381": ("bls12-381", "Rust BLS12-381 pairing curve crate; broken by Shor's algorithm"),
     "ed25519-dalek": ("ed25519", "Rust Ed25519 crate; broken by Shor's algorithm"),
     "x25519-dalek": ("x25519", "Rust X25519 crate; vulnerable to harvest-now-decrypt-later"),
     "ring": ("ecdh", "Rust crypto crate; audit classical ECC/RSA usage"),
@@ -116,6 +131,34 @@ _RUST_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
     "ml-kem": ("ml-kem", "Rust ML-KEM (FIPS 203) post-quantum crate"),
     "ml-dsa": ("ml-dsa", "Rust ML-DSA (FIPS 204) post-quantum crate"),
     "pqcrypto": ("ml-kem", "Rust pqcrypto post-quantum crate"),
+}
+
+_JAVA_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
+    "bcprov-": ("rsa", "Java Bouncy Castle provider; upgrade to BC 1.79+ for NIST FIPS 203/204/205"),
+    "bcpkix-": ("rsa", "Java Bouncy Castle PKIX/CMS library; audit RSA/ECDSA certs and enable PQC"),
+    "jjwt": ("rsa", "Java JJWT library; audit RS*/ES* asymmetric token signing"),
+    "nimbus-jose-jwt": ("rsa", "Java Nimbus JOSE/JWT library; audit RSA/ECDSA signing"),
+    "web3j": ("secp256k1", "Java Ethereum Web3j SDK using secp256k1"),
+}
+
+_DOTNET_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
+    "BouncyCastle": (".NET BouncyCastle crypto package; upgrade for ML-KEM/ML-DSA support", "rsa"),
+    "System.IdentityModel.Tokens.Jwt": (".NET JWT library; audit RS*/ES* asymmetric token signing", "rsa"),
+    "Microsoft.IdentityModel.Tokens": (".NET IdentityModel token library; audit RSA/ECDSA signing", "rsa"),
+    "NBitcoin": (".NET Bitcoin library using secp256k1 ECDSA/Schnorr", "secp256k1"),
+    "Nethereum": (".NET Ethereum library using secp256k1 ECDSA", "secp256k1"),
+}
+
+_RUBY_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
+    "jwt": ("rsa", "Ruby JWT gem; review RS*/ES* asymmetric token algorithms"),
+    "net-ssh": ("ecdh", "Ruby SSH2 gem; check hybrid post-quantum key exchange support"),
+    "rbnacl": ("ed25519", "Ruby NaCl bindings (Curve25519/Ed25519)"),
+}
+
+_PHP_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
+    "firebase/php-jwt": ("rsa", "PHP JWT library; audit RS*/ES* asymmetric token signing"),
+    "phpseclib/phpseclib": ("rsa", "Pure-PHP RSA/EC/SSH library; review asymmetric algorithms"),
+    "lcobucci/jwt": ("rsa", "PHP JWT library; audit RSA/ECDSA signing"),
 }
 
 
@@ -616,6 +659,82 @@ def _parse_cargo_toml(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
     return items
 
 
+def _parse_java_manifest(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    low = text.lower()
+    for token, (primitive, note) in _JAVA_CRYPTO_DEPS.items():
+        if token in low:
+            items.append(
+                make_discovery(
+                    source="manifest",
+                    location=f"{rel} ({token.rstrip('-')})",
+                    primitive=primitive,
+                    detail=f"Java dependency `{token.rstrip('-')}`: {note}",
+                )
+            )
+    return items
+
+
+def _parse_csproj(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    for pkg, (note, primitive) in _DOTNET_CRYPTO_DEPS.items():
+        if re.search(rf'Include\s*=\s*["\']{re.escape(pkg)}', text, re.I):
+            items.append(
+                make_discovery(
+                    source="manifest",
+                    location=f"{rel} ({pkg})",
+                    primitive=primitive,
+                    detail=f".NET package `{pkg}`: {note}",
+                )
+            )
+    return items
+
+
+def _parse_gemfile(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    for gem, (primitive, note) in _RUBY_CRYPTO_DEPS.items():
+        if re.search(rf"""(?m)^\s*gem\s+['"]{re.escape(gem)}['"]""", text):
+            items.append(
+                make_discovery(
+                    source="manifest",
+                    location=f"{rel} ({gem})",
+                    primitive=primitive,
+                    detail=f"Ruby gem `{gem}`: {note}",
+                )
+            )
+    return items
+
+
+def _parse_composer_json(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    try:
+        data = json.loads(text)
+    except Exception:
+        return []
+    if not isinstance(data, dict):
+        return []
+    req: dict[str, object] = {}
+    for sec in ("require", "require-dev"):
+        val = data.get(sec)
+        if isinstance(val, dict):
+            req.update(val)
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    for pkg, (primitive, note) in _PHP_CRYPTO_DEPS.items():
+        if pkg in req:
+            items.append(
+                make_discovery(
+                    source="manifest",
+                    location=f"{rel} ({pkg})",
+                    primitive=primitive,
+                    detail=f"PHP Composer package `{pkg}`: {note}",
+                )
+            )
+    return items
+
+
 def _relpath(path: Path, base: Path) -> str:
     try:
         return str(path.relative_to(base))
@@ -670,10 +789,18 @@ def scan_path(
         is_manifest = (
             not in_test_path
             and (
-                lower_name == "pyproject.toml"
-                or lower_name == "package.json"
-                or lower_name == "go.mod"
-                or lower_name == "cargo.toml"
+                lower_name in (
+                    "pyproject.toml",
+                    "package.json",
+                    "go.mod",
+                    "cargo.toml",
+                    "pom.xml",
+                    "build.gradle",
+                    "build.gradle.kts",
+                    "gemfile",
+                    "composer.json",
+                )
+                or suffix == ".csproj"
                 or (lower_name.startswith("requirements") and lower_name.endswith(".txt"))
             )
         )
@@ -709,6 +836,14 @@ def scan_path(
             items.extend(_parse_go_mod(file_path, text, base))
         elif lower_name == "cargo.toml":
             items.extend(_parse_cargo_toml(file_path, text, base))
+        elif lower_name in ("pom.xml", "build.gradle", "build.gradle.kts"):
+            items.extend(_parse_java_manifest(file_path, text, base))
+        elif suffix == ".csproj":
+            items.extend(_parse_csproj(file_path, text, base))
+        elif lower_name == "gemfile":
+            items.extend(_parse_gemfile(file_path, text, base))
+        elif lower_name == "composer.json":
+            items.extend(_parse_composer_json(file_path, text, base))
         elif lower_name.startswith("requirements") and lower_name.endswith(".txt"):
             items.extend(_parse_requirements_txt(file_path, text, base))
 

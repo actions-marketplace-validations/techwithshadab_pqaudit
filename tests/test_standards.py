@@ -9,7 +9,7 @@ from pqcheck.standards import AUTHORITATIVE_STANDARDS, STANDARDS_LAST_REVIEWED
 
 def test_comprehensive_classical_and_pqc_coverage():
     # Classical broken additions
-    for broken in ("md2", "md4", "ripemd160", "rc2", "blowfish", "idea", "cast5"):
+    for broken in ("md2", "md4", "rc2", "blowfish", "idea", "cast5"):
         f = classify(broken)
         assert f.exposure is Exposure.CLASSICALLY_BROKEN
         assert f.cnsa2_status == "prohibited"
@@ -19,8 +19,8 @@ def test_comprehensive_classical_and_pqc_coverage():
         f = classify(shor)
         assert f.exposure is Exposure.BROKEN
 
-    # Grover-weakened additions
-    for grover in ("aria-128", "sm4", "seed", "sha-224", "sha3-224", "shake128", "blake2s", "sm3"):
+    # Grover-weakened / legacy short-digest additions
+    for grover in ("ripemd160", "aria-128", "sm4", "seed", "sha-224", "sha3-224", "shake128", "blake2s", "sm3"):
         assert classify(grover).exposure is Exposure.WEAKENED
 
     # NSA CNSA 2.0 approved algorithms

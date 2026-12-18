@@ -3,6 +3,13 @@
 All notable changes to **`pqcheck`** (PostQuantum Commons) are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] — 2026-12-17
+### Added
+- Expanded source-code static scanner to 11 languages + IaC: added **C/C++** (OpenSSL, libsecp256k1, Schnorr, RIPEMD-160), **Rust**, **C#/.NET**, **Solidity** (`ecrecover`), **PHP**, **Ruby**, **Swift**, Envoy YAML, plus expanded Go & Python crypto patterns.
+- Expanded infrastructure config parsers with **HAProxy** (`haproxy.cfg`) and **PostgreSQL** (`postgresql.conf`).
+- Expanded dependency manifest scanners with **Java** (`pom.xml`, `build.gradle`), **.NET** (`*.csproj`), **Ruby** (`Gemfile`), **PHP** (`composer.json`), and modern Web3/AI-SDK packages (`httpx2`, `aiohttp`, `urllib3`, `ethers`, `viem`, `secp256k1`, `blst`).
+- Published 2026 Flagship Benchmark Report (`docs/reports/flagship-oss-benchmark-2026.md`) covering Bitcoin, Ethereum, Anthropic (Claude), OpenAI, Microsoft, and Cloudflare.
+
 ## [1.3.0] — 2026-12-17
 ### Added
 - Comprehensive classical & PQC rule coverage in `pqcheck/classify.py` (65+ canonical rules including `ML-KEM-512/768/1024`, `ML-DSA-44/65/87`, `SLH-DSA`, NIST SP 800-208 `LMS`/`XMSS`, `FN-DSA`/`FALCON`, NIST Round 4 `HQC`, `Classic McEliece`, `FrodoKEM`, plus `secp256k1`, `Brainpool`, `SM2/SM3/SM4`, `BLS12-381`, `ECIES`, `SRP`, `Paillier`, `MD2/MD4`, `RIPEMD-160`, `RC2`, `ARIA`, `Twofish`, `Serpent`, `SHAKE128/256`).

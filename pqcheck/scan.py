@@ -20,6 +20,7 @@ _TLS_PACKAGES: frozenset[str] = frozenset({
     "cryptography",
     "httpcore",
     "httpx",
+    "httpx2",
     "m2crypto",
     "oscrypto",
     "pem",
@@ -80,6 +81,13 @@ CRYPTO_PACKAGE_HINTS: dict[str, tuple[str, str]] = {
     "oqs": ("ml-kem", "Post-quantum Open Quantum Safe (liboqs) bindings installed"),
     "pqcrypto": ("ml-kem", "Post-quantum cryptography package installed"),
     "kyber-py": ("ml-kem", "ML-KEM / Kyber implementation installed"),
+    "httpx": ("ecdh", "Python HTTP/TLS client library; negotiates TLS via OpenSSL (upgrade OpenSSL 3.5+ for hybrid PQC)"),
+    "httpx2": ("ecdh", "Python HTTP/TLS client library (httpx2); negotiates TLS via OpenSSL (upgrade OpenSSL 3.5+ for hybrid PQC)"),
+    "aiohttp": ("ecdh", "Python async HTTP/TLS library; negotiates TLS via OpenSSL (upgrade OpenSSL 3.5+ for hybrid PQC)"),
+    "urllib3": ("ecdh", "Python HTTP/TLS transport library; negotiates TLS via OpenSSL (upgrade OpenSSL 3.5+ for hybrid PQC)"),
+    "eth-account": ("secp256k1", "Ethereum account signing library using secp256k1 ECDSA"),
+    "eth-keys": ("secp256k1", "Ethereum secp256k1 key management library"),
+    "coincurve": ("secp256k1", "Python libsecp256k1 bindings (Shor-vulnerable ECC)"),
 }
 
 

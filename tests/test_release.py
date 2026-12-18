@@ -9,7 +9,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_public_api_exports_and_versions():
-    assert pqcheck.__version__ == "1.3.0"
+    assert pqcheck.__version__ == "1.4.0"
     assert pqcheck.ORGANIZATION == "PostQuantum Commons"
     assert pqcheck.AUDIT_SCHEMA_VERSION == "1.0.0"
     assert pqcheck.DIFF_SCHEMA_VERSION == "1.0.0"
@@ -97,6 +97,7 @@ def test_documentation_and_playbooks_present():
         REPO_ROOT / "docs" / "API.md",
         REPO_ROOT / "docs" / "CRYPTO_METHODOLOGY.md",
         REPO_ROOT / "docs" / "PQC_STANDARDS_LOG.md",
+        REPO_ROOT / "docs" / "reports" / "flagship-oss-benchmark-2026.md",
         REPO_ROOT / "docs" / "reports" / "oss-benchmark-2026.md",
         REPO_ROOT / "docs" / "playbooks" / "tls-hybrid-pqc.md",
         REPO_ROOT / "docs" / "playbooks" / "openssh-hybrid-kex.md",

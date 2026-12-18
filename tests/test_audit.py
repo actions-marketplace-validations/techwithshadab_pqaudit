@@ -125,3 +125,26 @@ def test_cli_audit_end_to_end_with_output_and_fail_on():
         content = out_file.read_text(encoding="utf-8")
         assert "requirements.txt (rsa)" in content
         assert "(HNDL)" in content
+
+
+def test_readiness_score_distinct_primitives_and_pqc_bonus():
+    from pqcheck.risk import compute_readiness_score
+
+    # 30 repeated occurrences of the same P1 primitive should not collapse score to 0
+    repeated = [
+        make_discovery(source="code", location=f"mod_{i}.go:10", primitive="bls12-381", detail="BLS12-381")
+        for i in range(30)
+    ]
+    plan_only_classical = build_remediation_plan(repeated, data_lifetime_years=10.0, quantum_horizon_years=10.0)
+    score_classical, grade_classical = compute_readiness_score(plan_only_classical)
+    assert score_classical == 87  # 100 - 12 (1 distinct P1) - 1 (29 extra sites // 25)
+    assert grade_classical == "B"
+
+    # Adding a PQC hybrid primitive with zero P0s grants the +8 PQC adoption credit
+    with_pqc = repeated + [
+        make_discovery(source="manifest", location="go.mod (circl)", primitive="x25519mlkem768", detail="Hybrid PQC")
+    ]
+    plan_pqc = build_remediation_plan(with_pqc, data_lifetime_years=10.0, quantum_horizon_years=10.0)
+    score_pqc, grade_pqc = compute_readiness_score(plan_pqc)
+    assert score_pqc == 95
+    assert grade_pqc == "A"

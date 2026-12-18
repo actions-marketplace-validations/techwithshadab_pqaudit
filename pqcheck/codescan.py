@@ -22,6 +22,13 @@ _PY = frozenset({".py"})
 _JS = frozenset({".js", ".ts", ".mjs", ".cjs", ".jsx", ".tsx"})
 _GO = frozenset({".go"})
 _JAVA = frozenset({".java", ".kt"})
+_CPP = frozenset({".c", ".h", ".cc", ".cpp", ".cxx", ".hpp"})
+_RUST = frozenset({".rs"})
+_CSHARP = frozenset({".cs"})
+_SOL = frozenset({".sol"})
+_PHP = frozenset({".php"})
+_RUBY = frozenset({".rb"})
+_SWIFT = frozenset({".swift"})
 _TF = frozenset({".tf"})
 _YAML = frozenset({".yml", ".yaml"})
 
@@ -35,6 +42,8 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
     _CodeRule(_PY, re.compile(r"\bARC4\.new\s*\("), "rc4", "Python PyCryptodome RC4 stream cipher usage"),
     _CodeRule(_PY, re.compile(r"\b(?:rsa\.generate_private_key|RSA\.generate)\s*\("), "rsa", "Python RSA key generation"),
     _CodeRule(_PY, re.compile(r"\bec\.generate_private_key\s*\("), "ecdsa", "Python elliptic-curve key generation"),
+    _CodeRule(_PY, re.compile(r"\bEd25519PrivateKey\.generate\s*\("), "ed25519", "Python Ed25519 key generation"),
+    _CodeRule(_PY, re.compile(r"\bX25519PrivateKey\.generate\s*\("), "x25519", "Python X25519 key generation"),
     _CodeRule(_PY, re.compile(r"\bjwt\.encode\s*\([^)]*algorithm\s*=\s*['\"]RS(?:256|384|512)['\"]"), "rsa", "Python JWT signed with RSA"),
     _CodeRule(_PY, re.compile(r"\bjwt\.encode\s*\([^)]*algorithm\s*=\s*['\"]ES(?:256|384|512)['\"]"), "ecdsa", "Python JWT signed with ECDSA"),
     _CodeRule(_PY, re.compile(r"\bssl\.PROTOCOL_(?:TLSv1|TLSv1_1|SSLv23|SSLv3)\b"), "sha-1", "Python legacy SSL/TLS protocol constant", internet_facing=True),
@@ -52,12 +61,55 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
     _CodeRule(_GO, re.compile(r'"crypto/des"'), "3des", "Go crypto/des import"),
     _CodeRule(_GO, re.compile(r'"crypto/rc4"'), "rc4", "Go crypto/rc4 import"),
     _CodeRule(_GO, re.compile(r"\brsa\.GenerateKey\s*\("), "rsa", "Go RSA GenerateKey call"),
+    _CodeRule(_GO, re.compile(r"\becdsa\.GenerateKey\s*\("), "ecdsa", "Go ECDSA GenerateKey call"),
+    _CodeRule(_GO, re.compile(r"\bed25519\.GenerateKey\s*\("), "ed25519", "Go Ed25519 GenerateKey call"),
+    _CodeRule(_GO, re.compile(r'"[^"]*secp256k1[^"]*"'), "secp256k1", "Go secp256k1 elliptic-curve import"),
+    _CodeRule(_GO, re.compile(r'"[^"]*bls12381[^"]*"'), "bls12-381", "Go BLS12-381 pairing-based cryptography import"),
     _CodeRule(_GO, re.compile(r"\b(?:MinVersion|MaxVersion)\s*:\s*tls\.VersionTLS1[01]\b"), "sha-1", "Go legacy TLS 1.0/1.1 version configured", internet_facing=True),
+    # C / C++
+    _CodeRule(_CPP, re.compile(r"\b(?:EVP_md5|MD5_Init)\s*\("), "md5", "C/C++ OpenSSL MD5 usage"),
+    _CodeRule(_CPP, re.compile(r"\b(?:EVP_sha1|SHA1_Init|CSHA1)\b"), "sha-1", "C/C++ SHA-1 digest implementation/usage"),
+    _CodeRule(_CPP, re.compile(r"\b(?:EVP_ripemd160|RIPEMD160_Init|CRIPEMD160)\b"), "ripemd-160", "C/C++ RIPEMD-160 digest usage"),
+    _CodeRule(_CPP, re.compile(r"\b(?:DES_ecb_encrypt|DES_cbc_encrypt|EVP_des_)\b"), "3des", "C/C++ DES/3DES cipher usage"),
+    _CodeRule(_CPP, re.compile(r"\b(?:RC4_set_key|EVP_rc4)\b"), "rc4", "C/C++ RC4 stream cipher usage"),
+    _CodeRule(_CPP, re.compile(r"\b(?:RSA_generate_key|RSA_generate_key_ex)\s*\("), "rsa", "C/C++ OpenSSL RSA key generation"),
+    _CodeRule(_CPP, re.compile(r"\bEC_KEY_new_by_curve_name\s*\("), "ecdsa", "C/C++ OpenSSL elliptic-curve key usage"),
+    _CodeRule(_CPP, re.compile(r"\bsecp256k1_(?:context_create|ecdsa_sign|ec_pubkey_create)\s*\("), "secp256k1", "C/C++ libsecp256k1 ECDSA operation"),
+    _CodeRule(_CPP, re.compile(r"\bsecp256k1_schnorrsig_(?:sign|verify)\w*\s*\("), "schnorr", "C/C++ libsecp256k1 Schnorr signature operation"),
+    _CodeRule(_CPP, re.compile(r"\bSSL_CTX_set_min_proto_version\s*\([^,]+,\s*TLS1(?:_1)?_VERSION\b"), "sha-1", "C/C++ OpenSSL legacy TLS 1.0/1.1 minimum version", internet_facing=True),
+    # Rust
+    _CodeRule(_RUST, re.compile(r"\b(?:md5::compute|Md5::new)\s*\("), "md5", "Rust MD5 digest call"),
+    _CodeRule(_RUST, re.compile(r"\bSha1::new\s*\("), "sha-1", "Rust SHA-1 digest call"),
+    _CodeRule(_RUST, re.compile(r"\bRsaPrivateKey::new\s*\("), "rsa", "Rust RSA key generation"),
+    _CodeRule(_RUST, re.compile(r"\b(?:Secp256k1::new|k256::ecdsa)\b"), "secp256k1", "Rust secp256k1 ECDSA usage"),
+    _CodeRule(_RUST, re.compile(r"\bed25519_dalek::SigningKey\b"), "ed25519", "Rust Ed25519 signing key usage"),
+    _CodeRule(_RUST, re.compile(r"\bx25519_dalek::EphemeralSecret\b"), "x25519", "Rust X25519 key agreement usage"),
+    _CodeRule(_RUST, re.compile(r"\bbls12_381::"), "bls12-381", "Rust BLS12-381 pairing cryptography usage"),
+    # C# / .NET
+    _CodeRule(_CSHARP, re.compile(r"\b(?:MD5\.Create|MD5CryptoServiceProvider)\b"), "md5", "C#/.NET MD5 hash usage"),
+    _CodeRule(_CSHARP, re.compile(r"\b(?:SHA1\.Create|SHA1CryptoServiceProvider)\b"), "sha-1", "C#/.NET SHA-1 hash usage"),
+    _CodeRule(_CSHARP, re.compile(r"\b(?:DES\.Create|TripleDES\.Create|TripleDESCryptoServiceProvider)\b"), "3des", "C#/.NET DES/3DES cipher usage"),
+    _CodeRule(_CSHARP, re.compile(r"\b(?:RSA\.Create|RSACryptoServiceProvider)\b"), "rsa", "C#/.NET RSA asymmetric cryptography usage"),
+    _CodeRule(_CSHARP, re.compile(r"\bECDsa\.Create\s*\("), "ecdsa", "C#/.NET ECDSA signature usage"),
+    _CodeRule(_CSHARP, re.compile(r"\bECDiffieHellman\.Create\s*\("), "ecdh", "C#/.NET ECDH key agreement usage"),
+    _CodeRule(_CSHARP, re.compile(r"\bSslProtocols\.(?:Tls|Tls11|Ssl3)\b(?!2|3)"), "sha-1", "C#/.NET legacy SSL/TLS 1.0/1.1 protocol", internet_facing=True),
+    # Solidity (Ethereum smart contracts)
+    _CodeRule(_SOL, re.compile(r"\becrecover\s*\("), "secp256k1", "Solidity ecrecover (secp256k1 ECDSA verification)"),
+    _CodeRule(_SOL, re.compile(r"\bECDSA\.recover\s*\("), "secp256k1", "Solidity OpenZeppelin ECDSA.recover (secp256k1)"),
     # Java / Kotlin
     _CodeRule(_JAVA, re.compile(r'MessageDigest\.getInstance\s*\(\s*"MD5"\s*\)', re.I), "md5", "Java MD5 MessageDigest"),
     _CodeRule(_JAVA, re.compile(r'MessageDigest\.getInstance\s*\(\s*"SHA-?1"\s*\)', re.I), "sha-1", "Java SHA-1 MessageDigest"),
     _CodeRule(_JAVA, re.compile(r'KeyPairGenerator\.getInstance\s*\(\s*"RSA"\s*\)', re.I), "rsa", "Java RSA KeyPairGenerator"),
+    _CodeRule(_JAVA, re.compile(r'KeyPairGenerator\.getInstance\s*\(\s*"EC"\s*\)', re.I), "ecdsa", "Java EC KeyPairGenerator"),
     _CodeRule(_JAVA, re.compile(r'Cipher\.getInstance\s*\(\s*"DES', re.I), "3des", "Java DES/3DES Cipher"),
+    # PHP / Ruby / Swift
+    _CodeRule(_PHP, re.compile(r"\b(?:md5|sha1)\s*\("), "sha-1", "PHP legacy MD5/SHA-1 hash call"),
+    _CodeRule(_PHP, re.compile(r"\bopenssl_pkey_new\s*\("), "rsa", "PHP OpenSSL asymmetric key generation"),
+    _CodeRule(_RUBY, re.compile(r"\bDigest::MD5\b"), "md5", "Ruby Digest::MD5 usage"),
+    _CodeRule(_RUBY, re.compile(r"\bDigest::SHA1\b"), "sha-1", "Ruby Digest::SHA1 usage"),
+    _CodeRule(_RUBY, re.compile(r"\bOpenSSL::PKey::RSA\b"), "rsa", "Ruby OpenSSL RSA key usage"),
+    _CodeRule(_SWIFT, re.compile(r"\bInsecure\.MD5\b"), "md5", "Swift CryptoKit Insecure.MD5 usage"),
+    _CodeRule(_SWIFT, re.compile(r"\bInsecure\.SHA1\b"), "sha-1", "Swift CryptoKit Insecure.SHA1 usage"),
     # Terraform / Cloud IaC
     _CodeRule(
         _TF,
@@ -79,12 +131,12 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
         "rsa",
         "Terraform tls_private_key RSA algorithm",
     ),
-    # Kubernetes / YAML TLS configs
+    # Kubernetes / Envoy / YAML TLS configs
     _CodeRule(
         _YAML,
-        re.compile(r'^\s*(?:minVersion|tls_min_version|ssl-protocols)\s*:\s*["\']?(?:VersionTLS1[01]|TLSv1(?:\.0|\.1)?)["\']?\s*$'),
+        re.compile(r'^\s*(?:minVersion|tls_min_version|ssl-protocols|tls_minimum_protocol_version)\s*:\s*["\']?(?:VersionTLS1[01]|TLSv1(?:[._][01])?)["\']?\s*$'),
         "sha-1",
-        "YAML TLS configuration allows deprecated TLS 1.0/1.1",
+        "YAML/Envoy/K8s TLS configuration allows deprecated TLS 1.0/1.1",
         internet_facing=True,
     ),
 )
@@ -101,13 +153,17 @@ _TEST_DIR_NAMES: frozenset[str] = frozenset({
     "test-ca",
     "caddytest",
     "bogo",
+    "bench",
+    "benchmarks",
+    "fuzz",
+    "examples",
 })
 
 _TEST_FILE_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"_test\.(?:go|py|rs|js|ts)$", re.I),
-    re.compile(r"^test_.*\.(?:py|js|ts)$", re.I),
+    re.compile(r"_test\.(?:go|py|rs|js|ts|c|cpp|cc)$", re.I),
+    re.compile(r"^test_.*\.(?:py|js|ts|c|cpp)$", re.I),
     re.compile(r"\.(?:test|spec)\.(?:js|ts|mjs|cjs|jsx|tsx)$", re.I),
-    re.compile(r"Test\.(?:java|kt)$"),
+    re.compile(r"Tests?\.(?:java|kt|cs|swift)$"),
 )
 
 
@@ -117,7 +173,7 @@ def is_test_source_path(rel_path: Path) -> bool:
         low = part.lower()
         if (
             low in _TEST_DIR_NAMES
-            or low.endswith(("-test", "-tests", "_test", "_tests"))
+            or low.endswith(("-test", "-tests", "_test", "_tests", ".tests", ".unittests"))
             or low.startswith(("test-", "test_"))
         ):
             return True

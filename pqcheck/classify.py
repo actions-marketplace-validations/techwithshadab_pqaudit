@@ -87,12 +87,12 @@ _RULES: dict[str, Finding] = {
     ),
     "ripemd-160": Finding(
         "RIPEMD-160",
-        Exposure.CLASSICALLY_BROKEN,
+        Exposure.WEAKENED,
         "SHA-384 or SHA-512",
-        "Legacy 160-bit digest falls to ~80-bit classical collision security and ~53-80-bit quantum bounds.",
+        "Legacy 160-bit digest; no practical full-round collision attack exists, but ~80-bit classical collision resistance falls below modern 128-bit and post-quantum margins.",
         Category.HASH,
-        "ISO/IEC 10118-3 (legacy)",
-        "prohibited",
+        "ISO/IEC 10118-3 (legacy 160-bit hash)",
+        "not-listed",
     ),
     "des": Finding(
         "DES",

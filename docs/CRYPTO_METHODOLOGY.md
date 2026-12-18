@@ -47,6 +47,16 @@ Priority mapping:
 - **`P3 (Monitor)`**: `WEAKENED` assets with short confidentiality lifetimes.
 - **`OK (Acceptable)`**: NIST PQC standards, hybrids, `AES-192`/`AES-256`/`ChaCha20-Poly1305`, `SHA-384`/`SHA-512`/`BLAKE2b`.
 
+### Readiness Score (`0–100`, Grade `A–F`)
+To avoid unfairly collapsing large repositories to `0/100` when a single primitive appears
+across many files, `compute_readiness_score()` scores by **distinct `(priority, primitive)`
+risk classes** with per-tier caps:
+- `P0`: `-25` for the first distinct primitive, `-15` for each additional (capped at `-55`)
+- `P1`: `-12` for the first distinct primitive, `-8` for each additional (capped at `-40`)
+- `P2`: `-5` per distinct primitive (capped at `-15`); `P3`: `-2` per distinct primitive (capped at `-6`)
+- **Breadth penalty**: `-1` per 25 additional `P0`/`P1` call sites beyond distinct classes (capped at `-10`)
+- **PQC adoption credit**: `+8` when at least one NIST PQC or hybrid primitive (`ML-KEM`, `ML-DSA`, `SLH-DSA`, `LMS`, `XMSS`, `X25519MLKEM768`) is present and `P0 == 0`.
+
 ---
 
 ## 4. Known Limitations & Independent Review Checklist

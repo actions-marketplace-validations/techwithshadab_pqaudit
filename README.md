@@ -24,7 +24,7 @@ Most post-quantum migration tooling is built for enterprises with a dedicated cr
 
 `pqcheck` answers three questions honestly, with **zero external runtime dependencies**:
 
-1. **What cryptography am I actually using?** Source code (Python, JS/TS, Go, Java, Terraform, YAML), live TLS endpoints, X.509 certificates, SSH & PKCS#8 keys, server configs (`sshd_config`, `nginx.conf`, `Caddyfile`, Apache), and dependency manifests (`requirements.txt`, `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`).
+1. **What cryptography am I actually using?** Source code across **11 programming languages + IaC** (Python, JS/TS, Go, C/C++, Rust, C#/.NET, Java/Kotlin, Solidity, PHP, Ruby, Swift, Terraform, YAML/Envoy/K8s), live TLS endpoints, X.509 certificates, SSH & PKCS#8 keys, server/DB configs (`sshd_config`, `nginx.conf`, `Caddyfile`, Apache, HAProxy, PostgreSQL), and dependency manifests across 9 ecosystems.
 2. **How exposed is it?** Classified against finalised **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, weighted by **Mosca's Theorem** ($X + Y \ge Z$).
 3. **What do I do first?** A ranked, small-org costed remediation plan (`P0`–`P3` + Readiness Score `0–100 / Grade A–F`), CycloneDX 1.6 CBOM, GitHub Code Scanning SARIF, executive HTML report, and quarter-over-quarter burn-down diffs.
 
@@ -142,17 +142,30 @@ See the living, dated **[PQC Standards & Guidance Log](docs/PQC_STANDARDS_LOG.md
 
 ---
 
-## Real-World Open-Source Benchmark
+## Supported Languages, Tools & Infrastructure (`v1.4.0`)
 
-Audited across 5 major open-source repos in **214–375 ms each** (`X = 10y`, `Z = 10y`). Full findings and reproduction commands in **[docs/reports/oss-benchmark-2026.md](docs/reports/oss-benchmark-2026.md)**.
+| Surface | Supported Technologies |
+|---|---|
+| **Source Code (11 languages)** | Python, JavaScript / TypeScript, Go, C / C++, Rust, C# / .NET, Java / Kotlin, Solidity, PHP, Ruby, Swift |
+| **IaC & Cloud** | Terraform (`.tf`), Kubernetes / Envoy / YAML TLS configs (`.yml`, `.yaml`) |
+| **Dependency Manifests (9 ecosystems)** | `requirements*.txt`, `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`, `pom.xml`, `build.gradle(.kts)`, `*.csproj`, `Gemfile`, `composer.json` |
+| **Server & DB Configs (6 tools)** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`) |
+| **Keys, Certs & Live Endpoints** | X.509 PEM certificates (ASN.1 DER + expiry + chain), OpenSSH keys, PKCS#8 private keys, local Python/OpenSSL runtime, opt-in live TLS probing (`--host`) |
 
-| Repository | Ecosystem | Score | P0 | P1 | OK (PQC) | Highlight |
-|---|---|---:|---:|---:|---:|---|
-| `caddyserver/caddy` | Go | **88/100 (B)** | 0 | 1 | **1** | Ships Cloudflare CIRCL hybrid `X25519MLKEM768` |
-| `auth0/node-jsonwebtoken` | Node.js | **88/100 (B)** | 0 | 1 | 0 | Asymmetric `jws` token signing (`RS*`/`ES*`) |
-| `rustls/rustls` | Rust | **76/100 (B)** | 0 | 2 | **2** | Default `aws-lc-rs` supports `X25519MLKEM768` |
-| `paramiko/paramiko` | Python | **40/100 (D)** | 0 | 5 | 0 | Classical SSHv2 RSA/ECDSA/ECDH/Ed25519 |
-| `psf/requests` | Python | **25/100 (F)** | 3 | 0 | 0 | Legacy RFC 2617/7616 HTTP Digest Auth MD5/SHA-1 |
+---
+
+## Real-World Flagship Benchmark (Bitcoin, Ethereum, Claude, OpenAI, Microsoft, Cloudflare)
+
+Audited across 6 household-name repositories in **0.4–2.2 seconds each** (`X = 10y`, `Z = 10y`). Full findings & nuance in **[docs/reports/flagship-oss-benchmark-2026.md](docs/reports/flagship-oss-benchmark-2026.md)** (plus our earlier infrastructure benchmark in [oss-benchmark-2026.md](docs/reports/oss-benchmark-2026.md)).
+
+| Project | Repository | Languages | Score | P0 | P1 | P2 | OK (PQC) | Key Signal |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| **Cloudflare** | `cloudflare/circl` | Go | **88/100 (B)** | 0 | 19 | 0 | **4** | **4 Hybrid `X25519MLKEM768` PQC modules** + 18 `BLS12-381` pairing modules |
+| **OpenAI** | `openai/openai-python` | Python | **88/100 (B)** | 0 | 3 | 0 | 0 | Clean SDK; TLS via `httpx2`/`aiohttp`/`urllib3` (needs OpenSSL 3.5+) |
+| **Microsoft** | `microsoft/semantic-kernel` | C# + Python | **80/100 (B)** | 0 | 5 | 0 | 0 | .NET `System.IdentityModel.Tokens.Jwt` + Python `pyjwt`/`httpx`/`aiohttp` |
+| **Anthropic (Claude)** | `anthropics/anthropic-sdk-python` | Python | **63/100 (C)** | 1\* | 2 | 0 | 0 | Clean SDK + TLS via `httpx2`/`aiohttp` + 1 Git blob SHA-1 helper (**88/100 B** with `# pqcheck: ignore`) |
+| **Ethereum** | `ethereum/go-ethereum` | Go | **53/100 (D)** | 0 | 199 | 0 | 0 | Shor-broken `110 secp256k1`, `77 Schnorr`, `5 ECDSA`, `4 BLS12-381`, `golang-jwt` |
+| **Bitcoin** | `bitcoin/bitcoin` | C / C++ | **42/100 (D)** | 9 | 194 | 14 | 0 | Shor-broken `112 secp256k1`, `82 BIP-340 Schnorr` + legacy `14 RIPEMD-160` & `9 SHA-1` |
 
 ---
 
@@ -163,7 +176,8 @@ Audited across 5 major open-source repos in **214–375 ms each** (`X = 10y`, `Z
 - [Public Python API & Versioned JSON/CBOM Schemas](docs/API.md)
 - [Cryptographic Classification & Mosca HNDL Methodology](docs/CRYPTO_METHODOLOGY.md)
 - [Small-Organisation Migration Playbooks](docs/playbooks/) (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
-- [2026 Real-World OSS Benchmark Report](docs/reports/oss-benchmark-2026.md)
+- [2026 Flagship Benchmark Report (Bitcoin, Ethereum, Claude, OpenAI, Microsoft, Cloudflare)](docs/reports/flagship-oss-benchmark-2026.md)
+- [2026 Infrastructure OSS Benchmark Report (Caddy, Rustls, Paramiko, Requests, node-jsonwebtoken)](docs/reports/oss-benchmark-2026.md)
 
 ---
 

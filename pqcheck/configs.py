@@ -336,14 +336,88 @@ def parse_caddyfile(text: str, location: str) -> list[DiscoveryItem]:
     return items
 
 
+def parse_haproxy_config(text: str, location: str) -> list[DiscoveryItem]:
+    """Parse HAProxy TLS directives (ssl-default-bind-ciphers, ssl-min-ver, force-tlsv10/11)."""
+    items: list[DiscoveryItem] = []
+    for match in re.finditer(r"(?im)^\s*(?:ssl-default-bind-options|bind)\b[^\r\n#]*\b(force-tlsv1[01]|ssl-min-ver\s+TLSv1(?:\.[01])?)\b", text):
+        items.append(
+            make_discovery(
+                source="config",
+                location=location,
+                primitive="sha-1",
+                detail=f"HAProxy enables deprecated TLS 1.0/1.1 (`{match.group(1)}`)",
+                internet_facing=True,
+            )
+        )
+    for match in re.finditer(r"(?im)^\s*ssl-default-bind-ciphers\s+([^\r\n#]+)", text):
+        for prim, desc in _parse_openssl_cipher_list(match.group(1)):
+            items.append(
+                make_discovery(
+                    source="config",
+                    location=location,
+                    primitive=prim,
+                    detail=f"HAProxy ssl-default-bind-ciphers: {desc}",
+                    internet_facing=True,
+                )
+            )
+    for match in re.finditer(r"(?im)^\s*ssl-default-bind-curves\s+([^\r\n#]+)", text):
+        for prim, curve in _parse_curves(match.group(1)):
+            items.append(
+                make_discovery(
+                    source="config",
+                    location=location,
+                    primitive=prim,
+                    detail=f"HAProxy ssl-default-bind-curves configures `{curve}`",
+                    internet_facing=True,
+                )
+            )
+    return items
+
+
+def parse_postgresql_config(text: str, location: str) -> list[DiscoveryItem]:
+    """Parse PostgreSQL postgresql.conf TLS directives."""
+    items: list[DiscoveryItem] = []
+    for match in re.finditer(r"(?im)^\s*ssl_min_protocol_version\s*=\s*['\"]?(TLSv1(?:\.[01])?)['\"]?", text):
+        items.append(
+            make_discovery(
+                source="config",
+                location=location,
+                primitive="sha-1",
+                detail=f"PostgreSQL ssl_min_protocol_version enables deprecated `{match.group(1)}`",
+                internet_facing=False,
+            )
+        )
+    for match in re.finditer(r"(?im)^\s*ssl_ciphers\s*=\s*['\"]([^'\"]+)['\"]", text):
+        for prim, desc in _parse_openssl_cipher_list(match.group(1)):
+            items.append(
+                make_discovery(
+                    source="config",
+                    location=location,
+                    primitive=prim,
+                    detail=f"PostgreSQL ssl_ciphers: {desc}",
+                    internet_facing=False,
+                )
+            )
+    return items
+
+
 def is_supported_config_file(path: Path) -> bool:
-    """Return True if a filename matches supported server/SSH config conventions."""
+    """Return True if a filename matches supported server/SSH/DB config conventions."""
     low = path.name.lower()
-    if low in ("sshd_config", "ssh_config", "nginx.conf", "caddyfile", "httpd.conf", "ssl.conf"):
+    if low in (
+        "sshd_config",
+        "ssh_config",
+        "nginx.conf",
+        "caddyfile",
+        "httpd.conf",
+        "ssl.conf",
+        "haproxy.cfg",
+        "postgresql.conf",
+    ):
         return True
     if low.endswith(".caddy") or low.endswith("sshd_config"):
         return True
-    if path.suffix.lower() == ".conf":
+    if path.suffix.lower() in (".conf", ".cfg"):
         return True
     return False
 
@@ -355,6 +429,10 @@ def scan_config_text(path: Path, text: str, location: str) -> list[DiscoveryItem
         return parse_sshd_config(text, location)
     if low == "caddyfile" or low.endswith(".caddy"):
         return parse_caddyfile(text, location)
+    if low == "haproxy.cfg" or "ssl-default-bind-" in text.lower():
+        return parse_haproxy_config(text, location)
+    if low == "postgresql.conf" or "ssl_min_protocol_version" in text.lower():
+        return parse_postgresql_config(text, location)
 
     items: list[DiscoveryItem] = []
     if re.search(r"(?im)^\s*ssl_(?:protocols|ciphers|ecdh_curve)\b", text):

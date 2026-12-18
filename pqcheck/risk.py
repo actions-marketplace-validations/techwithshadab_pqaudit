@@ -296,17 +296,65 @@ def build_remediation_plan(
     return tuple(assessed)
 
 
+_PQC_PRIMITIVE_MARKERS: tuple[str, ...] = (
+    "ML-KEM",
+    "ML-DSA",
+    "SLH-DSA",
+    "LMS",
+    "XMSS",
+    "FN-DSA",
+    "HQC",
+    "X25519MLKEM",
+    "Classic McEliece",
+    "FrodoKEM",
+)
+
+
+def _is_pqc_primitive(name: str) -> bool:
+    return any(marker in name for marker in _PQC_PRIMITIVE_MARKERS)
+
+
 def compute_readiness_score(plan: tuple[RemediationItem, ...] | list[RemediationItem]) -> tuple[int, str]:
-    """Compute a 0-100 post-quantum readiness score and A-F letter grade."""
-    deductions = {
-        Priority.P0: 25,
-        Priority.P1: 12,
-        Priority.P2: 5,
-        Priority.P3: 2,
-        Priority.OK: 0,
-    }
-    score = 100 - sum(deductions[entry.priority] for entry in plan)
+    """Compute a 0-100 post-quantum readiness score and A-F letter grade.
+
+    Scores by distinct (priority, primitive) risk classes with per-priority caps and
+    a modest breadth penalty for widespread P0/P1 call sites so large repositories are
+    not unfairly collapsed to 0/100 by repeated occurrences of a single algorithm.
+    Grants a +8 PQC adoption credit when NIST PQC/hybrid primitives are present and
+    no P0 findings remain.
+    """
+    distinct_by_prio: dict[Priority, set[str]] = {p: set() for p in Priority}
+    p0_p1_total = 0
+    has_pqc_ok = False
+
+    for entry in plan:
+        prim = entry.item.finding.primitive
+        distinct_by_prio[entry.priority].add(prim)
+        if entry.priority in (Priority.P0, Priority.P1):
+            p0_p1_total += 1
+        elif entry.priority is Priority.OK and _is_pqc_primitive(prim):
+            has_pqc_ok = True
+
+    def _tier_deduction(count: int, first: int, extra: int, cap: int) -> int:
+        if count <= 0:
+            return 0
+        return min(cap, first + max(0, count - 1) * extra)
+
+    p0_ded = _tier_deduction(len(distinct_by_prio[Priority.P0]), first=25, extra=15, cap=55)
+    p1_ded = _tier_deduction(len(distinct_by_prio[Priority.P1]), first=12, extra=8, cap=40)
+    p2_ded = _tier_deduction(len(distinct_by_prio[Priority.P2]), first=5, extra=5, cap=15)
+    p3_ded = _tier_deduction(len(distinct_by_prio[Priority.P3]), first=2, extra=2, cap=6)
+
+    # Modest breadth penalty for widespread P0/P1 exposure across many sites (max -10)
+    distinct_high = len(distinct_by_prio[Priority.P0]) + len(distinct_by_prio[Priority.P1])
+    extra_sites = max(0, p0_p1_total - distinct_high)
+    breadth_ded = min(10, extra_sites // 25)
+
+    pqc_bonus = 8 if (has_pqc_ok and len(distinct_by_prio[Priority.P0]) == 0) else 0
+
+    score = 100 - (p0_ded + p1_ded + p2_ded + p3_ded + breadth_ded) + pqc_bonus
     score = max(0, min(100, score))
+
     if score >= 90:
         grade = "A"
     elif score >= 75:
