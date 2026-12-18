@@ -1,5 +1,5 @@
 {
-  "description": "Golden analyzer reference set for pqcheck regression verification",
+  "description": "Golden analyzer reference set for pqaudit regression verification",
   "data_lifetime_years": 10.0,
   "quantum_horizon_years": 10.0,
   "expected_summary": {

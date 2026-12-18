@@ -1,14 +1,14 @@
 from pathlib import Path
 import tempfile
 
-from pqcheck.classify import Exposure
-from pqcheck.configs import (
+from pqaudit.classify import Exposure
+from pqaudit.configs import (
     parse_apache_config,
     parse_caddyfile,
     parse_nginx_config,
     parse_sshd_config,
 )
-from pqcheck.filescan import scan_path
+from pqaudit.filescan import scan_path
 
 
 def test_parse_sshd_config_pqc_and_legacy():

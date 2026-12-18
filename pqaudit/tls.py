@@ -338,7 +338,7 @@ def _negotiate_starttls(sock: socket.socket, mode: str, host: str) -> None:
             raise RuntimeError(f"SMTP greeting failed: {banner or 'EOF'}")
         while len(banner) >= 4 and banner[3] == "-":
             banner = _read_line(sock)
-        sock.sendall(f"EHLO {host or 'pqcheck.local'}\r\n".encode("ascii", errors="ignore"))
+        sock.sendall(f"EHLO {host or 'pqaudit.local'}\r\n".encode("ascii", errors="ignore"))
         resp = _read_line(sock)
         if not resp.startswith("250"):
             raise RuntimeError(f"SMTP EHLO failed: {resp or 'EOF'}")
@@ -424,7 +424,7 @@ def _detect_server_hint(tls_sock: ssl.SSLSocket, host: str) -> str | None:
         req = (
             f"HEAD / HTTP/1.1\r\n"
             f"Host: {host}\r\n"
-            f"User-Agent: pqcheck\r\n"
+            f"User-Agent: pqaudit\r\n"
             f"Connection: close\r\n\r\n"
         ).encode("ascii", errors="ignore")
         tls_sock.sendall(req)

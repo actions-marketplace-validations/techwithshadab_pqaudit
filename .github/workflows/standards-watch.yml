@@ -24,7 +24,7 @@ jobs:
           from datetime import date, datetime, timezone
           import subprocess
           import sys
-          from pqcheck.standards import STANDARDS_LAST_REVIEWED
+          from pqaudit.standards import STANDARDS_LAST_REVIEWED
 
           last = date.fromisoformat(STANDARDS_LAST_REVIEWED)
           today = datetime.now(timezone.utc).date()
@@ -45,14 +45,14 @@ jobs:
 
           body = f"""## Monthly PQC Standards & Guidance Review
 
-          `docs/PQC_STANDARDS_LOG.md` and `pqcheck/standards.py` were last reviewed on **{STANDARDS_LAST_REVIEWED}** ({age_days} days ago).
+          `docs/PQC_STANDARDS_LOG.md` and `pqaudit/standards.py` were last reviewed on **{STANDARDS_LAST_REVIEWED}** ({age_days} days ago).
 
           Please check trusted authorities for any new drafts, finalisations, OIDs, or timeline shifts:
           - [ ] **NIST CSRC PQC Project** (FIPS 203/204/205 updates, FIPS 206 FN-DSA, HQC standard, NIST IR 8547): https://csrc.nist.gov/projects/post-quantum-cryptography
           - [ ] **NSA CNSA 2.0** advisories & timeline updates
           - [ ] **IETF** TLS / LAMPS / SSH hybrid PQC drafts & RFCs: https://datatracker.ietf.org/wg/tls/documents/
           - [ ] **UK NCSC / BSI / ANSSI** PQC guidance updates
-          - [ ] Update `STANDARDS_LAST_REVIEWED` in `pqcheck/standards.py` and the changelog in `docs/PQC_STANDARDS_LOG.md`.
+          - [ ] Update `STANDARDS_LAST_REVIEWED` in `pqaudit/standards.py` and the changelog in `docs/PQC_STANDARDS_LOG.md`.
           """
           subprocess.run(
               ["gh", "issue", "create", "--title", f"[Standards]: Monthly PQC Standards Review ({today.isoformat()})", "--body", body],

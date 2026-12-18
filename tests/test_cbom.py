@@ -4,12 +4,12 @@ import json
 from pathlib import Path
 import tempfile
 
-from pqcheck.cbom import build_cbom, render_cbom
-from pqcheck.cli import main
-from pqcheck.inventory import make_discovery
-from pqcheck.report import AuditReport
-from pqcheck.risk import build_remediation_plan
-from pqcheck.scan import ScanResult
+from pqaudit.cbom import build_cbom, render_cbom
+from pqaudit.cli import main
+from pqaudit.inventory import make_discovery
+from pqaudit.report import AuditReport
+from pqaudit.risk import build_remediation_plan
+from pqaudit.scan import ScanResult
 
 
 def test_build_cbom_cyclonedx_16_structure():
@@ -49,8 +49,8 @@ def test_build_cbom_cyclonedx_16_structure():
     assert rsa_comp["cryptoProperties"]["oid"] == "1.2.840.113549.1.1.1"
     assert rsa_comp["cryptoProperties"]["algorithmProperties"]["nistQuantumSecurityLevel"] == 0
     props = {p["name"]: p["value"] for p in rsa_comp["properties"]}
-    assert props["pqcheck:priority"] == "P0"
-    assert props["pqcheck:hndl_at_risk"] == "true"
+    assert props["pqaudit:priority"] == "P0"
+    assert props["pqaudit:hndl_at_risk"] == "true"
 
     # Valid JSON serialization
     parsed = json.loads(render_cbom(report))

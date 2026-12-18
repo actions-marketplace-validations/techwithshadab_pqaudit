@@ -1,27 +1,27 @@
 "area:classifier":
   - changed-files:
       - any-glob-to-any-file:
-          - "pqcheck/classify.py"
-          - "pqcheck/standards.py"
+          - "pqaudit/classify.py"
+          - "pqaudit/standards.py"
           - "docs/PQC_STANDARDS_LOG.md"
 
 "area:scanners":
   - changed-files:
       - any-glob-to-any-file:
-          - "pqcheck/scan.py"
-          - "pqcheck/filescan.py"
-          - "pqcheck/configs.py"
-          - "pqcheck/codescan.py"
-          - "pqcheck/tls.py"
+          - "pqaudit/scan.py"
+          - "pqaudit/filescan.py"
+          - "pqaudit/configs.py"
+          - "pqaudit/codescan.py"
+          - "pqaudit/tls.py"
 
 "area:reports":
   - changed-files:
       - any-glob-to-any-file:
-          - "pqcheck/report.py"
-          - "pqcheck/htmlreport.py"
-          - "pqcheck/cbom.py"
-          - "pqcheck/sarif.py"
-          - "pqcheck/diff.py"
+          - "pqaudit/report.py"
+          - "pqaudit/htmlreport.py"
+          - "pqaudit/cbom.py"
+          - "pqaudit/sarif.py"
+          - "pqaudit/diff.py"
           - "docs/schemas/**"
 
 "documentation":

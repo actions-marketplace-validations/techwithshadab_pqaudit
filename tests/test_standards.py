@@ -2,9 +2,9 @@ import contextlib
 import io
 import json
 
-from pqcheck.classify import Exposure, classify, list_primitives
-from pqcheck.cli import main
-from pqcheck.standards import AUTHORITATIVE_STANDARDS, STANDARDS_LAST_REVIEWED
+from pqaudit.classify import Exposure, classify, list_primitives
+from pqaudit.cli import main
+from pqaudit.standards import AUTHORITATIVE_STANDARDS, STANDARDS_LAST_REVIEWED
 
 
 def test_comprehensive_classical_and_pqc_coverage():

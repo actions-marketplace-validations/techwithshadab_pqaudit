@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 import tempfile
 
-from pqcheck.cli import main
-from pqcheck.inventory import make_discovery
-from pqcheck.report import AuditReport, exceeds_fail_threshold, render_json, render_markdown, render_text
-from pqcheck.risk import Effort, Priority, assess_item, build_remediation_plan
-from pqcheck.scan import ScanResult, discover_environment
+from pqaudit.cli import main
+from pqaudit.inventory import make_discovery
+from pqaudit.report import AuditReport, exceeds_fail_threshold, render_json, render_markdown, render_text
+from pqaudit.risk import Effort, Priority, assess_item, build_remediation_plan
+from pqaudit.scan import ScanResult, discover_environment
 
 
 def test_mosca_hndl_prioritisation():
@@ -85,7 +85,7 @@ def test_report_renderers_and_fail_threshold():
     assert "RSA" in text
 
     md = render_markdown(report)
-    assert "# pqcheck: Post-Quantum Readiness Audit" in md
+    assert "# pqaudit: Post-Quantum Readiness Audit" in md
     assert "PostQuantum Commons" in md
     assert "| # | Priority |" in md
 
@@ -128,7 +128,7 @@ def test_cli_audit_end_to_end_with_output_and_fail_on():
 
 
 def test_readiness_score_distinct_primitives_and_pqc_bonus():
-    from pqcheck.risk import compute_readiness_score
+    from pqaudit.risk import compute_readiness_score
 
     # 30 repeated occurrences of the same P1 primitive should not collapse score to 0
     repeated = [

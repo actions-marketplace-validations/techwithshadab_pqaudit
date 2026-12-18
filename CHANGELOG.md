@@ -1,16 +1,19 @@
 # Changelog
 
-All notable changes to **`pqcheck`** (PostQuantum Commons) are documented here.
+All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.5.0] - 2026-12-17
+### Changed
+- Renamed canonical PyPI package, CLI, and GitHub repository to **`pqaudit`** (`techwithshadab/pqaudit`, `pip install pqaudit`) with full backwards-compatible `pqcheck` and `qrc` shims, CLI aliases, config fallbacks (`pqaudit.toml` / `pqcheck.toml` / `qrc.toml`), and PEP 561 `py.typed` typing support.
+
 ### Added
-- **Pure-stdlib raw TLS 1.3 hybrid ML-KEM wire prober** (`pqcheck/tls.py`): sends a FIPS 203 modulus-valid `X25519MLKEM768` ClientHello so hybrid PQC support (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00`) and firewall/middlebox intolerance are detected accurately even when the local host runs OpenSSL < 3.5.
+- **Pure-stdlib raw TLS 1.3 hybrid ML-KEM wire prober** (`pqaudit/tls.py`): sends a FIPS 203 modulus-valid `X25519MLKEM768` ClientHello so hybrid PQC support (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00`) and firewall/middlebox intolerance are detected accurately even when the local host runs OpenSSL < 3.5.
 - **Mail STARTTLS probing**: supports explicit `smtp://`, `imap://`, and `pop3://` STARTTLS upgrades alongside implicit `smtps://`, `imaps://`, and `pop3s://`, plus macOS/Linux OS CA bundle fallback and HTTPS CDN/server fingerprinting (`Cloudflare`, `Nginx`, `Caddy`, `Apache`, `AWS CloudFront`, `Fastly`).
-- **Pure-stdlib live SSHv2 `SSH_MSG_KEXINIT` prober** (`pqcheck/ssh.py`, `--ssh host[:port]`): inspects advertised SSH KEX (`mlkem768x25519-sha256`, `sntrup761x25519-sha512`), host keys, ciphers, and MACs over raw RFC 4253 packets with zero subprocesses or login attempts.
+- **Pure-stdlib live SSHv2 `SSH_MSG_KEXINIT` prober** (`pqaudit/ssh.py`, `--ssh host[:port]`): inspects advertised SSH KEX (`mlkem768x25519-sha256`, `sntrup761x25519-sha512`), host keys, ciphers, and MACs over raw RFC 4253 packets with zero subprocesses or login attempts.
 - **Parallel multi-endpoint probing & `--require-pq-kex` CI policy gate**: probes multiple `--host` and `--ssh` targets concurrently and exits with code 2 if any endpoint lacks hybrid or pure PQC key exchange.
-- **Zero-dependency MCP server** (`pqcheck mcp`, `pqcheck/mcp.py`): JSON-RPC 2.0 stdio server exposing `classify_primitive`, `audit_path`, `probe_tls`, `probe_ssh`, and `list_pqc_standards` to AI coding agents.
-- **Containerfile / Dockerfile crypto scanning** and Python `MLKEM...PrivateKey.generate()` / `MLDSA...PrivateKey.generate()` PQC detection in `pqcheck/codescan.py`.
+- **Zero-dependency MCP server** (`pqaudit mcp`, `pqaudit/mcp.py`): JSON-RPC 2.0 stdio server exposing `classify_primitive`, `audit_path`, `probe_tls`, `probe_ssh`, and `list_pqc_standards` to AI coding agents.
+- **Containerfile / Dockerfile crypto scanning** and Python `MLKEM...PrivateKey.generate()` / `MLDSA...PrivateKey.generate()` PQC detection in `pqaudit/codescan.py`.
 
 ## [1.4.0] - 2026-12-17
 ### Added

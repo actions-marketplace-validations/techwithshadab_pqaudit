@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 import tempfile
 
-from pqcheck.cli import main
-from pqcheck.diff import diff_reports, render_diff_json, render_diff_markdown, render_diff_text
+from pqaudit.cli import main
+from pqaudit.diff import diff_reports, render_diff_json, render_diff_markdown, render_diff_text
 
 
 def _make_report(entries: list[tuple[str, str, str, str]]) -> dict:

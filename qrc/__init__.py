@@ -1,7 +1,7 @@
-"""Backwards-compatibility shim for `pqcheck` (PostQuantum Commons).
+"""Backwards-compatibility shim for `pqaudit` (PostQuantum Commons).
 
-Prefer importing from `pqcheck` directly.
+Prefer importing from `pqaudit` directly.
 """
 
-from pqcheck import *  # noqa: F401, F403
-from pqcheck import __all__, __version__
+from pqaudit import *  # noqa: F401, F403
+from pqaudit import __all__, __version__

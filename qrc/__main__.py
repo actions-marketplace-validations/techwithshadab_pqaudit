@@ -1,6 +1,6 @@
-"""Backwards-compatibility entry point for `python -m qrc` -> `pqcheck`."""
+"""Backwards-compatibility entry point for `python -m qrc` -> `pqaudit`."""
 
-from pqcheck.cli import main
+from pqaudit.cli import main
 
 if __name__ == "__main__":
     raise SystemExit(main())

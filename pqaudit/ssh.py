@@ -145,7 +145,7 @@ def probe_ssh_endpoint(
         with socket.create_connection((host, port), timeout=timeout) as sock:
             sock.settimeout(timeout)
             banner = _read_ssh_banner(sock)
-            sock.sendall(b"SSH-2.0-pqcheck_1.5\r\n")
+            sock.sendall(b"SSH-2.0-pqaudit_1.5\r\n")
             header = _recv_exact(sock, 5)
             if len(header) < 5:
                 raise RuntimeError("SSH server closed connection before KEXINIT")

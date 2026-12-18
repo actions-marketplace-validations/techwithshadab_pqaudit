@@ -1,7 +1,7 @@
-# `pqcheck` 2026 Open-Source Post-Quantum Benchmark Report
+# `pqaudit` 2026 Open-Source Post-Quantum Benchmark Report
 
-> Published by **PostQuantum Commons** using **`pqcheck v1.4.0`**  
-> Methodology: `pqcheck audit --no-env --path <repo> --data-lifetime 10 --horizon 10 --format json`  
+> Published by **PostQuantum Commons** using **`pqaudit v1.4.0`**  
+> Methodology: `pqaudit audit --no-env --path <repo> --data-lifetime 10 --horizon 10 --format json`  
 > Audit date: **December 17, 2026**
 
 ---
@@ -10,7 +10,7 @@
 
 We audited **11 widely used open-source repositories** spanning **Flagship Organisations & Protocols** (Bitcoin, Ethereum, Anthropic/Claude, OpenAI, Microsoft, Cloudflare) and **Core Infrastructure & Developer Packages** (Caddy, Rustls, node-jsonwebtoken, Paramiko, Requests) across **C/C++, Go, Python, Rust, C#/.NET, and Node.js**.
 
-Every repository was scored under the exact same **`pqcheck v1.4.0`** distinct-primitive scoring model (`0-100 / Grade A-F`, with `+8` PQC adoption credit when `P0 == 0`), a **10-year data confidentiality lifetime** ($X = 10$), and a **10-year quantum horizon** ($Z = 10$). All 11 repositories scanned in **0.23-2.18 seconds** with zero external runtime dependencies.
+Every repository was scored under the exact same **`pqaudit v1.4.0`** distinct-primitive scoring model (`0-100 / Grade A-F`, with `+8` PQC adoption credit when `P0 == 0`), a **10-year data confidentiality lifetime** ($X = 10$), and a **10-year quantum horizon** ($Z = 10$). All 11 repositories scanned in **0.23-2.18 seconds** with zero external runtime dependencies.
 
 | Rank | Project / Repo | Group | Languages | Commit | Scan Time | Score | P0 | P1 | P2 | OK (PQC) | Key Cryptographic Signal |
 |---:|---|---|---|---|---:|---:|---:|---:|---:|---:|---|
@@ -21,12 +21,12 @@ Every repository was scored under the exact same **`pqcheck v1.4.0`** distinct-p
 | 5 | [**Auth0** (`auth0/node-jsonwebtoken`)](https://github.com/auth0/node-jsonwebtoken) | Infrastructure | Node.js | `b924272` | 0.23 s | **88/100 (B)** | 0 | 1 | 0 | 0 | Asymmetric `jws` token signing (`RS*`/`ES*`) requires future ML-DSA migration planning |
 | 6 | [**Microsoft** (`microsoft/semantic-kernel`)](https://github.com/microsoft/semantic-kernel) | Flagship | C#/.NET + Python | `bb8903d` | 1.69 s | **80/100 (B)** | 0 | 5 | 0 | 0 | .NET `System.IdentityModel.Tokens.Jwt` + Python `pyjwt`, `httpx`, `aiohttp` |
 | 7 | [**Paramiko** (`paramiko/paramiko`)](https://github.com/paramiko/paramiko) | Infrastructure | Python | `e930732` | 0.30 s | **68/100 (C)** | 0 | 9 | 0 | **2** | Adds FIPS 203 `MLKEM768` hybrid SSH KEX (`kex_mlkem.py`) alongside classical RSA/ECDSA/X25519/Ed25519 |
-| 8 | [**Anthropic / Claude** (`anthropics/anthropic-sdk-python`)](https://github.com/anthropics/anthropic-sdk-python) | Flagship | Python | `7258b8c` | 1.66 s | **63/100 (C)** | 1\* | 2 | 0 | 0 | Clean SDK + TLS via `httpx2`/`aiohttp`; 1 non-security Git blob SHA-1 helper (`88/100 B` with `# pqcheck: ignore`) |
+| 8 | [**Anthropic / Claude** (`anthropics/anthropic-sdk-python`)](https://github.com/anthropics/anthropic-sdk-python) | Flagship | Python | `7258b8c` | 1.66 s | **63/100 (C)** | 1\* | 2 | 0 | 0 | Clean SDK + TLS via `httpx2`/`aiohttp`; 1 non-security Git blob SHA-1 helper (`88/100 B` with `# pqaudit: ignore`) |
 | 9 | [**Ethereum** (`ethereum/go-ethereum`)](https://github.com/ethereum/go-ethereum) | Flagship | Go | `34a164e` | 1.15 s | **53/100 (D)** | 0 | 199 | 0 | 0 | Core protocol uses Shor-broken `110 secp256k1`, `77 Schnorr`, `5 ECDSA`, `4 BLS12-381`, `golang-jwt` |
 | 10 | [**Requests** (`psf/requests`)](https://github.com/psf/requests) | Infrastructure | Python | `76dfda3` | 0.25 s | **48/100 (D)** | 3 | 1 | 0 | 0 | Legacy RFC 2617/7616 HTTP Digest Auth calls `hashlib.md5` and `hashlib.sha1` + `urllib3` TLS transport |
 | 11 | [**Bitcoin** (`bitcoin/bitcoin`)](https://github.com/bitcoin/bitcoin) | Flagship | C / C++ | `8889a69` | 2.18 s | **42/100 (D)** | 9 | 194 | 14 | 0 | Core protocol uses Shor-broken `112 secp256k1`, `82 BIP-340 Schnorr` + legacy `14 RIPEMD-160` (`P2`) & `9 SHA-1` (`OP_SHA1`) |
 
-*\*Notes on interpretation: cryptographic toolkits (like `cloudflare/circl`) intentionally implement both PQC and classical primitives; non-security checksums (like Git blob hashing) can be annotated with `# pqcheck: ignore`.*
+*\*Notes on interpretation: cryptographic toolkits (like `cloudflare/circl`) intentionally implement both PQC and classical primitives; non-security checksums (like Git blob hashing) can be annotated with `# pqaudit: ignore`.*
 
 ---
 
@@ -49,7 +49,7 @@ Every repository was scored under the exact same **`pqcheck v1.4.0`** distinct-p
 ### 4. Anthropic (Claude): `anthropics/anthropic-sdk-python` (`7258b8c`), **63 / 100 (Grade C)**
 - **Findings (`1 P0`, `2 P1 [HNDL]`)**:
   - `pyproject.toml (httpx2)` & `pyproject.toml (aiohttp)`: HTTPS/TLS API transport (`P1 [HNDL]`).
-  - `scripts/utils/check-dist.py:48`: `hashlib.sha1` (`P0`), verified to be a **Git object blob hash helper** (`git_hash`), not authentication or encryption. Suppressing that line with `# pqcheck: ignore` raises the repo to **88 / 100 (Grade B)**.
+  - `scripts/utils/check-dist.py:48`: `hashlib.sha1` (`P0`), verified to be a **Git object blob hash helper** (`git_hash`), not authentication or encryption. Suppressing that line with `# pqaudit: ignore` raises the repo to **88 / 100 (Grade B)**.
 - **Takeaway**: Like OpenAI's SDK, production API traffic safety depends on running Python with **OpenSSL 3.5+** so `httpx2` negotiates hybrid PQC TLS 1.3.
 
 ### 5. Ethereum: `ethereum/go-ethereum` (`34a164e`), **53 / 100 (Grade D)**
@@ -104,10 +104,10 @@ Every repository was scored under the exact same **`pqcheck v1.4.0`** distinct-p
 
 ## Scanner & Scoring Improvements Driven by These Benchmarks
 
-Testing `pqcheck` across these 11 real-world codebases drove concrete scanner and scoring upgrades folded directly into `pqcheck v1.4.0`:
+Testing `pqaudit` across these 11 real-world codebases drove concrete scanner and scoring upgrades folded directly into `pqaudit v1.4.0`:
 
-1. **Distinct-primitive capped Readiness Score (`pqcheck/risk.py`)**: Scores by distinct `(priority, primitive)` risk classes with per-tier caps, a gentle breadth penalty, and a `+8` PQC adoption credit (when `P0 == 0`) so large multi-file codebases do not collapse to `0/100` from repeated occurrences of one algorithm.
-2. **Python NIST PQC detection (`pqcheck/codescan.py`)**: Added `MLKEM(?:512|768|1024)PrivateKey.generate()` and `MLDSA(?:44|65|87)PrivateKey.generate()` detection, directly catching Paramiko's `mlkem768x25519-sha256` hybrid KEX implementation.
+1. **Distinct-primitive capped Readiness Score (`pqaudit/risk.py`)**: Scores by distinct `(priority, primitive)` risk classes with per-tier caps, a gentle breadth penalty, and a `+8` PQC adoption credit (when `P0 == 0`) so large multi-file codebases do not collapse to `0/100` from repeated occurrences of one algorithm.
+2. **Python NIST PQC detection (`pqaudit/codescan.py`)**: Added `MLKEM(?:512|768|1024)PrivateKey.generate()` and `MLDSA(?:44|65|87)PrivateKey.generate()` detection, directly catching Paramiko's `mlkem768x25519-sha256` hybrid KEX implementation.
 3. **Test-fixture filtering by default (`--include-tests` opt-in)**: Excluded intentionally expired/weak test certificates and keys in `tests/`, `test/`, `test-ca/`, `caddytest/`, `bogo/`, and `*_test.go` files so production audits stay high-signal.
 4. **Go TLS version precision & RSA-PSS OID**: Restricted Go legacy TLS checks to `MinVersion:` / `MaxVersion:` assignments and added RSA-PSS PKCS#8 OID (`1.2.840.113549.1.1.10`) to the pure-stdlib ASN.1 DER parser.
 5. **Cargo workspace deduplication & expanded manifests**: Skipped workspace-internal `path =` / `workspace = true` self-references in `Cargo.toml` and added `aws-lc-rs`, `rustls-post-quantum`, `jws`, `jwa`, `httpx2`, `aiohttp`, `urllib3`, and `.csproj` JWT/crypto hints.
@@ -117,7 +117,7 @@ Testing `pqcheck` across these 11 real-world codebases drove concrete scanner an
 ## Reproducing All 11 Benchmarks
 
 ```bash
-mkdir -p /tmp/pqcheck-bench-2026
+mkdir -p /tmp/pqaudit-bench-2026
 for repo in \
   caddyserver/caddy \
   rustls/rustls \
@@ -131,8 +131,8 @@ for repo in \
   psf/requests \
   bitcoin/bitcoin
 do
-  dir="/tmp/pqcheck-bench-2026/$(basename "$repo")"
+  dir="/tmp/pqaudit-bench-2026/$(basename "$repo")"
   git clone --depth 1 "https://github.com/$repo.git" "$dir"
-  pqcheck audit --no-env --path "$dir" --data-lifetime 10 --horizon 10
+  pqaudit audit --no-env --path "$dir" --data-lifetime 10 --horizon 10
 done
 ```

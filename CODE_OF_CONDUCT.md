@@ -14,7 +14,7 @@ and orientation.
 Examples of behavior that contributes to a positive environment:
 - Demonstrating empathy and kindness toward other people
 - Giving and gracefully accepting constructive feedback
-- Focusing on what is best not just for us as individuals, but for the small organisations and communities relying on `pqcheck`
+- Focusing on what is best not just for us as individuals, but for the small organisations and communities relying on `pqaudit`
 - Citing authoritative cryptographic sources rather than fear-mongering or hype
 
 Examples of unacceptable behavior:

@@ -47,25 +47,25 @@ dependencies = []
 dev = ["pytest>=8.0"]
 
 [project.urls]
-Homepage = "https://github.com/techwithshadab/pqcheck"
-Repository = "https://github.com/techwithshadab/pqcheck"
-Documentation = "https://github.com/techwithshadab/pqcheck/tree/main/docs"
-Changelog = "https://github.com/techwithshadab/pqcheck/blob/main/CHANGELOG.md"
-Issues = "https://github.com/techwithshadab/pqcheck/issues"
+Homepage = "https://github.com/techwithshadab/pqaudit"
+Repository = "https://github.com/techwithshadab/pqaudit"
+Documentation = "https://github.com/techwithshadab/pqaudit/tree/main/docs"
+Changelog = "https://github.com/techwithshadab/pqaudit/blob/main/CHANGELOG.md"
+Issues = "https://github.com/techwithshadab/pqaudit/issues"
 
 [project.scripts]
-pqaudit = "pqcheck.cli:main"
-pqcheck = "pqcheck.cli:main"
-qrc = "pqcheck.cli:main"
+pqaudit = "pqaudit.cli:main"
+pqcheck = "pqaudit.cli:main"
+qrc = "pqaudit.cli:main"
 
 [tool.setuptools.dynamic]
-version = { attr = "pqcheck.__version__" }
+version = { attr = "pqaudit.__version__" }
 
 [tool.setuptools.packages.find]
-include = ["pqcheck*", "qrc*"]
+include = ["pqaudit*", "pqcheck*", "qrc*"]
 
 [tool.setuptools.package-data]
-pqcheck = ["py.typed"]
+pqaudit = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

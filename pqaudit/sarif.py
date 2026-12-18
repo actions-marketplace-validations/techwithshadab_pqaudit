@@ -11,7 +11,7 @@ from .report import AuditReport
 from .risk import Priority, RemediationItem
 
 _SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
-_INFO_URI = "https://github.com/techwithshadab/pqcheck"
+_INFO_URI = "https://github.com/techwithshadab/pqaudit"
 
 
 def _sarif_level(priority: Priority) -> str:
@@ -24,7 +24,7 @@ def _sarif_level(priority: Priority) -> str:
 
 def _rule_id(entry: RemediationItem) -> str:
     slug = re.sub(r"[^A-Z0-9]+", "-", entry.item.finding.primitive.upper()).strip("-")
-    prefix = "PQCHECK-HNDL" if entry.hndl_at_risk else f"PQCHECK-{entry.priority.value}"
+    prefix = "PQAUDIT-HNDL" if entry.hndl_at_risk else f"PQAUDIT-{entry.priority.value}"
     return f"{prefix}-{slug or 'CRYPTO'}"
 
 
@@ -85,7 +85,7 @@ def build_sarif(report: AuditReport) -> dict[str, Any]:
                         "cryptography",
                         finding.exposure.value,
                     ],
-                    "pqcheck:priority": entry.priority.value,
+                    "pqaudit:priority": entry.priority.value,
                 },
             }
 
@@ -105,10 +105,10 @@ def build_sarif(report: AuditReport) -> dict[str, Any]:
             },
             "locations": [{"physicalLocation": phys_loc}],
             "properties": {
-                "pqcheck:priority": entry.priority.value,
-                "pqcheck:effort": entry.effort.value,
-                "pqcheck:hndl_at_risk": entry.hndl_at_risk,
-                "pqcheck:source": d.source,
+                "pqaudit:priority": entry.priority.value,
+                "pqaudit:effort": entry.effort.value,
+                "pqaudit:hndl_at_risk": entry.hndl_at_risk,
+                "pqaudit:source": d.source,
             },
         })
 
@@ -119,7 +119,7 @@ def build_sarif(report: AuditReport) -> dict[str, Any]:
             {
                 "tool": {
                     "driver": {
-                        "name": f"pqcheck ({ORGANIZATION})",
+                        "name": f"pqaudit ({ORGANIZATION})",
                         "version": __version__,
                         "informationUri": _INFO_URI,
                         "rules": list(rules_by_id.values()),

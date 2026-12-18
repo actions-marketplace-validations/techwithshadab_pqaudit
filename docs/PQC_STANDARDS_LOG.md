@@ -2,12 +2,12 @@
 
 > Maintained by **PostQuantum Commons**  
 > **Last reviewed:** `2026-12-17`  
-> **Companion CLI command:** `pqcheck standards` (`--format json` supported)
+> **Companion CLI command:** `pqaudit standards` (`--format json` supported)
 
 This living log tracks authoritative post-quantum cryptography (PQC) standards,
 deprecation timelines, and migration mandates from trusted government and international
 standards bodies (**NIST, NSA CNSA 2.0, IETF, UK NCSC, German BSI, French ANSSI**).
-Every classification rule in [`pqcheck/classify.py`](../pqcheck/classify.py) must cite an
+Every classification rule in [`pqaudit/classify.py`](../pqaudit/classify.py) must cite an
 entry in this log.
 
 ---

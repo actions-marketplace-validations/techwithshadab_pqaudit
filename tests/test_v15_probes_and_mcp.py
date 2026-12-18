@@ -4,17 +4,17 @@ from pathlib import Path
 import struct
 import tempfile
 
-from pqcheck.classify import Exposure
-from pqcheck.filescan import scan_path
-from pqcheck.mcp import handle_mcp_request, serve_mcp_stdio
-from pqcheck.report import fails_pq_kex_policy
-from pqcheck.ssh import (
+from pqaudit.classify import Exposure
+from pqaudit.filescan import scan_path
+from pqaudit.mcp import handle_mcp_request, serve_mcp_stdio
+from pqaudit.report import fails_pq_kex_policy
+from pqaudit.ssh import (
     SSHProbeResult,
     discoveries_from_ssh_probe,
     parse_ssh_kexinit_payload,
     parse_ssh_target,
 )
-from pqcheck.tls import (
+from pqaudit.tls import (
     TLSProbeResult,
     build_tls13_client_hello,
     discoveries_from_tls_probe,
@@ -209,7 +209,7 @@ def test_dockerfile_crypto_scanning():
 def test_mcp_server_jsonrpc_lifecycle_and_tools():
     init_resp = handle_mcp_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
     assert init_resp is not None
-    assert init_resp["result"]["serverInfo"]["name"] == "pqcheck"
+    assert init_resp["result"]["serverInfo"]["name"] == "pqaudit"
 
     assert handle_mcp_request({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
 

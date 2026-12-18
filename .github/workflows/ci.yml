@@ -36,21 +36,21 @@ jobs:
       - name: Run test suite
         run: pytest -v
       - name: Verify sdist and wheel build
-        run: python -m build --outdir /tmp/pqcheck-dist
-      - name: Smoke test CLI (pqaudit + pqcheck + qrc compat alias)
+        run: python -m build --outdir /tmp/pqaudit-dist
+      - name: Smoke test CLI (pqaudit + pqcheck/qrc compat aliases)
         run: |
           pqaudit --version
           pqcheck --version
           qrc --version
-          pqcheck classify rsa-2048
-          pqcheck classify ml-kem-1024
-          pqcheck standards --format json > /dev/null
-          pqcheck scan
-          pqcheck audit --no-env --path . --fail-on p0
-          pqcheck audit --path . --format json > /dev/null
-          pqcheck audit --path . --format cbom > /dev/null
-          pqcheck audit --path . --format sarif > /dev/null
-          pqcheck audit --path . --format html > /dev/null
+          pqaudit classify rsa-2048
+          pqaudit classify ml-kem-1024
+          pqaudit standards --format json > /dev/null
+          pqaudit scan
+          pqaudit audit --no-env --path . --fail-on p0
+          pqaudit audit --path . --format json > /dev/null
+          pqaudit audit --path . --format cbom > /dev/null
+          pqaudit audit --path . --format sarif > /dev/null
+          pqaudit audit --path . --format html > /dev/null
 
   self-audit:
     runs-on: ubuntu-latest
@@ -63,14 +63,14 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install pqcheck
+      - name: Install pqaudit
         run: pip install -e .
-      - name: Run pqcheck self-audit (SARIF + P0 gate)
-        run: pqcheck audit --no-env --path . --format sarif --output pqcheck.sarif --fail-on p0
+      - name: Run pqaudit self-audit (SARIF + P0 gate)
+        run: pqaudit audit --no-env --path . --format sarif --output pqaudit.sarif --fail-on p0
       - name: Upload SARIF to GitHub Code Scanning
         if: always()
         uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: pqcheck.sarif
-          category: pqcheck-self-audit
+          sarif_file: pqaudit.sarif
+          category: pqaudit-self-audit
         continue-on-error: true

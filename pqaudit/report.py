@@ -36,7 +36,7 @@ class AuditReport:
         score, grade = self.readiness_score_and_grade()
         return {
             "schema_version": AUDIT_SCHEMA_VERSION,
-            "tool": "pqcheck",
+            "tool": "pqaudit",
             "organization": ORGANIZATION,
             "version": __version__,
             "readiness": {"score": score, "grade": grade},
@@ -88,7 +88,7 @@ def render_json(report: AuditReport) -> str:
 def render_text(report: AuditReport) -> str:
     counts = report.summary_counts()
     lines: list[str] = [
-        f"pqcheck Post-Quantum Readiness Audit (v{__version__}, {ORGANIZATION})",
+        f"pqaudit Post-Quantum Readiness Audit (v{__version__}, {ORGANIZATION})",
         "=" * 64,
         f"Python: {report.environment.python_version}",
     ]
@@ -171,7 +171,7 @@ def render_text(report: AuditReport) -> str:
 def render_markdown(report: AuditReport) -> str:
     counts = report.summary_counts()
     lines: list[str] = [
-        f"# pqcheck: Post-Quantum Readiness Audit (v{__version__})",
+        f"# pqaudit: Post-Quantum Readiness Audit (v{__version__})",
         "",
         f"> Powered by **{ORGANIZATION}**",
         "",

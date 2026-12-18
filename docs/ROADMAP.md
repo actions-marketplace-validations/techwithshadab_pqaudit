@@ -1,4 +1,4 @@
-# PostQuantum Commons (`pqcheck`): Product Roadmap
+# PostQuantum Commons (`pqaudit`): Product Roadmap
 
 ## Vision
 
@@ -82,8 +82,8 @@ Before Milestone 1, the repository contained an initial scaffold (`qrc/classify.
 - [x] Configuration file (`qrc.toml`, `qrc/config.py`) for per-asset confidentiality lifetimes (e.g., patient records: 25 years, marketing site: 1 year)
 
 ### Milestone 6: v1.0+ Stability, Adoption & Rebrand (`v1.0.0`-`v1.2.0`)
-- [x] Stable public Python API (`pqcheck.__all__`, `docs/API.md`) and versioned JSON/CBOM schemas (`docs/schemas/audit-v1.schema.json`, `diff-v1.schema.json`, `cbom-v1.6.schema.json`)
+- [x] Stable public Python API (`pqaudit.__all__`, `docs/API.md`) and versioned JSON/CBOM schemas (`docs/schemas/audit-v1.schema.json`, `diff-v1.schema.json`, `cbom-v1.6.schema.json`)
 - [x] Automated PyPI release workflow with wheel/sdist builds, SHA-256 checksums, build provenance attestation, and CBOM artifact (`.github/workflows/release.yml`)
 - [x] Cryptographic methodology & rule-set review specification (`docs/CRYPTO_METHODOLOGY.md`) backed by automated rule/alias/schema invariant tests (`tests/test_release.py`)
-- [x] Adoption suite (`v1.1.0`): static source/IaC scanner (`pqcheck/codescan.py`), GitHub SARIF 2.1.0 (`pqcheck/sarif.py`), executive HTML report & SVG readiness badge (`pqcheck/htmlreport.py`), `pqcheck init` sector presets, and `.pre-commit-hooks.yaml`
-- [x] Brand alignment (`v1.2.0`): **PostQuantum Commons** (org) + **`pqcheck`** (package & CLI) with backwards-compatible `qrc` shim and `qrc.toml` / `# qrc: ignore` fallback
+- [x] Adoption suite (`v1.1.0`): static source/IaC scanner (`pqaudit/codescan.py`), GitHub SARIF 2.1.0 (`pqaudit/sarif.py`), executive HTML report & SVG readiness badge (`pqaudit/htmlreport.py`), `pqaudit init` sector presets, and `.pre-commit-hooks.yaml`
+- [x] Brand alignment (`v1.2.0`): **PostQuantum Commons** (org) + **`pqaudit`** (package & CLI) with backwards-compatible `qrc` shim and `qrc.toml` / `# qrc: ignore` fallback

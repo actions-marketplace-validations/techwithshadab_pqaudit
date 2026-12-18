@@ -41,10 +41,10 @@ Validate before restarting so you do not lock yourself out:
 sudo sshd -t && sudo systemctl reload sshd
 ```
 
-## Step 3: Audit & Verify with `pqcheck`
+## Step 3: Audit & Verify with `pqaudit`
 
 ```bash
-pqcheck audit --no-env --path /etc/ssh/sshd_config --format markdown
+pqaudit audit --no-env --path /etc/ssh/sshd_config --format markdown
 ```
 
 You should see `Hybrid X25519MLKEM768`, `ChaCha20-Poly1305`, `AES-256`, and `SHA-512` rated

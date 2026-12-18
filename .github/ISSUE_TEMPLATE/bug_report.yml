@@ -1,30 +1,30 @@
 name: Bug Report
-description: Report a bug, crash, or false positive/negative in pqcheck
+description: Report a bug, crash, or false positive/negative in pqaudit
 title: "[Bug]: "
 labels: ["bug", "triage"]
 body:
   - type: markdown
     attributes:
-      value: Thank you for helping improve `pqcheck`! Please provide enough detail so we can reproduce the issue quickly.
+      value: Thank you for helping improve `pqaudit`! Please provide enough detail so we can reproduce the issue quickly.
   - type: dropdown
     id: command
     attributes:
       label: Affected subcommand
       options:
-        - pqcheck audit
-        - pqcheck scan
-        - pqcheck classify
-        - pqcheck diff
-        - pqcheck init
-        - pqcheck standards
+        - pqaudit audit
+        - pqaudit scan
+        - pqaudit classify
+        - pqaudit diff
+        - pqaudit init
+        - pqaudit standards
         - Python API
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: pqcheck & Python version
-      placeholder: "e.g. pqcheck 1.3.0, Python 3.12.8, macOS / Ubuntu 24.04"
+      label: pqaudit & Python version
+      placeholder: "e.g. pqaudit 1.3.0, Python 3.12.8, macOS / Ubuntu 24.04"
     validations:
       required: true
   - type: textarea

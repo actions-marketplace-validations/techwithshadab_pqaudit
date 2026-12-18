@@ -11,7 +11,7 @@ import sys
 from . import __version__
 from .cbom import render_cbom
 from .classify import classify, list_primitives
-from .config import PQCheckConfig, STARTER_PROFILES, load_config, render_starter_config
+from .config import PQAuditConfig, STARTER_PROFILES, load_config, render_starter_config
 from .diff import (
     diff_report_files,
     render_diff_json,
@@ -199,13 +199,15 @@ def _run_scan(args: argparse.Namespace) -> int:
 
 
 def _run_audit(args: argparse.Namespace) -> int:
-    cfg = PQCheckConfig()
+    cfg = PQAuditConfig()
     if args.config:
         try:
             cfg = load_config(args.config)
         except FileNotFoundError as exc:
             print(f"audit: {exc}", file=sys.stderr)
             return 2
+    elif Path("pqaudit.toml").is_file():
+        cfg = load_config("pqaudit.toml")
     elif Path("pqcheck.toml").is_file():
         cfg = load_config("pqcheck.toml")
     elif Path("qrc.toml").is_file():
@@ -349,10 +351,10 @@ def _run_standards(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="pqcheck",
+        prog="pqaudit",
         description="Post-quantum readiness auditing for small organisations (PostQuantum Commons).",
     )
-    parser.add_argument("--version", action="version", version=f"pqcheck {__version__}")
+    parser.add_argument("--version", action="version", version=f"pqaudit {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     c = sub.add_parser("classify", help="Classify a named cryptographic primitive")
@@ -431,19 +433,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     a.add_argument(
         "--config",
-        help="Path to pqcheck.toml (or legacy qrc.toml) configuration file (auto-detected if present)",
+        help="Path to pqaudit.toml (or legacy qrc.toml) configuration file (auto-detected if present)",
     )
     a.add_argument(
         "--data-lifetime",
         type=float,
         default=None,
-        help="Years data must remain confidential (Mosca's X, default: 5 or pqcheck.toml value)",
+        help="Years data must remain confidential (Mosca's X, default: 5 or pqaudit.toml value)",
     )
     a.add_argument(
         "--horizon",
         type=float,
         default=None,
-        help="Estimated years to a CRQC (Mosca's Z, default: 10 or pqcheck.toml value)",
+        help="Estimated years to a CRQC (Mosca's Z, default: 10 or pqaudit.toml value)",
     )
     a.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
     a.add_argument(
@@ -480,7 +482,7 @@ def main(argv: list[str] | None = None) -> int:
 
     i = sub.add_parser(
         "init",
-        help="Create a starter pqcheck.toml tailored to your organisation type",
+        help="Create a starter pqaudit.toml tailored to your organisation type",
     )
     i.add_argument(
         "--profile",
@@ -488,8 +490,8 @@ def main(argv: list[str] | None = None) -> int:
         default="default",
         help="Sector preset for data confidentiality lifetimes",
     )
-    i.add_argument("--output", default="pqcheck.toml", help="Output path (default: pqcheck.toml)")
-    i.add_argument("--force", action="store_true", help="Overwrite existing pqcheck.toml")
+    i.add_argument("--output", default="pqaudit.toml", help="Output path (default: pqaudit.toml)")
+    i.add_argument("--force", action="store_true", help="Overwrite existing pqaudit.toml")
 
     st = sub.add_parser(
         "standards",

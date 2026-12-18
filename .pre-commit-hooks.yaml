@@ -1,15 +1,15 @@
-- id: pqcheck
-  name: pqcheck Post-Quantum Readiness Audit (PostQuantum Commons)
+- id: pqaudit
+  name: pqaudit Post-Quantum Readiness Audit (PostQuantum Commons)
   description: Audit repository crypto usage and block P0 classically broken or active HNDL findings
-  entry: pqcheck audit --no-env --path . --fail-on p0
+  entry: pqaudit audit --no-env --path . --fail-on p0
   language: python
   pass_filenames: false
   always_run: true
 
 - id: qrc-audit
-  name: qrc-audit (legacy alias for pqcheck)
-  description: Backwards-compatible alias for pqcheck audit
-  entry: pqcheck audit --no-env --path . --fail-on p0
+  name: qrc-audit (legacy alias for pqaudit)
+  description: Backwards-compatible alias for pqaudit audit
+  entry: pqaudit audit --no-env --path . --fail-on p0
   language: python
   pass_filenames: false
   always_run: true

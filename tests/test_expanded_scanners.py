@@ -1,9 +1,9 @@
 from pathlib import Path
 import tempfile
 
-from pqcheck.classify import Exposure
-from pqcheck.configs import parse_haproxy_config, parse_postgresql_config
-from pqcheck.filescan import scan_path
+from pqaudit.classify import Exposure
+from pqaudit.configs import parse_haproxy_config, parse_postgresql_config
+from pqaudit.filescan import scan_path
 
 
 def test_expanded_languages_cpp_rust_csharp_solidity_php_ruby_swift():

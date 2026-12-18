@@ -1,31 +1,27 @@
 import subprocess
 import sys
 
+import pqaudit
 import pqcheck
 import qrc
 
 
-def test_qrc_shim_reexports_pqcheck_public_api():
-    assert qrc.__version__ == pqcheck.__version__
-    assert qrc.classify("rsa") == pqcheck.classify("rsa")
-    assert qrc.QrcConfig is pqcheck.PQCheckConfig
-    for symbol in pqcheck.__all__:
-        assert hasattr(qrc, symbol)
+def test_legacy_shims_reexport_pqaudit_public_api():
+    for shim in (pqcheck, qrc):
+        assert shim.__version__ == pqaudit.__version__
+        assert shim.classify("rsa") == pqaudit.classify("rsa")
+        assert shim.PQCheckConfig is pqaudit.PQAuditConfig
+        assert shim.QrcConfig is pqaudit.PQAuditConfig
+        for symbol in pqaudit.__all__:
+            assert hasattr(shim, symbol)
 
 
-def test_python_m_pqcheck_and_legacy_python_m_qrc():
-    r1 = subprocess.run(
-        [sys.executable, "-m", "pqcheck", "--version"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert f"pqcheck {pqcheck.__version__}" in r1.stdout
-
-    r2 = subprocess.run(
-        [sys.executable, "-m", "qrc", "--version"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert f"pqcheck {pqcheck.__version__}" in r2.stdout
+def test_python_m_pqaudit_and_legacy_shims():
+    for mod in ("pqaudit", "pqcheck", "qrc"):
+        res = subprocess.run(
+            [sys.executable, "-m", mod, "--version"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert f"pqaudit {pqaudit.__version__}" in res.stdout

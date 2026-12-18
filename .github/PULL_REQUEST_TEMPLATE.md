@@ -24,5 +24,5 @@ Fixes #
 - [ ] Preserves **zero external runtime dependencies** (`dependencies = []` in `pyproject.toml`)
 - [ ] Does not read, log, or serialize private key material
 - [ ] Added/updated unit & integration tests (`pytest -v` passes)
-- [ ] Verified `pqcheck audit --no-env --path . --fail-on p0` passes with zero false positives
+- [ ] Verified `pqaudit audit --no-env --path . --fail-on p0` passes with zero false positives
 - [ ] Updated docs/schemas if CLI flags, public API, or JSON schemas changed

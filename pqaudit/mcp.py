@@ -1,6 +1,6 @@
 """Zero-dependency Model Context Protocol (MCP) server over stdio (JSON-RPC 2.0).
 
-Exposes pqcheck capabilities directly to AI coding agents and IDEs (Antigravity,
+Exposes pqaudit capabilities directly to AI coding agents and IDEs (Antigravity,
 Claude Desktop, Cursor, VS Code Copilot) using only the Python standard library.
 """
 
@@ -232,7 +232,7 @@ def handle_mcp_request(request: dict[str, Any]) -> dict[str, Any] | None:
                 "protocolVersion": client_ver,
                 "capabilities": {"tools": {}},
                 "serverInfo": {
-                    "name": "pqcheck",
+                    "name": "pqaudit",
                     "version": __version__,
                     "organization": ORGANIZATION,
                 },

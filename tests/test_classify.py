@@ -2,8 +2,8 @@ import contextlib
 import io
 import json
 
-from pqcheck.classify import Category, Exposure, classify, list_primitives
-from pqcheck.cli import main
+from pqaudit.classify import Category, Exposure, classify, list_primitives
+from pqaudit.cli import main
 
 
 def test_rsa_is_broken():

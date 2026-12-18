@@ -39,9 +39,9 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
-          if echo "$changed" | grep -q "^pqcheck/classify\.py$"; then
+          if echo "$changed" | grep -q "^pqaudit/classify\.py$"; then
             if ! echo "$changed" | grep -q "^tests/"; then
-              echo "ERROR: Changes to pqcheck/classify.py must include test updates under tests/."
+              echo "ERROR: Changes to pqaudit/classify.py must include test updates under tests/."
               exit 1
             fi
           fi

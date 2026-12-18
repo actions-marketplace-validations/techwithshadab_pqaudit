@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/techwithshadab/pqcheck/docs/schemas/cbom-v1.6.schema.json",
+  "$id": "https://github.com/techwithshadab/pqaudit/docs/schemas/cbom-v1.6.schema.json",
   "title": "Quantum Ready Commons CycloneDX 1.6 CBOM Profile",
   "type": "object",
   "required": ["bomFormat", "specVersion", "serialNumber", "version", "metadata", "components"],

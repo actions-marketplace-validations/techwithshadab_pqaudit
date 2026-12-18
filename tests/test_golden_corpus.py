@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from pqcheck import AuditReport, ScanResult, build_remediation_plan, scan_path
+from pqaudit import AuditReport, ScanResult, build_remediation_plan, scan_path
 
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "fixtures" / "golden_corpus"

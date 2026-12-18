@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p release-artifacts
           sha256sum dist/* > release-artifacts/SHA256SUMS.txt
-          python -m pqcheck audit --no-env --path . --format cbom --output release-artifacts/pqaudit-cbom.json
+          python -m pqaudit audit --no-env --path . --format cbom --output release-artifacts/pqaudit-cbom.json
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
@@ -53,5 +53,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/* release-artifacts/* \
-            --title "pqaudit / pqcheck ${GITHUB_REF_NAME} (PostQuantum Commons)" \
+            --title "pqaudit ${GITHUB_REF_NAME} (PostQuantum Commons)" \
             --generate-notes

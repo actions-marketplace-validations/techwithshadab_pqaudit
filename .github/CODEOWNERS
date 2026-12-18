@@ -2,8 +2,8 @@
 * @techwithshadab
 
 # Sensitive cryptographic rules, standards log, and CI/release gatekeepers
-/pqcheck/classify.py @techwithshadab
-/pqcheck/standards.py @techwithshadab
+/pqaudit/classify.py @techwithshadab
+/pqaudit/standards.py @techwithshadab
 /docs/PQC_STANDARDS_LOG.md @techwithshadab
 /.github/ @techwithshadab
 /pyproject.toml @techwithshadab

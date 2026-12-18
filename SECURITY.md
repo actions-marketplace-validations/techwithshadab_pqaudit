@@ -7,10 +7,10 @@
 | `1.x` | Yes (active security fixes) |
 | `< 1.0` | No (upgrade to `1.x`) |
 
-## Security Guarantees of `pqcheck`
+## Security Guarantees of `pqaudit`
 
-- **Offline by default**: `pqcheck` makes **zero network calls** unless you explicitly pass `--host <target>` for opt-in TLS probing.
-- **No private key exposure**: When inspecting SSH or PKCS#8 key files, `pqcheck` reads only unencrypted headers and public algorithm OIDs; private key material is never printed, serialized into reports, or transmitted.
+- **Offline by default**: `pqaudit` makes **zero network calls** unless you explicitly pass `--host <target>` for opt-in TLS probing.
+- **No private key exposure**: When inspecting SSH or PKCS#8 key files, `pqaudit` reads only unencrypted headers and public algorithm OIDs; private key material is never printed, serialized into reports, or transmitted.
 - **Zero third-party runtime dependencies**: Minimises supply-chain attack surface.
 
 ## Reporting a Vulnerability
@@ -19,10 +19,10 @@
 
 Instead, please use **GitHub Private Vulnerability Reporting** under the repository's
 **Security → Advisories → Report a vulnerability** tab:
-`https://github.com/techwithshadab/pqcheck/security/advisories/new`
+`https://github.com/techwithshadab/pqaudit/security/advisories/new`
 
 Please include:
-- Affected version (`pqcheck --version`) and Python version
+- Affected version (`pqaudit --version`) and Python version
 - Steps to reproduce or proof-of-concept input (e.g., malformed DER/PEM/config causing crash or mis-classification)
 - Potential impact
 
