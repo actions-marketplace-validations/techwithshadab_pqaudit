@@ -44,12 +44,12 @@ Every audit answers three practical questions:
 
 Benchmarked against enterprise PQC security suites (IBM Guardium Quantum Safe / Explorer, Palo Alto Networks Quantum-Safe Security, Google Cloud KMS PQC / Wiz / Tink, Microsoft Quantum Safe Program, SandboxAQ AQtive Guard, DigiCert Trust Lifecycle Manager, and Keyfactor AgileSec) while preserving our **zero external runtime dependencies** invariant.
 
-### Milestone A: Semantic Accuracy & Transitive Supply-Chain Depth (`v1.6.0`)
+### Milestone A: Semantic Accuracy & Transitive Supply-Chain Depth (`v1.6.0`, Shipped)
 **Goal:** Eliminate regex blind spots and uncover transitive cryptographic exposure in lockfiles and SBOMs.
-- [ ] **Python AST semantic analyzer** (`pqaudit/astscan.py`, stdlib `ast`): detect multi-line calls, aliased imports (`from hashlib import md5 as h`), exact key sizes (`RSA-1024` vs `RSA-2048` vs `RSA-4096`, `AES-128` vs `AES-256`), and attach `confidence` (`high` / `medium` / `low`) to every code finding.
-- [ ] **Lockfile & transitive dependency scanners**: parse `uv.lock`, `poetry.lock`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, and `go.sum` so transitive crypto libraries are inventoried alongside direct dependencies.
-- [ ] **SBOM-to-CBOM enrichment (`pqaudit enrich-sbom`)**: ingest an existing CycloneDX or SPDX SBOM JSON and output an enriched CycloneDX 1.6 CBOM with PQC exposure and Mosca HNDL risk scores.
-- [ ] **Inline finding suppression with audit trail**: support `# pqaudit: ignore reason="..."` and report suppressed findings separately in JSON/HTML/SARIF for auditor sign-off.
+- [x] **Python AST semantic analyzer** (`pqaudit/astscan.py`, stdlib `ast`): detect multi-line calls, aliased imports (`from hashlib import md5 as h`), exact key sizes (`RSA-1024` vs `RSA-2048` vs `RSA-4096`, `AES-128` vs `AES-256`), and attach `confidence` (`high` / `medium` / `low`) to every code finding.
+- [x] **Lockfile & transitive dependency scanners**: parse `uv.lock`, `poetry.lock`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, and `go.sum` so transitive crypto libraries are inventoried alongside direct dependencies.
+- [x] **SBOM-to-CBOM enrichment (`pqaudit enrich-sbom`)**: ingest an existing CycloneDX or SPDX SBOM JSON and output an enriched CycloneDX 1.6 CBOM with PQC exposure and Mosca HNDL risk scores.
+- [x] **Inline finding suppression with audit trail**: support `# pqaudit: ignore reason="..."` and report suppressed findings separately in JSON/HTML/text/Markdown for auditor sign-off.
 
 ### Milestone B: Cloud KMS, Kubernetes PKI, and Container / Archive Scanning (`v1.7.0`)
 **Goal:** Match cloud-native cryptographic discovery across AWS, GCP, Azure, Kubernetes, and build artifacts.

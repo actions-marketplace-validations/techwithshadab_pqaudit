@@ -1,11 +1,12 @@
 """pqaudit: post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
 
-__version__ = "1.5.1"
+__version__ = "1.6.0"
 ORGANIZATION = "PostQuantum Commons"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
 CBOM_SPEC_VERSION = "1.6"
 
+from .astscan import scan_python_ast
 from .cbom import build_cbom, render_cbom
 from .classify import Category, Exposure, Finding, classify, list_primitives
 from .codescan import scan_source_text
@@ -21,7 +22,7 @@ from .diff import (
 )
 from .filescan import X509Info, parse_x509_der, parse_x509_metadata, scan_path
 from .htmlreport import render_badge_svg, render_html
-from .inventory import DiscoveryItem, make_discovery
+from .inventory import DiscoveryItem, SuppressedFinding, extract_ignore_reason, make_discovery
 from .mcp import MCP_TOOLS, handle_mcp_request, serve_mcp_stdio
 from .report import (
     AuditReport,
@@ -40,6 +41,7 @@ from .risk import (
     compute_readiness_score,
 )
 from .sarif import build_sarif, render_sarif
+from .sbom import discover_from_sbom_dict, enrich_sbom_file
 from .scan import (
     InstalledPackage,
     ScanResult,
@@ -89,6 +91,8 @@ __all__ = [
     "classify",
     "list_primitives",
     "DiscoveryItem",
+    "SuppressedFinding",
+    "extract_ignore_reason",
     "make_discovery",
     "InstalledPackage",
     "ScanResult",
@@ -101,6 +105,9 @@ __all__ = [
     "parse_x509_metadata",
     "scan_path",
     "scan_source_text",
+    "scan_python_ast",
+    "discover_from_sbom_dict",
+    "enrich_sbom_file",
     "TLS_NAMED_GROUPS",
     "TLSProbeResult",
     "is_hybrid_pqc_group",

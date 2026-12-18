@@ -13,8 +13,10 @@ from typing import Any, TextIO
 from . import ORGANIZATION, __version__
 from .classify import classify, list_primitives
 from .filescan import scan_path
+from .inventory import SuppressedFinding
 from .report import AuditReport
 from .risk import build_remediation_plan
+from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
 from .ssh import discover_ssh_endpoint
 from .standards import AUTHORITATIVE_STANDARDS, STANDARDS_LAST_REVIEWED
@@ -134,6 +136,22 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
             "properties": {},
         },
     },
+    {
+        "name": "enrich_sbom",
+        "description": (
+            "Ingest a CycloneDX or SPDX JSON SBOM file and enrich it with post-quantum exposure, "
+            "Mosca HNDL risk ratings, Readiness Score, and remediation plan."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "sbom_path": {"type": "string", "description": "Path to CycloneDX or SPDX JSON SBOM file"},
+                "data_lifetime_years": {"type": "number", "default": 5.0},
+                "quantum_horizon_years": {"type": "number", "default": 10.0},
+            },
+            "required": ["sbom_path"],
+        },
+    },
 )
 
 
@@ -155,7 +173,8 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
             include_tests = bool(arguments.get("include_tests", False))
             include_env = bool(arguments.get("include_env", False))
 
-            discoveries = list(scan_path(path, include_tests=include_tests))
+            suppressed: list[SuppressedFinding] = []
+            discoveries = list(scan_path(path, include_tests=include_tests, suppressed_out=suppressed))
             if include_env:
                 discoveries.extend(discover_environment())
             plan = build_remediation_plan(
@@ -169,6 +188,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
                 quantum_horizon_years=horizon,
                 plan=plan,
                 scanned_paths=(path,),
+                suppressed_findings=tuple(suppressed),
             )
             return (report.to_dict(), False)
 
@@ -208,6 +228,17 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
                 },
                 False,
             )
+
+        if name == "enrich_sbom":
+            sbom_path = str(arguments.get("sbom_path", "")).strip()
+            if not sbom_path:
+                return ({"error": "sbom_path is required"}, True)
+            report = enrich_sbom_file(
+                sbom_path,
+                data_lifetime_years=float(arguments.get("data_lifetime_years", 5.0)),
+                quantum_horizon_years=float(arguments.get("quantum_horizon_years", 10.0)),
+            )
+            return (report.to_dict(), False)
 
         return ({"error": f"Unknown tool: {name}"}, True)
     except Exception as exc:

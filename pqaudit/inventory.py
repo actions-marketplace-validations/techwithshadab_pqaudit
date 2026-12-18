@@ -1,9 +1,49 @@
-"""Unified cryptographic discovery inventory data structures."""
+"""Unified cryptographic discovery inventory and suppression audit structures."""
+
+from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Any
 
 from .classify import Finding, classify
+
+
+_IGNORE_RE = re.compile(r"pqaudit:\s*ignore\b(.*)$", re.IGNORECASE)
+_REASON_QUOTED_RE = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)'|(\S+))""", re.IGNORECASE)
+
+
+def extract_ignore_reason(line: str) -> str | None:
+    """Return the suppression reason if line contains `pqaudit: ignore`, else None."""
+    match = _IGNORE_RE.search(line)
+    if not match:
+        return None
+    tail = match.group(1).strip()
+    if not tail:
+        return "unspecified"
+    rm = _REASON_QUOTED_RE.search(tail)
+    if rm:
+        return (rm.group(1) or rm.group(2) or rm.group(3) or "unspecified").strip()
+    cleaned = tail.lstrip(":- ").strip()
+    return cleaned or "unspecified"
+
+
+@dataclass(frozen=True)
+class SuppressedFinding:
+    """Audit trail record for a finding suppressed via inline `# pqaudit: ignore`."""
+
+    location: str
+    primitive: str
+    reason: str
+    detail: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "location": self.location,
+            "primitive": self.primitive,
+            "reason": self.reason,
+            "detail": self.detail,
+        }
 
 
 @dataclass(frozen=True)
@@ -16,6 +56,7 @@ class DiscoveryItem:
     finding: Finding
     detail: str
     internet_facing: bool = False
+    confidence: str = "high"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -24,6 +65,7 @@ class DiscoveryItem:
             "primitive": self.primitive,
             "detail": self.detail,
             "internet_facing": self.internet_facing,
+            "confidence": self.confidence,
             "finding": self.finding.to_dict(),
         }
 
@@ -35,6 +77,7 @@ def make_discovery(
     primitive: str,
     detail: str,
     internet_facing: bool = False,
+    confidence: str = "high",
 ) -> DiscoveryItem:
     """Create a DiscoveryItem with its primitive automatically classified."""
     return DiscoveryItem(
@@ -44,4 +87,5 @@ def make_discovery(
         finding=classify(primitive),
         detail=detail,
         internet_facing=internet_facing,
+        confidence=confidence,
     )

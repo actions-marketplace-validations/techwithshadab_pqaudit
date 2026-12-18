@@ -20,7 +20,7 @@ from .diff import (
 )
 from .filescan import scan_path
 from .htmlreport import render_badge_svg, render_html
-from .inventory import DiscoveryItem
+from .inventory import DiscoveryItem, SuppressedFinding
 from .mcp import serve_mcp_stdio
 from .report import (
     AuditReport,
@@ -32,6 +32,7 @@ from .report import (
 )
 from .risk import build_remediation_plan
 from .sarif import render_sarif
+from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
 from .ssh import SSHProbeResult, discover_ssh_endpoint, parse_ssh_target
 from .standards import render_standards_json, render_standards_text
@@ -224,6 +225,7 @@ def _run_audit(args: argparse.Namespace) -> int:
 
     env_result = scan_environment()
     discoveries: list[DiscoveryItem] = []
+    suppressed: list[SuppressedFinding] = []
     tls_probes: list[TLSProbeResult] = []
 
     if not no_env:
@@ -231,7 +233,9 @@ def _run_audit(args: argparse.Namespace) -> int:
 
     for path_str in paths:
         try:
-            discoveries.extend(scan_path(path_str, include_tests=args.include_tests))
+            discoveries.extend(
+                scan_path(path_str, include_tests=args.include_tests, suppressed_out=suppressed)
+            )
         except FileNotFoundError as exc:
             print(f"audit: {exc}", file=sys.stderr)
             return 2
@@ -266,6 +270,7 @@ def _run_audit(args: argparse.Namespace) -> int:
         scanned_paths=tuple(paths),
         tls_probes=tuple(tls_probes),
         ssh_probes=tuple(ssh_probes),
+        suppressed_findings=tuple(suppressed),
     )
 
     if args.format == "json":
@@ -342,6 +347,46 @@ def _run_standards(args: argparse.Namespace) -> int:
         print(render_standards_json())
     else:
         print(render_standards_text())
+    return 0
+
+
+def _run_enrich_sbom(args: argparse.Namespace) -> int:
+    if args.data_lifetime < 0 or args.horizon < 0:
+        print("enrich-sbom: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
+        return 2
+    try:
+        report = enrich_sbom_file(
+            args.sbom,
+            data_lifetime_years=args.data_lifetime,
+            quantum_horizon_years=args.horizon,
+        )
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        print(f"enrich-sbom: {exc}", file=sys.stderr)
+        return 2
+
+    if args.format == "json":
+        rendered = render_json(report)
+    elif args.format == "markdown":
+        rendered = render_markdown(report)
+    elif args.format == "text":
+        rendered = render_text(report)
+    elif args.format == "sarif":
+        rendered = render_sarif(report)
+    elif args.format == "html":
+        rendered = render_html(report)
+    else:
+        rendered = render_cbom(report)
+
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered + "\n", encoding="utf-8")
+        print(f"Enriched CBOM report written to {out_path}")
+    else:
+        print(rendered)
+
+    if exceeds_fail_threshold(report.plan, args.fail_on):
+        return 2
     return 0
 
 
@@ -505,6 +550,36 @@ def main(argv: list[str] | None = None) -> int:
         help="Run zero-dependency Model Context Protocol (MCP) JSON-RPC server over stdio",
     )
 
+    es = sub.add_parser(
+        "enrich-sbom",
+        help="Ingest a CycloneDX or SPDX JSON SBOM and emit a PQC-enriched CycloneDX 1.6 CBOM",
+    )
+    es.add_argument("sbom", help="Path to CycloneDX or SPDX JSON SBOM file")
+    es.add_argument(
+        "--data-lifetime",
+        type=float,
+        default=5.0,
+        help="Years data must remain confidential (Mosca's X, default: 5)",
+    )
+    es.add_argument(
+        "--horizon",
+        type=float,
+        default=10.0,
+        help="Estimated years to a CRQC (Mosca's Z, default: 10)",
+    )
+    es.add_argument(
+        "--format",
+        choices=("cbom", "json", "markdown", "text", "sarif", "html"),
+        default="cbom",
+        help="Output format (default: cbom)",
+    )
+    es.add_argument("--output", help="Optional path to write the enriched report")
+    es.add_argument(
+        "--fail-on",
+        choices=("p0", "p1", "p2", "p3"),
+        help="Exit with code 2 if any finding meets or exceeds this priority (for CI)",
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "classify":
@@ -521,5 +596,7 @@ def main(argv: list[str] | None = None) -> int:
         return _run_standards(args)
     if args.command == "mcp":
         return serve_mcp_stdio()
+    if args.command == "enrich-sbom":
+        return _run_enrich_sbom(args)
 
     return 1

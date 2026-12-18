@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from . import AUDIT_SCHEMA_VERSION, ORGANIZATION, __version__
+from .inventory import SuppressedFinding
 from .risk import Priority, RemediationItem, compute_readiness_score
 from .scan import ScanResult
 from .ssh import SSHProbeResult
@@ -22,6 +23,7 @@ class AuditReport:
     scanned_paths: tuple[str, ...] = ()
     tls_probes: tuple[TLSProbeResult, ...] = ()
     ssh_probes: tuple[SSHProbeResult, ...] = ()
+    suppressed_findings: tuple[SuppressedFinding, ...] = ()
 
     def summary_counts(self) -> dict[str, int]:
         counts = {p.value: 0 for p in Priority}
@@ -50,6 +52,7 @@ class AuditReport:
             "ssh_probes": [probe.to_dict() for probe in self.ssh_probes],
             "summary": self.summary_counts(),
             "remediation_plan": [entry.to_dict() for entry in self.plan],
+            "suppressed_findings": [s.to_dict() for s in self.suppressed_findings],
         }
 
 
@@ -165,6 +168,14 @@ def render_text(report: AuditReport) -> str:
             d = entry.item
             lines.append(f"  - {d.finding.primitive} at {d.location} ({d.detail})")
 
+    if report.suppressed_findings:
+        lines.append("")
+        lines.append(f"Suppressed Findings Audit Trail ({len(report.suppressed_findings)}):")
+        for sup in report.suppressed_findings:
+            lines.append(
+                f"  - {sup.primitive} at {sup.location} (reason: {sup.reason})"
+            )
+
     return "\n".join(lines)
 
 
@@ -244,5 +255,18 @@ def render_markdown(report: AuditReport) -> str:
         for entry in acceptable:
             d = entry.item
             lines.append(f"- **{d.finding.primitive}** (`{d.location}`): {d.detail}")
+
+    if report.suppressed_findings:
+        lines.extend([
+            "",
+            f"## Suppressed Findings Audit Trail ({len(report.suppressed_findings)})",
+            "",
+            "| Asset | Primitive | Suppression Reason | Detail |",
+            "|---|---|---|---|",
+        ])
+        for sup in report.suppressed_findings:
+            lines.append(
+                f"| `{sup.location}` | {sup.primitive} | {sup.reason} | {sup.detail} |"
+            )
 
     return "\n".join(lines)

@@ -56,8 +56,8 @@ def test_expanded_languages_cpp_rust_csharp_solidity_php_ruby_swift():
         assert by_loc["legacy.php:1"] == "RSA"
         assert by_loc["legacy.rb:1"] == "SHA-1"
         assert by_loc["Legacy.swift:1"] == "MD5"
-        assert by_loc["pqc_kex.py:1"] == "ML-KEM (FIPS 203)"
-        assert by_loc["pqc_kex.py:2"] == "ML-DSA (FIPS 204)"
+        assert by_loc["pqc_kex.py:1"] == "ML-KEM-768 (FIPS 203)"
+        assert by_loc["pqc_kex.py:2"] == "ML-DSA-65 (FIPS 204)"
 
 
 def test_expanded_manifests_and_haproxy_postgres_configs():

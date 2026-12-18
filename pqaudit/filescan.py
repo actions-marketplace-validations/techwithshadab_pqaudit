@@ -12,7 +12,7 @@ import struct
 
 from .codescan import is_supported_code_file, is_test_source_path, scan_source_text
 from .configs import is_supported_config_file, scan_config_text
-from .inventory import DiscoveryItem, make_discovery
+from .inventory import DiscoveryItem, SuppressedFinding, make_discovery
 from .scan import CRYPTO_PACKAGE_HINTS, _normalize_name
 
 _SKIP_DIRS: frozenset[str] = frozenset({
@@ -33,6 +33,16 @@ _SKIP_DIRS: frozenset[str] = frozenset({
 })
 
 _MAX_FILE_BYTES = 1_048_576  # 1 MiB safety limit
+_MAX_LOCKFILE_BYTES = 4_194_304  # 4 MiB limit for dependency lockfiles
+_LOCKFILE_NAMES: frozenset[str] = frozenset({
+    "uv.lock",
+    "poetry.lock",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "cargo.lock",
+    "go.sum",
+})
 
 _PUBKEY_OIDS: dict[str, str] = {
     "1.2.840.113549.1.1.1": "rsa",
@@ -758,13 +768,154 @@ def _iter_files(root: Path) -> list[Path]:
     return found
 
 
+def _parse_python_lockfile(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    """Parse uv.lock or poetry.lock [[package]] entries for transitive Python crypto deps."""
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    seen: set[str] = set()
+    for match in re.finditer(r'(?m)^\s*name\s*=\s*"([^"]+)"', text):
+        pkg = match.group(1).strip()
+        norm = _normalize_name(pkg)
+        if norm in seen:
+            continue
+        if norm in CRYPTO_PACKAGE_HINTS:
+            seen.add(norm)
+            primitive, note = CRYPTO_PACKAGE_HINTS[norm]
+            items.append(
+                make_discovery(
+                    source="lockfile",
+                    location=f"{rel} ({pkg})",
+                    primitive=primitive,
+                    detail=f"Transitive Python lockfile dependency `{pkg}`: {note}",
+                    confidence="medium",
+                )
+            )
+    return items
+
+
+def _parse_package_lock_json(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    """Parse npm package-lock.json (v1/v2/v3) for transitive Node crypto deps."""
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return items
+    if not isinstance(data, dict):
+        return items
+
+    candidates: set[str] = set()
+    packages = data.get("packages")
+    if isinstance(packages, dict):
+        for key in packages:
+            if "node_modules/" in key:
+                pkg_name = key.rsplit("node_modules/", 1)[1].strip()
+                if pkg_name:
+                    candidates.add(pkg_name)
+    deps = data.get("dependencies")
+    if isinstance(deps, dict):
+        for pkg_name in deps:
+            candidates.add(str(pkg_name).strip())
+
+    for pkg_name in sorted(candidates):
+        low = pkg_name.lower()
+        if low in _JS_CRYPTO_DEPS:
+            primitive, note = _JS_CRYPTO_DEPS[low]
+            items.append(
+                make_discovery(
+                    source="lockfile",
+                    location=f"{rel} ({pkg_name})",
+                    primitive=primitive,
+                    detail=f"Transitive npm lockfile dependency `{pkg_name}`: {note}",
+                    confidence="medium",
+                )
+            )
+    return items
+
+
+def _parse_pnpm_or_yarn_lock(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    """Parse pnpm-lock.yaml or yarn.lock for transitive JS/TS crypto deps."""
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    seen: set[str] = set()
+    for pkg_name, (primitive, note) in _JS_CRYPTO_DEPS.items():
+        pat = re.compile(
+            rf"""(?:^|[\s"'/]){re.escape(pkg_name)}(?:@|\s*:)""",
+            re.IGNORECASE | re.MULTILINE,
+        )
+        if pat.search(text) and pkg_name not in seen:
+            seen.add(pkg_name)
+            items.append(
+                make_discovery(
+                    source="lockfile",
+                    location=f"{rel} ({pkg_name})",
+                    primitive=primitive,
+                    detail=f"Transitive JS lockfile dependency `{pkg_name}`: {note}",
+                    confidence="medium",
+                )
+            )
+    return items
+
+
+def _parse_cargo_lock(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    """Parse Cargo.lock [[package]] entries for transitive Rust crypto crates."""
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    seen: set[str] = set()
+    for match in re.finditer(r'(?m)^\s*name\s*=\s*"([^"]+)"', text):
+        crate = match.group(1).strip()
+        low = crate.lower()
+        if low in seen:
+            continue
+        if low in _RUST_CRYPTO_DEPS:
+            seen.add(low)
+            primitive, note = _RUST_CRYPTO_DEPS[low]
+            items.append(
+                make_discovery(
+                    source="lockfile",
+                    location=f"{rel} ({crate})",
+                    primitive=primitive,
+                    detail=f"Transitive Rust lockfile crate `{crate}`: {note}",
+                    confidence="medium",
+                )
+            )
+    return items
+
+
+def _parse_go_sum(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
+    """Parse go.sum module checksum lines for transitive Go crypto dependencies."""
+    items: list[DiscoveryItem] = []
+    rel = _relpath(path, base)
+    seen: set[str] = set()
+    for line in text.splitlines():
+        parts = line.strip().split()
+        if not parts:
+            continue
+        mod = parts[0]
+        for prefix, (primitive, note) in _GO_CRYPTO_DEPS.items():
+            if mod == prefix or mod.startswith(prefix + "/"):
+                if prefix not in seen:
+                    seen.add(prefix)
+                    items.append(
+                        make_discovery(
+                            source="lockfile",
+                            location=f"{rel} ({prefix})",
+                            primitive=primitive,
+                            detail=f"Transitive Go lockfile dependency `{prefix}`: {note}",
+                            confidence="medium",
+                        )
+                    )
+    return items
+
+
 def scan_path(
     target: str | Path,
     *,
     include_code: bool = True,
     include_tests: bool = False,
+    suppressed_out: list[SuppressedFinding] | None = None,
 ) -> tuple[DiscoveryItem, ...]:
-    """Scan a directory or file for SSH keys, X.509 certs, manifests, configs, and source code."""
+    """Scan a directory or file for SSH keys, X.509 certs, manifests, lockfiles, configs, and source code."""
     root = Path(target).resolve()
     if not root.exists():
         raise FileNotFoundError(f"Scan path does not exist: {target}")
@@ -773,19 +924,21 @@ def scan_path(
     items: list[DiscoveryItem] = []
 
     for file_path in _iter_files(root):
+        name = file_path.name
+        lower_name = name.lower()
+        max_bytes = _MAX_LOCKFILE_BYTES if lower_name in _LOCKFILE_NAMES else _MAX_FILE_BYTES
         try:
-            if file_path.stat().st_size > _MAX_FILE_BYTES:
+            if file_path.stat().st_size > max_bytes:
                 continue
         except OSError:
             continue
 
-        name = file_path.name
-        lower_name = name.lower()
         suffix = file_path.suffix.lower()
         rel_str = _relpath(file_path, base)
         rel_path = Path(rel_str)
         in_test_path = not include_tests and is_test_source_path(rel_path)
 
+        is_lockfile = not in_test_path and lower_name in _LOCKFILE_NAMES
         is_manifest = (
             not in_test_path
             and (
@@ -814,7 +967,7 @@ def scan_path(
         is_infra_config = not in_test_path and is_supported_config_file(file_path)
         is_code = include_code and not in_test_path and is_supported_code_file(file_path)
 
-        if not (is_manifest or is_key_or_cert or is_infra_config or is_code):
+        if not (is_manifest or is_lockfile or is_key_or_cert or is_infra_config or is_code):
             continue
 
         try:
@@ -826,7 +979,18 @@ def scan_path(
             items.extend(scan_config_text(file_path, text, rel_str))
 
         if is_code:
-            items.extend(scan_source_text(file_path, text, rel_str))
+            items.extend(scan_source_text(file_path, text, rel_str, suppressed_out=suppressed_out))
+
+        if lower_name in ("uv.lock", "poetry.lock"):
+            items.extend(_parse_python_lockfile(file_path, text, base))
+        elif lower_name == "package-lock.json":
+            items.extend(_parse_package_lock_json(file_path, text, base))
+        elif lower_name in ("pnpm-lock.yaml", "yarn.lock"):
+            items.extend(_parse_pnpm_or_yarn_lock(file_path, text, base))
+        elif lower_name == "cargo.lock":
+            items.extend(_parse_cargo_lock(file_path, text, base))
+        elif lower_name == "go.sum":
+            items.extend(_parse_go_sum(file_path, text, base))
 
         if lower_name == "pyproject.toml":
             items.extend(_parse_pyproject_toml(file_path, text, base))

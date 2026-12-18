@@ -6,7 +6,13 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
-from .inventory import DiscoveryItem, make_discovery
+from .astscan import scan_python_ast
+from .inventory import (
+    DiscoveryItem,
+    SuppressedFinding,
+    extract_ignore_reason,
+    make_discovery,
+)
 
 
 @dataclass(frozen=True)
@@ -230,9 +236,19 @@ def is_supported_code_file(path: Path) -> bool:
     return _effective_code_extension(path) in SUPPORTED_CODE_EXTENSIONS
 
 
-def scan_source_text(path: Path, text: str, location: str) -> list[DiscoveryItem]:
+def scan_source_text(
+    path: Path,
+    text: str,
+    location: str,
+    suppressed_out: list[SuppressedFinding] | None = None,
+) -> list[DiscoveryItem]:
     """Scan source code or IaC text for concrete cryptographic API usages."""
     ext = _effective_code_extension(path)
+    if ext == ".py":
+        ast_items = scan_python_ast(text, location, suppressed_out=suppressed_out)
+        if ast_items is not None:
+            return ast_items
+
     active_rules = [r for r in _CODE_RULES if ext in r.extensions]
     if not active_rules:
         return []
@@ -243,22 +259,35 @@ def scan_source_text(path: Path, text: str, location: str) -> list[DiscoveryItem
         stripped = raw_line.strip()
         if not stripped or stripped.startswith(("#", "//", "/*", "*")):
             continue
-        low_line = raw_line.lower()
-        if "pqaudit: ignore" in low_line or "re.compile(" in raw_line:
+        if "re.compile(" in raw_line:
             continue
+        ignore_reason = extract_ignore_reason(raw_line)
         for rule in active_rules:
             if rule.pattern.search(raw_line):
                 key = (line_no, rule.primitive)
                 if key in seen_per_line:
                     continue
                 seen_per_line.add(key)
+                loc = f"{location}:{line_no}"
+                if ignore_reason is not None:
+                    if suppressed_out is not None:
+                        suppressed_out.append(
+                            SuppressedFinding(
+                                location=loc,
+                                primitive=rule.primitive,
+                                reason=ignore_reason,
+                                detail=rule.detail,
+                            )
+                        )
+                    continue
                 items.append(
                     make_discovery(
                         source="code",
-                        location=f"{location}:{line_no}",
+                        location=loc,
                         primitive=rule.primitive,
                         detail=rule.detail,
                         internet_facing=rule.internet_facing,
+                        confidence="medium",
                     )
                 )
     return items

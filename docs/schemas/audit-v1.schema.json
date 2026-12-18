@@ -96,6 +96,19 @@
           }
         }
       }
+    },
+    "suppressed_findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["location", "primitive", "reason", "detail"],
+        "properties": {
+          "location": { "type": "string" },
+          "primitive": { "type": "string" },
+          "reason": { "type": "string" },
+          "detail": { "type": "string" }
+        }
+      }
     }
   }
 }

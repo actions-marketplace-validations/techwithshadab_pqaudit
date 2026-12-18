@@ -3,6 +3,13 @@
 All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-18
+### Added
+- **Pure-stdlib Python AST semantic analyzer** (`pqaudit/astscan.py`): handles import aliasing, multi-line calls, exact RSA key-size extraction (`RSA < 2048` bits escalated to `P0` per NIST SP 800-131A), `SECP256K1` curve detection, 16-byte `AES-128` literal detection, `usedforsecurity=False` confidence downgrading, and `confidence` (`high` / `medium` / `low`) on every `DiscoveryItem`.
+- **Transitive dependency lockfile scanners** (`pqaudit/filescan.py`): parses `uv.lock`, `poetry.lock`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, and `go.sum`.
+- **SBOM-to-CBOM enrichment** (`pqaudit/sbom.py`, `pqaudit enrich-sbom`, and MCP tool `enrich_sbom`): ingests CycloneDX or SPDX JSON SBOMs and emits PQC-enriched CycloneDX 1.6 CBOMs and HNDL remediation plans.
+- **Audited inline suppressions**: `# pqaudit: ignore reason="..."` records suppressed findings in a dedicated `Suppressed Findings Audit Trail` across JSON, text, Markdown, and HTML reports.
+
 ## [1.5.1] - 2026-12-17
 ### Fixed
 - Polished PyPI package page and `README.md` rendering: removed `<div align="center">`, heading backticks, unsupported Mermaid syntax (replaced with a clean 4-stage pipeline table), broken PyPI in-page `#` jump links, and an unescaped pipe inside a Markdown table cell.

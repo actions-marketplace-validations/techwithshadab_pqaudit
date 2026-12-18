@@ -101,7 +101,7 @@ def _estimate_effort(item: DiscoveryItem) -> Effort:
         return Effort.MEDIUM
     if item.location == "python:ssl":
         return Effort.LOW
-    if item.source in ("environment", "manifest"):
+    if item.source in ("environment", "manifest", "lockfile", "sbom"):
         return Effort.HIGH
     return Effort.MEDIUM
 
@@ -195,6 +195,9 @@ def assess_item(
     if "EXPIRED" in item.detail:
         priority = Priority.P0
         reason = f"Certificate at `{item.location}` is expired; renew immediately to prevent outages and security failures."
+    elif "classically weak < 2048 bits" in item.detail:
+        priority = Priority.P0
+        reason = f"{finding.primitive} key size is below 2048 bits (disallowed by NIST SP 800-131A against classical attacks today)."
     elif finding.exposure is Exposure.CLASSICALLY_BROKEN:
         priority = Priority.P0
         reason = f"{finding.primitive} is broken against classical attackers today."
