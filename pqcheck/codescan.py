@@ -44,6 +44,8 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
     _CodeRule(_PY, re.compile(r"\bec\.generate_private_key\s*\("), "ecdsa", "Python elliptic-curve key generation"),
     _CodeRule(_PY, re.compile(r"\bEd25519PrivateKey\.generate\s*\("), "ed25519", "Python Ed25519 key generation"),
     _CodeRule(_PY, re.compile(r"\bX25519PrivateKey\.generate\s*\("), "x25519", "Python X25519 key generation"),
+    _CodeRule(_PY, re.compile(r"\bMLKEM(?:512|768|1024)PrivateKey\.generate\s*\("), "ml-kem", "Python NIST FIPS 203 ML-KEM key generation"),
+    _CodeRule(_PY, re.compile(r"\bMLDSA(?:44|65|87)PrivateKey\.generate\s*\("), "ml-dsa", "Python NIST FIPS 204 ML-DSA key generation"),
     _CodeRule(_PY, re.compile(r"\bjwt\.encode\s*\([^)]*algorithm\s*=\s*['\"]RS(?:256|384|512)['\"]"), "rsa", "Python JWT signed with RSA"),
     _CodeRule(_PY, re.compile(r"\bjwt\.encode\s*\([^)]*algorithm\s*=\s*['\"]ES(?:256|384|512)['\"]"), "ecdsa", "Python JWT signed with ECDSA"),
     _CodeRule(_PY, re.compile(r"\bssl\.PROTOCOL_(?:TLSv1|TLSv1_1|SSLv23|SSLv3)\b"), "sha-1", "Python legacy SSL/TLS protocol constant", internet_facing=True),

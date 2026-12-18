@@ -8,7 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Expanded source-code static scanner to 11 languages + IaC: added **C/C++** (OpenSSL, libsecp256k1, Schnorr, RIPEMD-160), **Rust**, **C#/.NET**, **Solidity** (`ecrecover`), **PHP**, **Ruby**, **Swift**, Envoy YAML, plus expanded Go & Python crypto patterns.
 - Expanded infrastructure config parsers with **HAProxy** (`haproxy.cfg`) and **PostgreSQL** (`postgresql.conf`).
 - Expanded dependency manifest scanners with **Java** (`pom.xml`, `build.gradle`), **.NET** (`*.csproj`), **Ruby** (`Gemfile`), **PHP** (`composer.json`), and modern Web3/AI-SDK packages (`httpx2`, `aiohttp`, `urllib3`, `ethers`, `viem`, `secp256k1`, `blst`).
-- Published 2026 Flagship Benchmark Report (`docs/reports/flagship-oss-benchmark-2026.md`) covering Bitcoin, Ethereum, Anthropic (Claude), OpenAI, Microsoft, and Cloudflare.
+- Expanded and consolidated the 2026 Open-Source Benchmark Report (`docs/reports/oss-benchmark-2026.md`) to cover 11 flagship and infrastructure repositories (Bitcoin, Ethereum, Anthropic/Claude, OpenAI, Microsoft, Cloudflare, Caddy, Rustls, node-jsonwebtoken, Paramiko, and Requests) under the unified `v1.4.0` scoring model.
 
 ## [1.3.0] - 2026-12-17
 ### Added

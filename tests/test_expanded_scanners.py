@@ -34,6 +34,11 @@ def test_expanded_languages_cpp_rust_csharp_solidity_php_ruby_swift():
         (root / "legacy.php").write_text("<?php $k = openssl_pkey_new(); ?>\n", encoding="utf-8")
         (root / "legacy.rb").write_text("Digest::SHA1.hexdigest('x')\n", encoding="utf-8")
         (root / "Legacy.swift").write_text("let h = Insecure.MD5.hash(data: d)\n", encoding="utf-8")
+        (root / "pqc_kex.py").write_text(
+            "k = mlkem.MLKEM768PrivateKey.generate()\n"
+            "s = mldsa.MLDSA65PrivateKey.generate()\n",
+            encoding="utf-8",
+        )
 
         items = scan_path(root)
         by_loc = {i.location: i.finding.primitive for i in items}
@@ -51,6 +56,8 @@ def test_expanded_languages_cpp_rust_csharp_solidity_php_ruby_swift():
         assert by_loc["legacy.php:1"] == "RSA"
         assert by_loc["legacy.rb:1"] == "SHA-1"
         assert by_loc["Legacy.swift:1"] == "MD5"
+        assert by_loc["pqc_kex.py:1"] == "ML-KEM (FIPS 203)"
+        assert by_loc["pqc_kex.py:2"] == "ML-DSA (FIPS 204)"
 
 
 def test_expanded_manifests_and_haproxy_postgres_configs():

@@ -12,7 +12,7 @@
 
 *Discover what cryptography you run, weight Harvest-Now-Decrypt-Later (HNDL) exposure against NIST & NSA CNSA 2.0 standards, and ship a prioritised remediation plan in under a second.*
 
-[Quick Start](#quick-start) · [Output Formats](#output-formats--integrations) · [Readiness Scoring](#how-the-readiness-score-works) · [PQC Standards Log](docs/PQC_STANDARDS_LOG.md) · [OSS Benchmark](docs/reports/flagship-oss-benchmark-2026.md) · [Playbooks](docs/playbooks/) · [Contributing](CONTRIBUTING.md)
+[Quick Start](#quick-start) · [Output Formats](#output-formats--integrations) · [Readiness Scoring](#how-the-readiness-score-works) · [PQC Standards Log](docs/PQC_STANDARDS_LOG.md) · [OSS Benchmark](docs/reports/oss-benchmark-2026.md) · [Playbooks](docs/playbooks/) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -191,17 +191,22 @@ Full cryptographic assumptions and review notes live in [docs/CRYPTO_METHODOLOGY
 
 ---
 
-## Real-World Flagship Benchmark (Bitcoin, Ethereum, Claude, OpenAI, Microsoft, Cloudflare)
+## Real-World OSS Benchmark (11 Repositories)
 
-Audited across 6 household-name repositories in **0.4-2.2 seconds each** (`X = 10y`, `Z = 10y`). Full findings & nuance in **[docs/reports/flagship-oss-benchmark-2026.md](docs/reports/flagship-oss-benchmark-2026.md)** (plus our earlier infrastructure benchmark in [oss-benchmark-2026.md](docs/reports/oss-benchmark-2026.md)).
+Audited across 11 flagship organisations and core infrastructure packages in **0.23-2.18 seconds each** (`pqcheck v1.4.0`, `X = 10y`, `Z = 10y`). Full 11-repo results, per-project findings, and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](docs/reports/oss-benchmark-2026.md)**.
 
 | Project | Repository | Languages | Score | P0 | P1 | P2 | OK (PQC) | Key Signal |
 |---|---|---|---:|---:|---:|---:|---:|---|
+| **Caddy** | `caddyserver/caddy` | Go | **96/100 (A)** | 0 | 1 | 0 | **1** | Ships Cloudflare CIRCL hybrid PQC (`X25519MLKEM768`) |
+| **Rustls** | `rustls/rustls` | Rust | **96/100 (A)** | 0 | 2 | 0 | **2** | Default `aws-lc-rs` provider supports native `X25519MLKEM768` |
 | **Cloudflare** | `cloudflare/circl` | Go | **88/100 (B)** | 0 | 19 | 0 | **4** | **4 Hybrid `X25519MLKEM768` PQC modules** + 18 `BLS12-381` pairing modules |
 | **OpenAI** | `openai/openai-python` | Python | **88/100 (B)** | 0 | 3 | 0 | 0 | Clean SDK; TLS via `httpx2`/`aiohttp`/`urllib3` (needs OpenSSL 3.5+) |
+| **Auth0** | `auth0/node-jsonwebtoken` | Node.js | **88/100 (B)** | 0 | 1 | 0 | 0 | Asymmetric `jws` token signing (`RS*`/`ES*`) |
 | **Microsoft** | `microsoft/semantic-kernel` | C# + Python | **80/100 (B)** | 0 | 5 | 0 | 0 | .NET `System.IdentityModel.Tokens.Jwt` + Python `pyjwt`/`httpx`/`aiohttp` |
+| **Paramiko** | `paramiko/paramiko` | Python | **68/100 (C)** | 0 | 9 | 0 | **2** | Adds FIPS 203 `MLKEM768` hybrid SSH KEX (`kex_mlkem.py`) + classical SSH keys |
 | **Anthropic (Claude)** | `anthropics/anthropic-sdk-python` | Python | **63/100 (C)** | 1\* | 2 | 0 | 0 | Clean SDK + TLS via `httpx2`/`aiohttp` + 1 Git blob SHA-1 helper (**88/100 B** with `# pqcheck: ignore`) |
 | **Ethereum** | `ethereum/go-ethereum` | Go | **53/100 (D)** | 0 | 199 | 0 | 0 | Shor-broken `110 secp256k1`, `77 Schnorr`, `5 ECDSA`, `4 BLS12-381`, `golang-jwt` |
+| **Requests** | `psf/requests` | Python | **48/100 (D)** | 3 | 1 | 0 | 0 | Legacy RFC 2617/7616 HTTP Digest Auth (`MD5`/`SHA-1`) + `urllib3` TLS transport |
 | **Bitcoin** | `bitcoin/bitcoin` | C / C++ | **42/100 (D)** | 9 | 194 | 14 | 0 | Shor-broken `112 secp256k1`, `82 BIP-340 Schnorr` + legacy `14 RIPEMD-160` & `9 SHA-1` |
 
 ---
@@ -213,8 +218,7 @@ Audited across 6 household-name repositories in **0.4-2.2 seconds each** (`X = 1
 - [Public Python API & Versioned JSON/CBOM Schemas](docs/API.md)
 - [Cryptographic Classification & Mosca HNDL Methodology](docs/CRYPTO_METHODOLOGY.md)
 - [Small-Organisation Migration Playbooks](docs/playbooks/) (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
-- [2026 Flagship Benchmark Report (Bitcoin, Ethereum, Claude, OpenAI, Microsoft, Cloudflare)](docs/reports/flagship-oss-benchmark-2026.md)
-- [2026 Infrastructure OSS Benchmark Report (Caddy, Rustls, Paramiko, Requests, node-jsonwebtoken)](docs/reports/oss-benchmark-2026.md)
+- [2026 Open-Source Benchmark Report (11 Flagship & Infrastructure Repositories)](docs/reports/oss-benchmark-2026.md)
 
 ---
 

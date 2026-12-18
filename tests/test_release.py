@@ -97,7 +97,6 @@ def test_documentation_and_playbooks_present():
         REPO_ROOT / "docs" / "API.md",
         REPO_ROOT / "docs" / "CRYPTO_METHODOLOGY.md",
         REPO_ROOT / "docs" / "PQC_STANDARDS_LOG.md",
-        REPO_ROOT / "docs" / "reports" / "flagship-oss-benchmark-2026.md",
         REPO_ROOT / "docs" / "reports" / "oss-benchmark-2026.md",
         REPO_ROOT / "docs" / "playbooks" / "tls-hybrid-pqc.md",
         REPO_ROOT / "docs" / "playbooks" / "openssh-hybrid-kex.md",
