@@ -1,63 +1,64 @@
-<div align="center">
+# pqaudit
 
-# `pqaudit`
+**Zero-dependency post-quantum cryptography readiness auditor for source code, configs, keys, live TLS/STARTTLS, and SSHv2.**
 
-**Post-Quantum Readiness Auditing for Small Organisations, by PostQuantum Commons**
-
-[![PyPI](https://img.shields.io/pypi/v/pqaudit)](https://pypi.org/project/pqaudit/)
+[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg)](https://pypi.org/project/pqaudit/)
+[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg)](https://pypi.org/project/pqaudit/)
 [![CI](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Dependencies: Zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
-[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-orange)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
-[![Standards: NIST FIPS 203/204/205 & CNSA 2.0](https://img.shields.io/badge/standards-NIST%20PQC%20%26%20CNSA%202.0-2563eb)](https://github.com/techwithshadab/pqaudit/blob/main/docs/PQC_STANDARDS_LOG.md)
+[![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
+[![License: MPL-2.0](https://img.shields.io/pypi/l/pqaudit.svg)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 
-*Discover what cryptography you run, weight Harvest-Now-Decrypt-Later (HNDL) exposure against NIST & NSA CNSA 2.0 standards, and ship a prioritised remediation plan in under a second.*
-
-[Quick Start](#quick-start) · [Output Formats](#output-formats--integrations) · [Readiness Scoring](#how-the-readiness-score-works) · [PQC Standards Log](https://github.com/techwithshadab/pqaudit/blob/main/docs/PQC_STANDARDS_LOG.md) · [OSS Benchmark](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md) · [Playbooks](https://github.com/techwithshadab/pqaudit/tree/main/docs/playbooks) · [Contributing](https://github.com/techwithshadab/pqaudit/blob/main/CONTRIBUTING.md)
-
-</div>
+Discover what cryptography you run, weight Harvest-Now-Decrypt-Later (HNDL) exposure against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, and ship a prioritized remediation plan in under a second with **Python 3.10+ standard library only**.
 
 ---
 
-## Why `pqaudit`?
+## Why pqaudit?
 
-Most post-quantum migration tooling is built for enterprises with a dedicated cryptography team. **Small organisations** (clinics, local governments, NGOs, and small firms) run the exact same vulnerable RSA/ECC algorithms, hold sensitive records with 10-25 year confidentiality lifetimes, and have nobody whose full-time job this is. **Harvest-now-decrypt-later does not discriminate by headcount.**
+Most post-quantum migration tooling requires heavy enterprise servers or dozens of third-party dependencies. **pqaudit** runs anywhere with **zero runtime dependencies** and answers three practical questions:
 
-`pqaudit` answers three questions honestly, with **zero external runtime dependencies**:
+1. **What cryptography am I actually using?** Scans source code across 11 languages, IaC and Dockerfiles, 9 dependency manifest ecosystems, 6 server/database configs, X.509/SSH/PKCS#8 keys, live TLS 1.3/STARTTLS endpoints (even on OpenSSL < 3.5), and live SSHv2 `KEXINIT` banners.
+2. **How exposed is it?** Classifies 65+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, weighted by **Mosca's Theorem** (`X + Y >= Z`).
+3. **What should I fix first?** Outputs a prioritized remediation plan (`P0`-`P3` + Readiness Score `0-100 / Grade A-F`), CycloneDX 1.6 CBOM, GitHub Code Scanning SARIF, executive HTML report, SVG badge, and quarter-over-quarter burn-down diffs.
 
-1. **What cryptography am I actually using?** Source code across **11 programming languages + IaC** (Python, JS/TS, Go, C/C++, Rust, C#/.NET, Java/Kotlin, Solidity, PHP, Ruby, Swift, Terraform, YAML/Envoy/K8s), live TLS endpoints, X.509 certificates, SSH & PKCS#8 keys, server/DB configs (`sshd_config`, `nginx.conf`, `Caddyfile`, Apache, HAProxy, PostgreSQL), and dependency manifests across 9 ecosystems.
-2. **How exposed is it?** Classified against finalised **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, weighted by **Mosca's Theorem** (`X + Y >= Z`).
-3. **What do I do first?** A ranked, small-org costed remediation plan (`P0`-`P3` + Readiness Score `0-100 / Grade A-F`), CycloneDX 1.6 CBOM, GitHub Code Scanning SARIF, executive HTML report, and quarter-over-quarter burn-down diffs.
+### How It Works
 
-```mermaid
-flowchart LR
-    A["Discover\nCode · Keys · Certs\nConfigs · Manifests · TLS"] --> B["Classify\n65+ Classical & PQC Rules\nNIST FIPS 203/204/205 · CNSA 2.0"]
-    B --> C["HNDL Risk Model\nMosca's Theorem (X + Y >= Z)\nPer-Asset Lifetimes (pqaudit.toml)"]
-    C --> D["Act & Report\nRanked Plan · HTML · Badge\nCycloneDX CBOM · SARIF · Diff"]
+| Stage | Capability |
+|---|---|
+| **1. Discover** | Source code (11 languages), IaC/Dockerfiles, 9 manifest ecosystems, 6 server/DB configs, X.509/SSH/PKCS#8 keys, live TLS 1.3 hybrid ML-KEM & mail STARTTLS, live SSHv2 `KEXINIT` |
+| **2. Classify** | 65+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, and NSA CNSA 2.0 |
+| **3. Prioritize** | Mosca's Theorem HNDL risk weighting (`X + Y >= Z`), per-asset lifetimes (`pqaudit.toml`), and capped `0-100` (`A-F`) Readiness Score |
+| **4. Export & Gate** | Terminal, Executive HTML, Markdown, CycloneDX 1.6 CBOM, SARIF 2.1.0, SVG badge, burn-down diffs (`pqaudit diff`), CI gates (`--fail-on`, `--require-pq-kex`), and built-in MCP server (`pqaudit mcp`) |
+
+---
+
+## Installation
+
+Requires **Python 3.10+** (pure standard library, zero external runtime dependencies).
+
+```bash
+pip install pqaudit
+```
+
+Or install in an isolated environment with `pipx` / `uv`:
+
+```bash
+pipx install pqaudit
+# or
+uv tool install pqaudit
 ```
 
 ---
 
 ## Quick Start
 
-Requires **Python 3.10+** (pure standard library, zero `pip` dependency bloat).
-
-```bash
-pip install pqaudit
-# Or with pipx / uv:
-pipx install pqaudit
-# Or run from source without installing:
-python3 -m pqaudit --version
-```
-
-### 1. Generate a sector-specific config (`pqaudit init`)
+### 1. Generate a Sector Configuration
 
 ```bash
 # Built-in presets: clinic, ngo, local-gov, startup, default
 pqaudit init --profile clinic
 ```
 
-### 2. Classify any algorithm & check NIST / NSA CNSA 2.0 guidance
+### 2. Classify Any Algorithm and Check Standards
 
 ```bash
 pqaudit classify rsa-2048
@@ -75,19 +76,19 @@ RSA: broken_by_shor
   why:          Shor's algorithm breaks integer factorisation; larger key sizes do not restore quantum safety.
 ```
 
-### 3. Scan & Audit your codebase, configs, live TLS/STARTTLS, or SSHv2 servers
+### 3. Audit Codebases, Configs, Live TLS/STARTTLS, and SSHv2 Servers
 
 ```bash
-# Full audit with 15-year confidentiality lifetime (e.g., patient/legal records)
+# Full repository audit with a 15-year data confidentiality lifetime
 pqaudit audit --path . --data-lifetime 15 --horizon 10
 
-# Live TLS 1.3 hybrid ML-KEM probe (works even on OpenSSL < 3.5!), mail STARTTLS, and SSHv2 KEXINIT (no login)
+# Live TLS 1.3 hybrid ML-KEM probe (works even on OpenSSL < 3.5), mail STARTTLS, and SSHv2 KEXINIT (no login)
 pqaudit scan --host cloudflare.com --host smtp://mail.example.com:587 --ssh github.com:22
 
 # Enforce hybrid PQC key exchange in CI (exits 2 if any probed TLS/SSH endpoint lacks ML-KEM/sntrup)
 pqaudit scan --host cloudflare.com --ssh github.com:22 --require-pq-kex
 
-# Generate a board-ready HTML report + README readiness SVG badge
+# Generate a board-ready HTML report and SVG readiness badge
 pqaudit audit --path . --format html --output audit.html --badge pqc-badge.svg
 
 # Track remediation burn-down over time (fails CI on regressions)
@@ -102,17 +103,17 @@ pqaudit mcp
 
 ---
 
-## Output Formats & Integrations
+## Output Formats and Integrations
 
 | Format / Command | Flag | Best For |
 |---|---|---|
-| **Terminal Plan** | `--format text` | Developers & sysadmins triaging `P0`-`P3` quick wins |
-| **Executive HTML** | `--format html` | Clinics/NGOs sharing or printing PDF reports for boards & auditors |
+| **Terminal Plan** | `--format text` | Developers and sysadmins triaging `P0`-`P3` quick wins |
+| **Executive HTML** | `--format html` | Sharing or printing PDF reports for leadership and auditors |
 | **Markdown Report** | `--format markdown` | GitHub issues, PR comments, and wiki documentation |
-| **SARIF 2.1.0** | `--format sarif` | GitHub Code Scanning / Security tab & IDE inline annotations |
-| **CycloneDX 1.6 CBOM** | `--format cbom` | Compliance & supply-chain Cryptographic Bill of Materials |
+| **SARIF 2.1.0** | `--format sarif` | GitHub Code Scanning / Security tab and IDE annotations |
+| **CycloneDX 1.6 CBOM** | `--format cbom` | Compliance and supply-chain Cryptographic Bill of Materials |
 | **Versioned JSON** | `--format json` | Automation, dashboards, and `pqaudit diff` burn-down snapshots |
-| **SVG Readiness Badge** | `--badge badge.svg` | Showing `PQC readiness | 88/100 (B)` directly in READMEs |
+| **SVG Readiness Badge** | `--badge badge.svg` | Displaying `PQC readiness: 88/100 (B)` directly in READMEs |
 
 ### GitHub Code Scanning (SARIF)
 
@@ -121,7 +122,7 @@ pqaudit mcp
   run: pqaudit audit --no-env --path . --format sarif --output pqaudit.sarif --fail-on p0
 
 - name: Upload SARIF to GitHub Security tab
-  uses: github/codeql-action/upload-sarif@v3
+  uses: github/codeql-action/upload-sarif@v4
   with:
     sarif_file: pqaudit.sarif
 ```
@@ -131,16 +132,16 @@ pqaudit mcp
 ```yaml
 repos:
   - repo: https://github.com/techwithshadab/pqaudit
-    rev: v1.3.0
+    rev: v1.5.1
     hooks:
       - id: pqaudit
 ```
 
 ---
 
-## NIST & NSA CNSA 2.0 Migration Summary
+## NIST and NSA CNSA 2.0 Migration Summary
 
-See the living, dated **[PQC Standards & Guidance Log](https://github.com/techwithshadab/pqaudit/blob/main/docs/PQC_STANDARDS_LOG.md)** (or run `pqaudit standards`) for full citations and timelines.
+See the living **[PQC Standards and Guidance Log](https://github.com/techwithshadab/pqaudit/blob/main/docs/PQC_STANDARDS_LOG.md)** (or run `pqaudit standards`) for full citations and transition deadlines.
 
 | In Use Today | Quantum Exposure | NIST / IETF Target | NSA CNSA 2.0 Target |
 |---|---|---|---|
@@ -151,29 +152,29 @@ See the living, dated **[PQC Standards & Guidance Log](https://github.com/techwi
 
 ---
 
-## Supported Languages, Tools & Infrastructure (`v1.5.0`)
+## Supported Languages, Tools, and Infrastructure
 
 | Surface | Supported Technologies |
 |---|---|
 | **Source Code (11 languages)** | Python (including FIPS 203 `MLKEM` / FIPS 204 `MLDSA`), JavaScript / TypeScript, Go, C / C++, Rust, C# / .NET, Java / Kotlin, Solidity, PHP, Ruby, Swift |
-| **IaC, Cloud & Containers** | Terraform (`.tf`), Kubernetes / Envoy / YAML TLS configs (`.yml`, `.yaml`), Dockerfiles / Containerfiles |
+| **IaC, Cloud, and Containers** | Terraform (`.tf`), Kubernetes / Envoy / YAML TLS configs (`.yml`, `.yaml`), Dockerfiles / Containerfiles |
 | **Dependency Manifests (9 ecosystems)** | `requirements*.txt`, `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`, `pom.xml`, `build.gradle(.kts)`, `*.csproj`, `Gemfile`, `composer.json` |
-| **Server & DB Configs (6 tools)** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`) |
+| **Server and DB Configs (6 tools)** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`) |
 | **Live Network Probing (Zero Deps)** | Raw TLS 1.3 hybrid ML-KEM ClientHello (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00` + middlebox drop detection, works even on OpenSSL < 3.5), mail STARTTLS (`smtp://`, `imap://`, `pop3://`, `smtps://`, `imaps://`, `pop3s://`), live SSHv2 RFC 4253 `KEXINIT` (`--ssh`, no login), parallel multi-endpoint probing, `--require-pq-kex` CI gate, CDN/server fingerprinting |
-| **Keys, Certs & AI Agents** | X.509 PEM certificates (ASN.1 DER + expiry + chain), OpenSSH keys, PKCS#8 private keys, local Python/OpenSSL runtime, built-in zero-dependency MCP server (`pqaudit mcp`) |
+| **Keys, Certs, and AI Agents** | X.509 PEM certificates (ASN.1 DER + expiry + chain), OpenSSH keys, PKCS#8 private keys, local Python/OpenSSL runtime, built-in zero-dependency MCP server (`pqaudit mcp`) |
 
 ---
 
 ## How the Readiness Score Works
 
-`pqaudit` calculates a **0-100 Post-Quantum Readiness Score** and **A-F Letter Grade** so both engineers and non-technical leadership can track migration progress without getting overwhelmed by raw finding counts.
+`pqaudit` calculates a **0-100 Post-Quantum Readiness Score** and **A-F Letter Grade** so engineers and leadership can track migration progress without getting drowned in raw finding counts.
 
-### Step 1: Prioritise Each Finding via Mosca's Theorem (`X + Y >= Z`)
+### Step 1: Prioritize Each Finding via Mosca's Theorem (X + Y >= Z)
 
 Each discovered asset is weighted by:
-- **`X` (`data_lifetime_years`)**: how long the protected data must remain confidential (configurable globally or per-asset in `pqaudit.toml`, default `5` years),
-- **`Y` (`migration_years`)**: estimated small-org migration effort (`0.25y` Low, `0.75y` Medium, `1.5y` High),
-- **`Z` (`quantum_horizon_years`)**: estimated years to a cryptographically relevant quantum computer (default `10` years).
+- **`X` (`data_lifetime_years`)**: how long the protected data must remain confidential (configurable globally or per-asset in `pqaudit.toml`, default `5` years)
+- **`Y` (`migration_years`)**: estimated migration effort (`0.25y` Low, `0.75y` Medium, `1.5y` High)
+- **`Z` (`quantum_horizon_years`)**: estimated years to a cryptographically relevant quantum computer (default `10` years)
 
 | Priority | When Assigned |
 |---|---|
@@ -181,9 +182,9 @@ Each discovered asset is weighted by:
 | **`P1` (Near-term)** | Internal HNDL-exposed asymmetric assets, internet-facing Shor-broken/unknown assets, or certificates expiring within 30 days |
 | **`P2` (Planned)** | Shor-broken internal signatures/keys, unknown primitives pending review, or Grover-weakened (`AES-128`, `SHA-256`, `RIPEMD-160`) assets exceeding Mosca's threshold |
 | **`P3` (Monitor)** | Grover-weakened primitives protecting short-lived data |
-| **`OK` (Acceptable)** | NIST PQC & hybrid standards (`ML-KEM`, `ML-DSA`, `SLH-DSA`, `LMS`/`XMSS`, `X25519MLKEM768`), `AES-256`, `ChaCha20-Poly1305`, `SHA-384`/`512`, `Argon2id` |
+| **`OK` (Acceptable)** | NIST PQC and hybrid standards (`ML-KEM`, `ML-DSA`, `SLH-DSA`, `LMS`/`XMSS`, `X25519MLKEM768`), `AES-256`, `ChaCha20-Poly1305`, `SHA-384`/`512`, `Argon2id` |
 
-### Step 2: Score by Distinct Risk Classes (Capped, Fair to Large Repos)
+### Step 2: Score by Distinct Risk Classes
 
 Starting from **100**, `pqaudit` scores by **distinct `(priority, primitive)` risk classes** with per-tier caps so repeated occurrences of one algorithm across a large codebase do not unfairly collapse the score to `0/100`:
 
@@ -196,14 +197,14 @@ Starting from **100**, `pqaudit` scores by **distinct `(priority, primitive)` ri
 | **Breadth penalty** | `-1` per 25 extra `P0`/`P1` call sites beyond distinct classes | max `-10` |
 | **PQC adoption credit** | **`+8`** when at least one NIST PQC or hybrid primitive is present and `P0 == 0` | max `100` |
 
-**Grade Bands:** **A** (`90-100`) · **B** (`75-89`) · **C** (`60-74`) · **D** (`40-59`) · **F** (`0-39`).  
+**Grade Bands:** **A** (`90-100`) | **B** (`75-89`) | **C** (`60-74`) | **D** (`40-59`) | **F** (`0-39`).  
 Full cryptographic assumptions and review notes live in [docs/CRYPTO_METHODOLOGY.md](https://github.com/techwithshadab/pqaudit/blob/main/docs/CRYPTO_METHODOLOGY.md).
 
 ---
 
 ## Real-World OSS Benchmark (11 Repositories)
 
-Audited across 11 flagship organisations and core infrastructure packages in **0.23-2.18 seconds each** (`pqaudit v1.4.0`, `X = 10y`, `Z = 10y`). Full 11-repo results, per-project findings, and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)**.
+Audited across 11 flagship organizations and core infrastructure packages in **0.23-2.18 seconds each** (`X = 10y`, `Z = 10y`). Full findings and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)**.
 
 | Project | Repository | Languages | Score | P0 | P1 | P2 | OK (PQC) | Key Signal |
 |---|---|---|---:|---:|---:|---:|---:|---|
@@ -223,22 +224,22 @@ Audited across 11 flagship organisations and core infrastructure packages in **0
 
 ## Documentation
 
-- [PQC Standards & Guidance Log (NIST / NSA CNSA 2.0 / IETF / NCSC / BSI)](https://github.com/techwithshadab/pqaudit/blob/main/docs/PQC_STANDARDS_LOG.md)
+- [PQC Standards and Guidance Log (NIST / NSA CNSA 2.0 / IETF / NCSC / BSI)](https://github.com/techwithshadab/pqaudit/blob/main/docs/PQC_STANDARDS_LOG.md)
 - [Product Roadmap](https://github.com/techwithshadab/pqaudit/blob/main/docs/ROADMAP.md)
-- [Public Python API & Versioned JSON/CBOM Schemas](https://github.com/techwithshadab/pqaudit/blob/main/docs/API.md)
-- [Cryptographic Classification & Mosca HNDL Methodology](https://github.com/techwithshadab/pqaudit/blob/main/docs/CRYPTO_METHODOLOGY.md)
-- [Small-Organisation Migration Playbooks](https://github.com/techwithshadab/pqaudit/tree/main/docs/playbooks) (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
-- [2026 Open-Source Benchmark Report (11 Flagship & Infrastructure Repositories)](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)
+- [Public Python API and Versioned JSON/CBOM Schemas](https://github.com/techwithshadab/pqaudit/blob/main/docs/API.md)
+- [Cryptographic Classification and Mosca HNDL Methodology](https://github.com/techwithshadab/pqaudit/blob/main/docs/CRYPTO_METHODOLOGY.md)
+- [Migration Playbooks](https://github.com/techwithshadab/pqaudit/tree/main/docs/playbooks) (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
+- [2026 Open-Source Benchmark Report (11 Flagship and Infrastructure Repositories)](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)
 
 ---
 
-## Community, Governance & Security
+## Community, Governance, and Security
 
-- **Contributing:** See [CONTRIBUTING.md](https://github.com/techwithshadab/pqaudit/blob/main/CONTRIBUTING.md) for dev setup, PR conventions, and how to propose new cryptographic rules or scanners.
+- **Contributing:** See [CONTRIBUTING.md](https://github.com/techwithshadab/pqaudit/blob/main/CONTRIBUTING.md) for development setup, PR conventions, and adding new cryptographic rules or scanners.
 - **Code of Conduct:** See [CODE_OF_CONDUCT.md](https://github.com/techwithshadab/pqaudit/blob/main/CODE_OF_CONDUCT.md).
 - **Security Policy:** See [SECURITY.md](https://github.com/techwithshadab/pqaudit/blob/main/SECURITY.md) for responsible vulnerability disclosure and our no-private-key-leakage guarantee.
 - **Changelog:** See [CHANGELOG.md](https://github.com/techwithshadab/pqaudit/blob/main/CHANGELOG.md).
 
-## Licence
+## License
 
 Mozilla Public License 2.0 (**MPL-2.0**). See [LICENSE](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE).

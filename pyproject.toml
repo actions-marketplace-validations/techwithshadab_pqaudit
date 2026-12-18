@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pqaudit"
 dynamic = ["version"]
-description = "Zero-dependency post-quantum readiness auditing for code, configs, live TLS/STARTTLS, and SSHv2 (PostQuantum Commons)."
+description = "Zero-dependency post-quantum cryptography readiness auditor for source code, configs, keys, live TLS/STARTTLS, and SSHv2."
 readme = "README.md"
 license = "MPL-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-authors = [{ name = "PostQuantum Commons" }]
+authors = [{ name = "Shadab Hussain", email = "shadab.entrepreneur@outlook.com" }]
 keywords = [
     "post-quantum",
     "cryptography",

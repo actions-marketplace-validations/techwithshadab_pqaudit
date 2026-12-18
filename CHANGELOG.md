@@ -3,6 +3,11 @@
 All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-17
+### Fixed
+- Polished PyPI package page and `README.md` rendering: removed `<div align="center">`, heading backticks, unsupported Mermaid syntax (replaced with a clean 4-stage pipeline table), broken PyPI in-page `#` jump links, and an unescaped pipe inside a Markdown table cell.
+- Cleaned up `pyproject.toml` description and author metadata, and updated PyPI/Python/License Shields.io badges to explicit `.svg` endpoints.
+
 ## [1.5.0] - 2026-12-17
 ### Added
 - **Pure-stdlib raw TLS 1.3 hybrid ML-KEM wire prober** (`pqaudit/tls.py`): sends a FIPS 203 modulus-valid `X25519MLKEM768` ClientHello so hybrid PQC support (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00`) and firewall/middlebox intolerance are detected accurately even when the local host runs OpenSSL < 3.5.
