@@ -93,7 +93,7 @@ def _estimate_effort(item: DiscoveryItem) -> Effort:
         return Effort.LOW
     if item.source == "code":
         return Effort.MEDIUM
-    if item.source == "tls_endpoint":
+    if item.source in ("tls_endpoint", "pcap"):
         if item.finding.category in (Category.KEY_EXCHANGE, Category.SYMMETRIC, Category.HASH):
             return Effort.LOW
         return Effort.MEDIUM
@@ -146,17 +146,17 @@ def _suggest_next_step(item: DiscoveryItem) -> str:
         return (
             f"Update `{item.location}` to replace {finding.primitive} with {finding.replacement}."
         )
-    if item.source == "tls_endpoint":
+    if item.source in ("tls_endpoint", "pcap"):
         if finding.category is Category.KEY_EXCHANGE:
             return (
-                "Enable TLS 1.3 with hybrid X25519MLKEM768 key exchange on your CDN, "
-                "load balancer, or reverse proxy (e.g., Cloudflare, Caddy, Nginx + OpenSSL 3.5+)."
+                "Enable TLS 1.3 with hybrid X25519MLKEM768 (or OpenSSH 9.9+ mlkem768x25519-sha256) "
+                "on your CDN, load balancer, reverse proxy, or SSH daemon."
             )
         if finding.category is Category.SYMMETRIC:
-            return "Prefer AES-256-GCM or ChaCha20-Poly1305 in your TLS server cipher configuration."
+            return "Prefer AES-256-GCM or ChaCha20-Poly1305 in your server cipher configuration."
         return (
-            f"Plan certificate migration from {finding.primitive} to {finding.replacement} "
-            "as your CA adds NIST PQC certificate support."
+            f"Plan migration from {finding.primitive} to {finding.replacement} "
+            "on the observed network endpoint."
         )
     if item.source == "ssh_key":
         return (

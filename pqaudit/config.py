@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 from typing import Any
 
+from .policy import CustomPolicyRules
+
 
 @dataclass(frozen=True)
 class AssetPolicy:
@@ -22,9 +24,11 @@ class PQAuditConfig:
     paths: tuple[str, ...] = ()
     hosts: tuple[str, ...] = ()
     ssh_hosts: tuple[str, ...] = ()
+    targets_files: tuple[str, ...] = ()
     fail_on: str | None = None
     no_env: bool = False
     assets: tuple[AssetPolicy, ...] = field(default_factory=tuple)
+    policy: CustomPolicyRules = field(default_factory=CustomPolicyRules)
 
     def resolve_data_lifetime(self, location: str, default_override: float | None = None) -> float:
         """Return per-asset data lifetime matching location, or default."""
@@ -140,6 +144,7 @@ def load_config(path: str | Path) -> PQAuditConfig:
 
     audit = data.get("audit", {}) if isinstance(data.get("audit"), dict) else {}
     assets_raw = data.get("assets", {}) if isinstance(data.get("assets"), dict) else {}
+    policy_raw = data.get("policy", {}) if isinstance(data.get("policy"), dict) else {}
 
     asset_policies: list[AssetPolicy] = []
     for pattern, settings in assets_raw.items():
@@ -158,15 +163,25 @@ def load_config(path: str | Path) -> PQAuditConfig:
     fail_on_raw = audit.get("fail_on")
     fail_on = str(fail_on_raw).lower() if fail_on_raw else None
 
+    pack_raw = policy_raw.get("pack") or audit.get("policy")
+    custom_policy = CustomPolicyRules(
+        pack=str(pack_raw).strip() if pack_raw else None,
+        allow=tuple(str(x) for x in (policy_raw.get("allow") or ())),
+        warn=tuple(str(x) for x in (policy_raw.get("warn") or ())),
+        deny=tuple(str(x) for x in (policy_raw.get("deny") or ())),
+    )
+
     return PQAuditConfig(
         data_lifetime_years=float(audit.get("data_lifetime_years", 5.0)),
         quantum_horizon_years=float(audit.get("quantum_horizon_years", 10.0)),
         paths=tuple(str(p) for p in (audit.get("paths") or ())),
         hosts=tuple(str(h) for h in (audit.get("hosts") or ())),
         ssh_hosts=tuple(str(h) for h in (audit.get("ssh_hosts") or ())),
+        targets_files=tuple(str(f) for f in (audit.get("targets_files") or ())),
         fail_on=fail_on,
         no_env=bool(audit.get("no_env", False)),
         assets=tuple(asset_policies),
+        policy=custom_policy,
     )
 
 

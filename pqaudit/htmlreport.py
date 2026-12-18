@@ -76,6 +76,37 @@ def render_html(report: AuditReport) -> str:
         if rows_html
         else '<tr><td colspan="6" class="empty">No cryptographic findings detected.</td></tr>'
     )
+    policy_section = ""
+    if report.policy_evaluation is not None:
+        pe = report.policy_evaluation
+        status_cls = "p-ok" if pe.passed else "p-p0"
+        status_lbl = "PASS" if pe.passed else "FAIL"
+        p_rows = "".join(
+            f'<tr><td><span class="badge {"p-p0" if item.severity == "deny" else "p-p2"}">'
+            f"{html.escape(item.severity.upper())}</span></td>"
+            f"<td><code>{html.escape(item.rule)}</code></td>"
+            f"<td><code>{html.escape(item.location)}</code></td>"
+            f"<td>{html.escape(item.primitive)}</td>"
+            f"<td>{html.escape(item.message)}</td></tr>"
+            for item in (*pe.violations, *pe.warnings)
+        )
+        p_table = (
+            f"<table><thead><tr><th>Severity</th><th>Rule</th><th>Asset</th><th>Primitive</th><th>Detail</th></tr></thead>"
+            f"<tbody>{p_rows}</tbody></table>"
+            if p_rows
+            else '<p class="meta">No policy violations or warnings.</p>'
+        )
+        policy_section = (
+            f'<section class="card" style="margin-top:18px">'
+            f'<h2 style="margin:0 0 8px;font-size:1.05rem">'
+            f'Compliance Policy: {html.escape(pe.policy_name)} '
+            f'<span class="badge {status_cls}">{status_lbl}</span></h2>'
+            f'<p class="meta" style="margin:0 0 12px">{html.escape(pe.authority)} &bull; '
+            f'Deadline: {html.escape(pe.deadline)} &bull; '
+            f'Violations: {len(pe.violations)} &bull; Warnings: {len(pe.warnings)}</p>'
+            f"{p_table}</section>"
+        )
+
     suppressed_section = ""
     if report.suppressed_findings:
         sup_rows = "".join(
@@ -198,6 +229,7 @@ def render_html(report: AuditReport) -> str:
       </tbody>
     </table>
   </section>
+  {policy_section}
   {suppressed_section}
 
   <footer>

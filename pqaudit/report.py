@@ -9,6 +9,7 @@ from typing import Any
 from . import AUDIT_SCHEMA_VERSION, ORGANIZATION, __version__
 from .agility import AgilityAssessment, compute_crypto_agility
 from .inventory import SuppressedFinding
+from .policy import PolicyEvaluation
 from .risk import Priority, RemediationItem, compute_readiness_score
 from .scan import ScanResult
 from .ssh import SSHProbeResult
@@ -25,6 +26,7 @@ class AuditReport:
     tls_probes: tuple[TLSProbeResult, ...] = ()
     ssh_probes: tuple[SSHProbeResult, ...] = ()
     suppressed_findings: tuple[SuppressedFinding, ...] = ()
+    policy_evaluation: PolicyEvaluation | None = None
 
     def summary_counts(self) -> dict[str, int]:
         counts = {p.value: 0 for p in Priority}
@@ -45,7 +47,7 @@ class AuditReport:
     def to_dict(self) -> dict[str, Any]:
         score, grade = self.readiness_score_and_grade()
         agility = self.crypto_agility()
-        return {
+        payload: dict[str, Any] = {
             "schema_version": AUDIT_SCHEMA_VERSION,
             "tool": "pqaudit",
             "organization": ORGANIZATION,
@@ -64,6 +66,9 @@ class AuditReport:
             "remediation_plan": [entry.to_dict() for entry in self.plan],
             "suppressed_findings": [s.to_dict() for s in self.suppressed_findings],
         }
+        if self.policy_evaluation is not None:
+            payload["policy"] = self.policy_evaluation.to_dict()
+        return payload
 
 
 def exceeds_fail_threshold(
@@ -147,6 +152,13 @@ def render_text(report: AuditReport) -> str:
     lines.append("")
     lines.append(f"Readiness Score: {score}/100 (Grade {grade})")
     lines.append(f"Crypto-Agility Score: {agility.score}/100 (Grade {agility.grade})")
+    if report.policy_evaluation is not None:
+        pe = report.policy_evaluation
+        status = "PASS" if pe.passed else "FAIL"
+        lines.append(
+            f"Compliance Policy: {pe.policy_name} [{status}] "
+            f"(violations={len(pe.violations)}, warnings={len(pe.warnings)}, deadline={pe.deadline})"
+        )
     lines.append(
         "Summary: "
         f"P0={counts['P0']}  P1={counts['P1']}  P2={counts['P2']}  "
@@ -186,6 +198,19 @@ def render_text(report: AuditReport) -> str:
         for sig in agility.signals:
             lines.append(f"  - [{sig.severity.upper()}] {sig.code} (-{sig.deduction}): {sig.summary}")
             lines.append(f"    Guidance: {sig.guidance}")
+
+    if report.policy_evaluation is not None:
+        pe = report.policy_evaluation
+        if pe.violations:
+            lines.append("")
+            lines.append(f"Policy Violations ({len(pe.violations)}):")
+            for v in pe.violations:
+                lines.append(f"  - [DENY] {v.rule} ({v.primitive} at {v.location}): {v.message}")
+        if pe.warnings:
+            lines.append("")
+            lines.append(f"Policy Warnings ({len(pe.warnings)}):")
+            for w in pe.warnings:
+                lines.append(f"  - [WARN] {w.rule} ({w.primitive} at {w.location}): {w.message}")
 
     if report.suppressed_findings:
         lines.append("")
@@ -283,6 +308,26 @@ def render_markdown(report: AuditReport) -> str:
         for sig in agility.signals:
             lines.append(f"  - [{sig.severity.upper()}] {sig.code} (-{sig.deduction}): {sig.summary}")
             lines.append(f"    Guidance: {sig.guidance}")
+
+    if report.policy_evaluation is not None:
+        pe = report.policy_evaluation
+        status = "PASS" if pe.passed else "FAIL"
+        lines.extend([
+            "",
+            f"## Compliance Policy: {pe.policy_name} ({status})",
+            "",
+            f"- **Authority:** {pe.authority}",
+            f"- **Deadline:** {pe.deadline}",
+            f"- **Violations:** {len(pe.violations)} | **Warnings:** {len(pe.warnings)}",
+        ])
+        if pe.violations:
+            lines.extend(["", "| Severity | Rule | Asset | Primitive | Message |", "|---|---|---|---|---|"])
+            for v in pe.violations:
+                lines.append(f"| **DENY** | `{v.rule}` | `{v.location}` | {v.primitive} | {v.message} |")
+        if pe.warnings:
+            lines.extend(["", "| Severity | Rule | Asset | Primitive | Message |", "|---|---|---|---|---|"])
+            for w in pe.warnings:
+                lines.append(f"| WARN | `{w.rule}` | `{w.location}` | {w.primitive} | {w.message} |")
 
     if report.suppressed_findings:
         lines.extend([

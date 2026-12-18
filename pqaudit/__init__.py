@@ -1,6 +1,6 @@
 """pqaudit: post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
 
-__version__ = "1.7.0"
+__version__ = "1.8.0"
 ORGANIZATION = "PostQuantum Commons"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
@@ -24,9 +24,34 @@ from .diff import (
     render_diff_text,
 )
 from .filescan import X509Info, parse_x509_der, parse_x509_metadata, scan_path
+from .fleet import (
+    ParsedTargets,
+    discover_ct_hosts,
+    extract_ct_hostnames,
+    load_targets_file,
+    parse_targets_text,
+)
 from .htmlreport import render_badge_svg, render_html
 from .inventory import DiscoveryItem, SuppressedFinding, extract_ignore_reason, make_discovery
 from .mcp import MCP_TOOLS, handle_mcp_request, serve_mcp_stdio
+from .pcap import (
+    PcapAnalysisResult,
+    PcapSSHFlow,
+    PcapTLSFlow,
+    audit_pcap_file,
+    is_supported_pcap_file,
+    parse_pcap_bytes,
+    scan_pcap_file,
+)
+from .policy import (
+    COMPLIANCE_POLICIES,
+    CustomPolicyRules,
+    PolicyEvaluation,
+    PolicyViolation,
+    evaluate_policy,
+    list_policies,
+    resolve_policy_id,
+)
 from .report import (
     AuditReport,
     exceeds_fail_threshold,
@@ -118,6 +143,25 @@ __all__ = [
     "compute_crypto_agility",
     "discover_from_sbom_dict",
     "enrich_sbom_file",
+    "ParsedTargets",
+    "parse_targets_text",
+    "load_targets_file",
+    "extract_ct_hostnames",
+    "discover_ct_hosts",
+    "PcapTLSFlow",
+    "PcapSSHFlow",
+    "PcapAnalysisResult",
+    "is_supported_pcap_file",
+    "parse_pcap_bytes",
+    "scan_pcap_file",
+    "audit_pcap_file",
+    "COMPLIANCE_POLICIES",
+    "CustomPolicyRules",
+    "PolicyViolation",
+    "PolicyEvaluation",
+    "resolve_policy_id",
+    "list_policies",
+    "evaluate_policy",
     "TLS_NAMED_GROUPS",
     "TLSProbeResult",
     "is_hybrid_pqc_group",
