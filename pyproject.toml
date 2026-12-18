@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pqaudit"
 dynamic = ["version"]
-description = "Zero-dependency post-quantum cryptography readiness auditor for source code, configs, keys, live TLS/STARTTLS, and SSHv2."
+description = "Zero-dependency post-quantum cryptography readiness auditor, Scoring v2 engine, compliance policy gate, config remediator, and AI/MCP security scanner."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -51,6 +51,7 @@ docs = ["mkdocs-material>=9.5"]
 Homepage = "https://techwithshadab.github.io/pqaudit/"
 Repository = "https://github.com/techwithshadab/pqaudit"
 Documentation = "https://techwithshadab.github.io/pqaudit/"
+Wiki = "https://github.com/techwithshadab/pqaudit/wiki"
 Changelog = "https://github.com/techwithshadab/pqaudit/blob/main/CHANGELOG.md"
 Issues = "https://github.com/techwithshadab/pqaudit/issues"
 
