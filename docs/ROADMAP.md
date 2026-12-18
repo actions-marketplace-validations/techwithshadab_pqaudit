@@ -51,11 +51,11 @@ Benchmarked against enterprise PQC security suites (IBM Guardium Quantum Safe / 
 - [x] **SBOM-to-CBOM enrichment (`pqaudit enrich-sbom`)**: ingest an existing CycloneDX or SPDX SBOM JSON and output an enriched CycloneDX 1.6 CBOM with PQC exposure and Mosca HNDL risk scores.
 - [x] **Inline finding suppression with audit trail**: support `# pqaudit: ignore reason="..."` and report suppressed findings separately in JSON/HTML/text/Markdown for auditor sign-off.
 
-### Milestone B: Cloud KMS, Kubernetes PKI, and Container / Archive Scanning (`v1.7.0`)
+### Milestone B: Cloud KMS, Kubernetes PKI, and Container / Archive Scanning (`v1.7.0`, In PR)
 **Goal:** Match cloud-native cryptographic discovery across AWS, GCP, Azure, Kubernetes, and build artifacts.
-- [ ] **Deep Cloud KMS & PKI IaC rules**: parse Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `google_kms_crypto_key`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML, and Kubernetes `cert-manager` (`Certificate`, `Issuer`, `ClusterIssuer`) manifests for RSA/ECC key specs, classical TLS policies, and long certificate lifetimes.
-- [ ] **Zero-dep archive, JAR, wheel, and OCI container tarball scanner** (stdlib `zipfile` / `tarfile`): inspect `.jar`, `.war`, `.whl`, `.zip`, and `docker save` `.tar` layers for embedded X.509 certificates, Java keystores/PEMs, weak OpenSSL/BouncyCastle versions, and DER algorithm OIDs.
-- [ ] **Crypto-agility scoring**: flag hardcoded algorithms, pinned leaf certificates, missing TLS 1.3 support, and non-configurable cipher suites that block rapid algorithm rotation.
+- [x] **Deep Cloud KMS & PKI IaC rules**: parse Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `aws_cloudfront_distribution`, `google_kms_crypto_key`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML, and Kubernetes `cert-manager` (`Certificate`) manifests for RSA/ECC key specs, classical TLS policies, and long certificate lifetimes.
+- [x] **Zero-dep archive, JAR, wheel, and OCI container tarball scanner** (stdlib `zipfile` / `tarfile`): inspect `.jar`, `.war`, `.whl`, `.zip`, and `docker save` `.tar` layers for embedded X.509 certificates, keys, BouncyCastle/wheel metadata, embedded server configs, and crypto shared libraries.
+- [x] **Crypto-agility scoring**: compute a `0-100` (`A-F`) Crypto-Agility Score flagging hardcoded algorithms, pinned leaf certificates (`Public-Key-Pins` / `pin-sha256`), primitive sprawl, unmanaged/long-lived certs, missing TLS 1.3/hybrid KEX, and ML-KEM middlebox drops.
 
 ### Milestone C: Fleet Discovery, Passive PCAP Inspection, and Compliance Policies (`v1.8.0`)
 **Goal:** Scale from single repositories and single hosts to organization-wide cryptographic posture management.

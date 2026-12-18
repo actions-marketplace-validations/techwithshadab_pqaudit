@@ -9,7 +9,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_public_api_exports_and_versions():
-    assert pqaudit.__version__ == "1.6.0"
+    assert pqaudit.__version__ == "1.7.0"
     assert pqaudit.ORGANIZATION == "PostQuantum Commons"
     assert pqaudit.AUDIT_SCHEMA_VERSION == "1.0.0"
     assert pqaudit.DIFF_SCHEMA_VERSION == "1.0.0"
@@ -90,6 +90,8 @@ def test_versioned_schemas_match_generated_outputs():
 def test_documentation_and_playbooks_present():
     required_docs = [
         REPO_ROOT / "CONTRIBUTING.md",
+        REPO_ROOT / "CLA.md",
+        REPO_ROOT / "NOTICE",
         REPO_ROOT / "CODE_OF_CONDUCT.md",
         REPO_ROOT / "SECURITY.md",
         REPO_ROOT / "CHANGELOG.md",

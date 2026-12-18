@@ -3,6 +3,15 @@
 All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-18
+### Changed
+- Relicensed from MPL-2.0 to **Apache License 2.0 (`Apache-2.0`)** with `NOTICE` attribution/trademark reservation and a Contributor License Agreement (`CLA.md`) to maximize enterprise adoption, grant eligibility, and IP clarity.
+
+### Added
+- **Deep Cloud KMS, CloudFormation, and Kubernetes PKI scanners** (`pqaudit/cloudscan.py`): inspects Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `aws_cloudfront_distribution`, `google_kms_crypto_key` including GCP native `PQ_SIGN_ML_DSA`/`SLH_DSA`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML templates, and Kubernetes `cert-manager` `Certificate` manifests (including long-lived `>365d` cert alerts and `<2048`-bit RSA `P0` escalation).
+- **Zero-dependency archive, JAR, wheel, and OCI container tarball scanner** (`pqaudit/archivescan.py`): uses stdlib `zipfile` and `tarfile` with zip-bomb bounds and nested OCI layer traversal to inspect `.jar`, `.war`, `.whl`, `.zip`, `.tar`, and `.tar.gz` artifacts for embedded X.509 DER/PEM certs, SSH/PKCS#8 keys, BouncyCastle/wheel metadata, embedded server configs, and `libssl`/`liboqs`/`libsecp256k1` shared libraries.
+- **Crypto-Agility Score (`0-100 / A-F`) and anti-pattern detection** (`pqaudit/agility.py`): evaluates rotation readiness across hardcoded code crypto, hardcoded public-key pinning (`Public-Key-Pins` / `pin-sha256` / `CertificatePinner.Builder`), primitive sprawl, long-lived/unmanaged certs, classical-only transport, and ML-KEM middlebox drops, surfaced across JSON, text, Markdown, and HTML reports.
+
 ## [1.6.0] - 2026-12-18
 ### Added
 - **Pure-stdlib Python AST semantic analyzer** (`pqaudit/astscan.py`): handles import aliasing, multi-line calls, exact RSA key-size extraction (`RSA < 2048` bits escalated to `P0` per NIST SP 800-131A), `SECP256K1` curve detection, 16-byte `AES-128` literal detection, `usedforsecurity=False` confidence downgrading, and `confidence` (`high` / `medium` / `low`) on every `DiscoveryItem`.

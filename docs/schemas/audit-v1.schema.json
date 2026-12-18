@@ -27,6 +27,15 @@
         "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F"] }
       }
     },
+    "crypto_agility": {
+      "type": "object",
+      "required": ["score", "grade", "signals"],
+      "properties": {
+        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F"] },
+        "signals": { "type": "array", "items": { "type": "object" } }
+      }
+    },
     "parameters": {
       "type": "object",
       "required": ["data_lifetime_years", "quantum_horizon_years", "scanned_paths"],

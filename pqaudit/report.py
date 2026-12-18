@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from . import AUDIT_SCHEMA_VERSION, ORGANIZATION, __version__
+from .agility import AgilityAssessment, compute_crypto_agility
 from .inventory import SuppressedFinding
 from .risk import Priority, RemediationItem, compute_readiness_score
 from .scan import ScanResult
@@ -34,14 +35,23 @@ class AuditReport:
     def readiness_score_and_grade(self) -> tuple[int, str]:
         return compute_readiness_score(self.plan)
 
+    def crypto_agility(self) -> AgilityAssessment:
+        return compute_crypto_agility(
+            self.plan,
+            tls_probes=self.tls_probes,
+            ssh_probes=self.ssh_probes,
+        )
+
     def to_dict(self) -> dict[str, Any]:
         score, grade = self.readiness_score_and_grade()
+        agility = self.crypto_agility()
         return {
             "schema_version": AUDIT_SCHEMA_VERSION,
             "tool": "pqaudit",
             "organization": ORGANIZATION,
             "version": __version__,
             "readiness": {"score": score, "grade": grade},
+            "crypto_agility": agility.to_dict(),
             "parameters": {
                 "data_lifetime_years": self.data_lifetime_years,
                 "quantum_horizon_years": self.quantum_horizon_years,
@@ -133,8 +143,10 @@ def render_text(report: AuditReport) -> str:
             )
 
     score, grade = report.readiness_score_and_grade()
+    agility = report.crypto_agility()
     lines.append("")
     lines.append(f"Readiness Score: {score}/100 (Grade {grade})")
+    lines.append(f"Crypto-Agility Score: {agility.score}/100 (Grade {agility.grade})")
     lines.append(
         "Summary: "
         f"P0={counts['P0']}  P1={counts['P1']}  P2={counts['P2']}  "
@@ -167,6 +179,13 @@ def render_text(report: AuditReport) -> str:
         for entry in acceptable:
             d = entry.item
             lines.append(f"  - {d.finding.primitive} at {d.location} ({d.detail})")
+
+    if agility.signals:
+        lines.append("")
+        lines.append(f"Crypto-Agility Signals ({len(agility.signals)}):")
+        for sig in agility.signals:
+            lines.append(f"  - [{sig.severity.upper()}] {sig.code} (-{sig.deduction}): {sig.summary}")
+            lines.append(f"    Guidance: {sig.guidance}")
 
     if report.suppressed_findings:
         lines.append("")
@@ -210,11 +229,13 @@ def render_markdown(report: AuditReport) -> str:
         lines.append(f"- **SSH endpoints:** {ssh_summary}")
 
     score, grade = report.readiness_score_and_grade()
+    agility = report.crypto_agility()
     lines.extend([
         "",
         "## Executive Summary",
         "",
         f"**Post-Quantum Readiness Score:** `{score}/100` (**Grade {grade}**)",
+        f"**Crypto-Agility Score:** `{agility.score}/100` (**Grade {agility.grade}**)",
         "",
         "| Priority | Count | Meaning |",
         "|---|---:|---|",
@@ -255,6 +276,13 @@ def render_markdown(report: AuditReport) -> str:
         for entry in acceptable:
             d = entry.item
             lines.append(f"- **{d.finding.primitive}** (`{d.location}`): {d.detail}")
+
+    if agility.signals:
+        lines.append("")
+        lines.append(f"Crypto-Agility Signals ({len(agility.signals)}):")
+        for sig in agility.signals:
+            lines.append(f"  - [{sig.severity.upper()}] {sig.code} (-{sig.deduction}): {sig.summary}")
+            lines.append(f"    Guidance: {sig.guidance}")
 
     if report.suppressed_findings:
         lines.extend([

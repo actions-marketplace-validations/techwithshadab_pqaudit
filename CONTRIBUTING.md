@@ -53,7 +53,7 @@ Use one of our structured [Issue Templates](.github/ISSUE_TEMPLATE/):
    - Clean wheel/sdist build & zero-runtime-dependency check
    - `pqaudit` self-audit (`--fail-on p0`) & SARIF validity
    - PR title lint & checklist verification
-4. **Maintainer approval required**: `main` is branch-protected. No pull request may be merged without CODEOWNER approval (`@techwithshadab`) and passing CI checks.
+4. **Maintainer approval & CLA required**: `main` is branch-protected. No pull request may be merged without CODEOWNER approval (`@techwithshadab`), passing CI checks, and contributor agreement to [`CLA.md`](CLA.md).
 
 ---
 

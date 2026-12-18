@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import struct
 
+from .archivescan import is_supported_archive_file, scan_archive_file
+from .cloudscan import is_supported_cloud_file, scan_cloud_text
 from .codescan import is_supported_code_file, is_test_source_path, scan_source_text
 from .configs import is_supported_config_file, scan_config_text
 from .inventory import DiscoveryItem, SuppressedFinding, make_discovery
@@ -965,9 +967,15 @@ def scan_path(
             )
         )
         is_infra_config = not in_test_path and is_supported_config_file(file_path)
+        is_cloud_iac = not in_test_path and is_supported_cloud_file(file_path)
+        is_archive = not in_test_path and is_supported_archive_file(file_path)
         is_code = include_code and not in_test_path and is_supported_code_file(file_path)
 
-        if not (is_manifest or is_lockfile or is_key_or_cert or is_infra_config or is_code):
+        if is_archive:
+            items.extend(scan_archive_file(file_path, rel_str))
+            continue
+
+        if not (is_manifest or is_lockfile or is_key_or_cert or is_infra_config or is_cloud_iac or is_code):
             continue
 
         try:
@@ -977,6 +985,9 @@ def scan_path(
 
         if is_infra_config:
             items.extend(scan_config_text(file_path, text, rel_str))
+
+        if is_cloud_iac:
+            items.extend(scan_cloud_text(file_path, text, rel_str))
 
         if is_code:
             items.extend(scan_source_text(file_path, text, rel_str, suppressed_out=suppressed_out))

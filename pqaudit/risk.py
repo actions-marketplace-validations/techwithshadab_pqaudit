@@ -101,8 +101,10 @@ def _estimate_effort(item: DiscoveryItem) -> Effort:
         return Effort.MEDIUM
     if item.location == "python:ssl":
         return Effort.LOW
-    if item.source in ("environment", "manifest", "lockfile", "sbom"):
+    if item.source in ("environment", "manifest", "lockfile", "sbom", "archive"):
         return Effort.HIGH
+    if item.source in ("cloud_iac", "k8s_pki"):
+        return Effort.LOW
     return Effort.MEDIUM
 
 
