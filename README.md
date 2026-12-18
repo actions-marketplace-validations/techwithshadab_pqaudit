@@ -1,18 +1,19 @@
 <div align="center">
 
-# `pqcheck`
+# `pqaudit` (`pqcheck`)
 
 **Post-Quantum Readiness Auditing for Small Organisations, by PostQuantum Commons**
 
+[![PyPI](https://img.shields.io/pypi/v/pqaudit)](https://pypi.org/project/pqaudit/)
 [![CI](https://github.com/techwithshadab/pqcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqcheck/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Dependencies: Zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a)](pyproject.toml)
-[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-orange)](LICENSE)
-[![Standards: NIST FIPS 203/204/205 & CNSA 2.0](https://img.shields.io/badge/standards-NIST%20PQC%20%26%20CNSA%202.0-2563eb)](docs/PQC_STANDARDS_LOG.md)
+[![Dependencies: Zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a)](https://github.com/techwithshadab/pqcheck/blob/main/pyproject.toml)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-orange)](https://github.com/techwithshadab/pqcheck/blob/main/LICENSE)
+[![Standards: NIST FIPS 203/204/205 & CNSA 2.0](https://img.shields.io/badge/standards-NIST%20PQC%20%26%20CNSA%202.0-2563eb)](https://github.com/techwithshadab/pqcheck/blob/main/docs/PQC_STANDARDS_LOG.md)
 
 *Discover what cryptography you run, weight Harvest-Now-Decrypt-Later (HNDL) exposure against NIST & NSA CNSA 2.0 standards, and ship a prioritised remediation plan in under a second.*
 
-[Quick Start](#quick-start) · [Output Formats](#output-formats--integrations) · [Readiness Scoring](#how-the-readiness-score-works) · [PQC Standards Log](docs/PQC_STANDARDS_LOG.md) · [OSS Benchmark](docs/reports/oss-benchmark-2026.md) · [Playbooks](docs/playbooks/) · [Contributing](CONTRIBUTING.md)
+[Quick Start](#quick-start) · [Output Formats](#output-formats--integrations) · [Readiness Scoring](#how-the-readiness-score-works) · [PQC Standards Log](https://github.com/techwithshadab/pqcheck/blob/main/docs/PQC_STANDARDS_LOG.md) · [OSS Benchmark](https://github.com/techwithshadab/pqcheck/blob/main/docs/reports/oss-benchmark-2026.md) · [Playbooks](https://github.com/techwithshadab/pqcheck/tree/main/docs/playbooks) · [Contributing](https://github.com/techwithshadab/pqcheck/blob/main/CONTRIBUTING.md)
 
 </div>
 
@@ -25,7 +26,7 @@ Most post-quantum migration tooling is built for enterprises with a dedicated cr
 `pqcheck` answers three questions honestly, with **zero external runtime dependencies**:
 
 1. **What cryptography am I actually using?** Source code across **11 programming languages + IaC** (Python, JS/TS, Go, C/C++, Rust, C#/.NET, Java/Kotlin, Solidity, PHP, Ruby, Swift, Terraform, YAML/Envoy/K8s), live TLS endpoints, X.509 certificates, SSH & PKCS#8 keys, server/DB configs (`sshd_config`, `nginx.conf`, `Caddyfile`, Apache, HAProxy, PostgreSQL), and dependency manifests across 9 ecosystems.
-2. **How exposed is it?** Classified against finalised **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, weighted by **Mosca's Theorem** ($X + Y \ge Z$).
+2. **How exposed is it?** Classified against finalised **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, weighted by **Mosca's Theorem** (`X + Y >= Z`).
 3. **What do I do first?** A ranked, small-org costed remediation plan (`P0`-`P3` + Readiness Score `0-100 / Grade A-F`), CycloneDX 1.6 CBOM, GitHub Code Scanning SARIF, executive HTML report, and quarter-over-quarter burn-down diffs.
 
 ```mermaid
@@ -39,11 +40,13 @@ flowchart LR
 
 ## Quick Start
 
-Requires **Python 3.10+** (pure standard library, zero `pip` dependency bloat).
+Requires **Python 3.10+** (pure standard library, zero `pip` dependency bloat). Installing `pqaudit` provides both the `pqaudit` and `pqcheck` CLI commands (plus legacy `qrc`).
 
 ```bash
-pip install -e .
-# Or run directly without installing:
+pip install pqaudit
+# Or with pipx / uv:
+pipx install pqaudit
+# Or run from source without installing:
 python3 -m pqcheck --version
 ```
 
@@ -137,7 +140,7 @@ repos:
 
 ## NIST & NSA CNSA 2.0 Migration Summary
 
-See the living, dated **[PQC Standards & Guidance Log](docs/PQC_STANDARDS_LOG.md)** (or run `pqcheck standards`) for full citations and timelines.
+See the living, dated **[PQC Standards & Guidance Log](https://github.com/techwithshadab/pqcheck/blob/main/docs/PQC_STANDARDS_LOG.md)** (or run `pqcheck standards`) for full citations and timelines.
 
 | In Use Today | Quantum Exposure | NIST / IETF Target | NSA CNSA 2.0 Target |
 |---|---|---|---|
@@ -165,12 +168,12 @@ See the living, dated **[PQC Standards & Guidance Log](docs/PQC_STANDARDS_LOG.md
 
 `pqcheck` calculates a **0-100 Post-Quantum Readiness Score** and **A-F Letter Grade** so both engineers and non-technical leadership can track migration progress without getting overwhelmed by raw finding counts.
 
-### Step 1: Prioritise Each Finding via Mosca's Theorem ($X + Y \ge Z$)
+### Step 1: Prioritise Each Finding via Mosca's Theorem (`X + Y >= Z`)
 
 Each discovered asset is weighted by:
-- **$X$ (`data_lifetime_years`)**: how long the protected data must remain confidential (configurable globally or per-asset in `pqcheck.toml`, default `5` years),
-- **$Y$ (`migration_years`)**: estimated small-org migration effort (`0.25y` Low, `0.75y` Medium, `1.5y` High),
-- **$Z$ (`quantum_horizon_years`)**: estimated years to a cryptographically relevant quantum computer (default `10` years).
+- **`X` (`data_lifetime_years`)**: how long the protected data must remain confidential (configurable globally or per-asset in `pqcheck.toml`, default `5` years),
+- **`Y` (`migration_years`)**: estimated small-org migration effort (`0.25y` Low, `0.75y` Medium, `1.5y` High),
+- **`Z` (`quantum_horizon_years`)**: estimated years to a cryptographically relevant quantum computer (default `10` years).
 
 | Priority | When Assigned |
 |---|---|
@@ -194,13 +197,13 @@ Starting from **100**, `pqcheck` scores by **distinct `(priority, primitive)` ri
 | **PQC adoption credit** | **`+8`** when at least one NIST PQC or hybrid primitive is present and `P0 == 0` | max `100` |
 
 **Grade Bands:** **A** (`90-100`) · **B** (`75-89`) · **C** (`60-74`) · **D** (`40-59`) · **F** (`0-39`).  
-Full cryptographic assumptions and review notes live in [docs/CRYPTO_METHODOLOGY.md](docs/CRYPTO_METHODOLOGY.md).
+Full cryptographic assumptions and review notes live in [docs/CRYPTO_METHODOLOGY.md](https://github.com/techwithshadab/pqcheck/blob/main/docs/CRYPTO_METHODOLOGY.md).
 
 ---
 
 ## Real-World OSS Benchmark (11 Repositories)
 
-Audited across 11 flagship organisations and core infrastructure packages in **0.23-2.18 seconds each** (`pqcheck v1.4.0`, `X = 10y`, `Z = 10y`). Full 11-repo results, per-project findings, and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](docs/reports/oss-benchmark-2026.md)**.
+Audited across 11 flagship organisations and core infrastructure packages in **0.23-2.18 seconds each** (`pqcheck v1.4.0`, `X = 10y`, `Z = 10y`). Full 11-repo results, per-project findings, and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](https://github.com/techwithshadab/pqcheck/blob/main/docs/reports/oss-benchmark-2026.md)**.
 
 | Project | Repository | Languages | Score | P0 | P1 | P2 | OK (PQC) | Key Signal |
 |---|---|---|---:|---:|---:|---:|---:|---|
@@ -220,23 +223,23 @@ Audited across 11 flagship organisations and core infrastructure packages in **0
 
 ## Documentation
 
-- [PQC Standards & Guidance Log (NIST / NSA CNSA 2.0 / IETF / NCSC / BSI)](docs/PQC_STANDARDS_LOG.md)
-- [Product Roadmap](docs/ROADMAP.md)
-- [Public Python API & Versioned JSON/CBOM Schemas](docs/API.md)
-- [Cryptographic Classification & Mosca HNDL Methodology](docs/CRYPTO_METHODOLOGY.md)
-- [Small-Organisation Migration Playbooks](docs/playbooks/) (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
-- [2026 Open-Source Benchmark Report (11 Flagship & Infrastructure Repositories)](docs/reports/oss-benchmark-2026.md)
+- [PQC Standards & Guidance Log (NIST / NSA CNSA 2.0 / IETF / NCSC / BSI)](https://github.com/techwithshadab/pqcheck/blob/main/docs/PQC_STANDARDS_LOG.md)
+- [Product Roadmap](https://github.com/techwithshadab/pqcheck/blob/main/docs/ROADMAP.md)
+- [Public Python API & Versioned JSON/CBOM Schemas](https://github.com/techwithshadab/pqcheck/blob/main/docs/API.md)
+- [Cryptographic Classification & Mosca HNDL Methodology](https://github.com/techwithshadab/pqcheck/blob/main/docs/CRYPTO_METHODOLOGY.md)
+- [Small-Organisation Migration Playbooks](https://github.com/techwithshadab/pqcheck/tree/main/docs/playbooks) (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
+- [2026 Open-Source Benchmark Report (11 Flagship & Infrastructure Repositories)](https://github.com/techwithshadab/pqcheck/blob/main/docs/reports/oss-benchmark-2026.md)
 
 ---
 
 ## Community, Governance & Security
 
-- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR conventions, and how to propose new cryptographic rules or scanners.
-- **Code of Conduct:** See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-- **Security Policy:** See [SECURITY.md](SECURITY.md) for responsible vulnerability disclosure and our no-private-key-leakage guarantee.
-- **Changelog:** See [CHANGELOG.md](CHANGELOG.md).
-- **Backwards Compatibility:** Legacy `qrc` CLI commands, `import qrc`, `qrc.toml`, and `# qrc: ignore` remain supported as aliases to `pqcheck`.
+- **Contributing:** See [CONTRIBUTING.md](https://github.com/techwithshadab/pqcheck/blob/main/CONTRIBUTING.md) for dev setup, PR conventions, and how to propose new cryptographic rules or scanners.
+- **Code of Conduct:** See [CODE_OF_CONDUCT.md](https://github.com/techwithshadab/pqcheck/blob/main/CODE_OF_CONDUCT.md).
+- **Security Policy:** See [SECURITY.md](https://github.com/techwithshadab/pqcheck/blob/main/SECURITY.md) for responsible vulnerability disclosure and our no-private-key-leakage guarantee.
+- **Changelog:** See [CHANGELOG.md](https://github.com/techwithshadab/pqcheck/blob/main/CHANGELOG.md).
+- **Backwards Compatibility:** Installing `pqaudit` provides `pqaudit`, `pqcheck`, and legacy `qrc` CLI commands, plus `import pqcheck` / `import qrc`, `pqcheck.toml` / `qrc.toml`, and `# pqcheck: ignore` / `# qrc: ignore`.
 
 ## Licence
 
-Mozilla Public License 2.0 (**MPL-2.0**). See [LICENSE](LICENSE).
+Mozilla Public License 2.0 (**MPL-2.0**). See [LICENSE](https://github.com/techwithshadab/pqcheck/blob/main/LICENSE).

@@ -3,25 +3,43 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pqcheck"
+name = "pqaudit"
 dynamic = ["version"]
-description = "Post-quantum readiness auditing for small organisations, by PostQuantum Commons."
+description = "Zero-dependency post-quantum readiness auditing for code, configs, live TLS/STARTTLS, and SSHv2 (PostQuantum Commons)."
 readme = "README.md"
 license = "MPL-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "PostQuantum Commons" }]
-keywords = ["post-quantum", "cryptography", "pqc", "nist", "cbom", "sarif", "security", "audit"]
+keywords = [
+    "post-quantum",
+    "cryptography",
+    "pqc",
+    "ml-kem",
+    "ml-dsa",
+    "nist",
+    "cnsa",
+    "cbom",
+    "sarif",
+    "mcp",
+    "security",
+    "audit",
+]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
-    "Intended Audience :: System Administrators",
     "Intended Audience :: Developers",
-    "Programming Language :: Python :: 3",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Security :: Cryptography",
+    "Topic :: Software Development :: Quality Assurance",
+    "Typing :: Typed",
 ]
 dependencies = []
 
@@ -31,10 +49,12 @@ dev = ["pytest>=8.0"]
 [project.urls]
 Homepage = "https://github.com/techwithshadab/pqcheck"
 Repository = "https://github.com/techwithshadab/pqcheck"
-Issues = "https://github.com/techwithshadab/pqcheck/issues"
 Documentation = "https://github.com/techwithshadab/pqcheck/tree/main/docs"
+Changelog = "https://github.com/techwithshadab/pqcheck/blob/main/CHANGELOG.md"
+Issues = "https://github.com/techwithshadab/pqcheck/issues"
 
 [project.scripts]
+pqaudit = "pqcheck.cli:main"
 pqcheck = "pqcheck.cli:main"
 qrc = "pqcheck.cli:main"
 
@@ -43,6 +63,9 @@ version = { attr = "pqcheck.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["pqcheck*", "qrc*"]
+
+[tool.setuptools.package-data]
+pqcheck = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
