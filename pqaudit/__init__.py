@@ -1,11 +1,17 @@
 """pqaudit: post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
 
-__version__ = "2.0.0"
+__version__ = "1.0.0"
 ORGANIZATION = "PostQuantum Commons"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
 CBOM_SPEC_VERSION = "1.6"
 
+from .aiscan import (
+    extract_mcp_remote_hosts,
+    is_mcp_config_file,
+    is_supported_ai_file,
+    scan_ai_text,
+)
 from .aggregate import (
     PortfolioReport,
     PortfolioRepoSummary,
@@ -72,20 +78,40 @@ from .remediate import (
     generate_remediation_patches,
 )
 from .report import (
+    REPORT_VIEWS,
     AuditReport,
     exceeds_fail_threshold,
     fails_pq_kex_policy,
+    render_agent_json,
     render_json,
     render_markdown,
     render_text,
 )
 from .risk import (
+    ORG_PROFILES,
+    TARGET_TYPES,
+    CoverageAssessment,
+    DataTier,
     Effort,
+    MaturityAssessment,
+    OrgProfile,
     Priority,
+    QubitTier,
+    QuickWinSimulation,
+    ReadinessAssessment,
     RemediationItem,
+    ScoreWaterfallStep,
+    UsageRole,
     assess_item,
     build_remediation_plan,
+    compute_readiness_assessment,
     compute_readiness_score,
+    compute_what_if_quick_wins,
+    filter_plan_by_confidence,
+    resolve_data_tier,
+    resolve_org_profile,
+    resolve_target_type,
+    resolve_usage_role,
 )
 from .sarif import build_sarif, render_sarif
 from .sbom import discover_from_sbom_dict, enrich_sbom_file
@@ -218,16 +244,40 @@ __all__ = [
     "serve_mcp_stdio",
     "Effort",
     "Priority",
+    "UsageRole",
+    "QubitTier",
+    "DataTier",
+    "OrgProfile",
+    "ORG_PROFILES",
+    "TARGET_TYPES",
+    "resolve_org_profile",
+    "resolve_target_type",
+    "resolve_data_tier",
+    "resolve_usage_role",
     "RemediationItem",
+    "ScoreWaterfallStep",
+    "QuickWinSimulation",
+    "CoverageAssessment",
+    "MaturityAssessment",
+    "ReadinessAssessment",
     "assess_item",
     "build_remediation_plan",
+    "filter_plan_by_confidence",
+    "compute_readiness_assessment",
     "compute_readiness_score",
+    "compute_what_if_quick_wins",
+    "REPORT_VIEWS",
     "AuditReport",
     "exceeds_fail_threshold",
     "fails_pq_kex_policy",
     "render_text",
     "render_markdown",
     "render_json",
+    "render_agent_json",
+    "is_mcp_config_file",
+    "is_supported_ai_file",
+    "scan_ai_text",
+    "extract_mcp_remote_hosts",
     "render_html",
     "render_badge_svg",
     "build_cbom",

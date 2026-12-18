@@ -71,7 +71,7 @@ inputs:
     required: false
     default: "3.12"
   pqaudit-version:
-    description: "PyPI version specifier for pqaudit (e.g. '==2.0.0' or empty for latest)"
+    description: "PyPI version specifier for pqaudit (e.g. '==1.0.0' or empty for latest)"
     required: false
     default: ""
 
@@ -217,10 +217,10 @@ runs:
         summary = data.get("summary", {})
         policy = data.get("policy")
 
-        r_score = readiness.get("score", 0)
-        r_grade = readiness.get("grade", "F")
-        a_score = agility.get("score", 0)
-        a_grade = agility.get("grade", "F")
+        r_score = readiness.get("score")
+        r_grade = readiness.get("grade", "N/A")
+        a_score = agility.get("score")
+        a_grade = agility.get("grade", "N/A")
         p0 = summary.get("P0", 0)
         p1 = summary.get("P1", 0)
         p2 = summary.get("P2", 0)
@@ -228,12 +228,15 @@ runs:
         ok = summary.get("OK", 0)
         pol_status = "none" if policy is None else ("true" if policy.get("passed") else "false")
 
+        r_display = "N/A (Unverified)" if r_score is None else f"{r_score}/100 (**Grade {r_grade}**)"
+        a_display = "N/A (Unverified)" if a_score is None else f"{a_score}/100 (**Grade {a_grade}**)"
+
         gh_out = os.environ.get("GITHUB_OUTPUT")
         if gh_out:
             with open(gh_out, "a", encoding="utf-8") as fh:
-                fh.write(f"readiness_score={r_score}\n")
+                fh.write(f"readiness_score={'' if r_score is None else r_score}\n")
                 fh.write(f"readiness_grade={r_grade}\n")
-                fh.write(f"agility_score={a_score}\n")
+                fh.write(f"agility_score={'' if a_score is None else a_score}\n")
                 fh.write(f"agility_grade={a_grade}\n")
                 fh.write(f"p0_count={p0}\n")
                 fh.write(f"p1_count={p1}\n")
@@ -243,15 +246,13 @@ runs:
 
         delta_line = ""
         if baseline and pathlib.Path(baseline).is_file():
-            base_data = json.loads(pathlib.Path(baseline).read_text(encoding="utf-8"))
-            base_score = base_data.get("readiness", {}).get("score", r_score)
             diff_res = diff_report_files(baseline, json_path)
-            delta = r_score - base_score
+            delta_txt = "N/A" if diff_res.readiness_delta is None else f"{diff_res.readiness_delta:+d}"
             delta_line = (
-                f"\n- **Baseline Delta:** Readiness `{delta:+d}` | "
-                f"New: `{len(diff_res.new_findings)}` | "
-                f"Resolved: `{len(diff_res.resolved_findings)}` | "
-                f"Worsened: `{len(diff_res.worsened_findings)}`"
+                f"\n- **Baseline Delta:** Readiness `{delta_txt}` | "
+                f"New: `{len(diff_res.added)}` | "
+                f"Resolved: `{len(diff_res.resolved)}` | "
+                f"Worsened: `{len(diff_res.regressed)}`"
             )
 
         pol_line = ""
@@ -265,8 +266,8 @@ runs:
         comment = (
             "<!-- pqaudit-pr-comment -->\n"
             "## Post-Quantum Readiness Audit (`pqaudit`)\n\n"
-            f"- **Readiness Score:** `{r_score}/100` (**Grade {r_grade}**)\n"
-            f"- **Crypto-Agility Score:** `{a_score}/100` (**Grade {a_grade}**)"
+            f"- **Readiness Score:** {r_display}\n"
+            f"- **Crypto-Agility Score:** {a_display}"
             f"{pol_line}{delta_line}\n\n"
             "| P0 | P1 | P2 | P3 | OK |\n"
             "|---:|---:|---:|---:|---:|\n"

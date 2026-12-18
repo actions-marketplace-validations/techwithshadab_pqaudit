@@ -157,6 +157,15 @@ _RULES: dict[str, Finding] = {
         "RFC 2144 (legacy)",
         "prohibited",
     ),
+    "plaintext-transport": Finding(
+        "Plaintext / Unverified Transport",
+        Exposure.CLASSICALLY_BROKEN,
+        "TLS 1.3 with hybrid X25519MLKEM768",
+        "Unencrypted HTTP or disabled TLS certificate verification exposes data and credentials to immediate passive interception and active MITM attacks.",
+        Category.KEY_EXCHANGE,
+        "NIST SP 800-52 Rev. 2 (TLS required)",
+        "prohibited",
+    ),
     # --- Public-key primitives broken by Shor's algorithm ---
     "rsa": Finding(
         "RSA",
@@ -947,6 +956,9 @@ _ALIASES: dict[str, str] = {
     "secp384r1mlkem1024": "x25519mlkem768",
     "mlkem768x25519-sha256": "x25519mlkem768",
     "sntrup761x25519-sha512": "x25519mlkem768",
+    "plaintext": "plaintext-transport",
+    "http-unencrypted": "plaintext-transport",
+    "unverified-tls": "plaintext-transport",
 }
 
 

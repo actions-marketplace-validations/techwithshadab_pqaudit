@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import struct
 
+from .aiscan import is_supported_ai_file, scan_ai_text
 from .archivescan import is_supported_archive_file, scan_archive_file
 from .cloudscan import is_supported_cloud_file, scan_cloud_text
 from .codescan import is_supported_code_file, is_test_source_path, scan_source_text
@@ -970,12 +971,13 @@ def scan_path(
         is_cloud_iac = not in_test_path and is_supported_cloud_file(file_path)
         is_archive = not in_test_path and is_supported_archive_file(file_path)
         is_code = include_code and not in_test_path and is_supported_code_file(file_path)
+        is_ai = not in_test_path and is_supported_ai_file(file_path)
 
         if is_archive:
             items.extend(scan_archive_file(file_path, rel_str))
             continue
 
-        if not (is_manifest or is_lockfile or is_key_or_cert or is_infra_config or is_cloud_iac or is_code):
+        if not (is_manifest or is_lockfile or is_key_or_cert or is_infra_config or is_cloud_iac or is_code or is_ai):
             continue
 
         try:
@@ -991,6 +993,9 @@ def scan_path(
 
         if is_code:
             items.extend(scan_source_text(file_path, text, rel_str, suppressed_out=suppressed_out))
+
+        if is_ai:
+            items.extend(scan_ai_text(text, rel_str, suppressed_out=suppressed_out))
 
         if lower_name in ("uv.lock", "poetry.lock"):
             items.extend(_parse_python_lockfile(file_path, text, base))

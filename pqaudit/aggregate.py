@@ -46,9 +46,9 @@ class PortfolioRepoSummary:
 
     name: str
     source_file: str
-    readiness_score: int
+    readiness_score: int | None
     readiness_grade: str
-    agility_score: int
+    agility_score: int | None
     agility_grade: str
     p0: int
     p1: int
@@ -203,12 +203,14 @@ def _normalize_single_report(
         raise ValueError(f"Unsupported JSON report structure in {source_file}")
 
     readiness = payload.get("readiness") or {}
-    r_score = int(readiness.get("score", 100))
-    r_grade = str(readiness.get("grade") or _grade_for_score(r_score))
+    r_score_raw = readiness.get("score")
+    r_score = int(r_score_raw) if isinstance(r_score_raw, int) else None
+    r_grade = str(readiness.get("grade") or (_grade_for_score(r_score) if r_score is not None else "N/A"))
 
     agility = payload.get("crypto_agility") or {}
-    a_score = int(agility.get("score", 100))
-    a_grade = str(agility.get("grade") or _grade_for_score(a_score))
+    a_score_raw = agility.get("score")
+    a_score = int(a_score_raw) if isinstance(a_score_raw, int) else None
+    a_grade = str(agility.get("grade") or (_grade_for_score(a_score) if a_score is not None else "N/A"))
 
     sum_raw = payload.get("summary") or {}
     p0 = int(sum_raw.get("P0", 0))
@@ -285,7 +287,7 @@ def _compute_trend(
     improved: list[str] = []
     regressed: list[str] = []
     for repo in current_repos:
-        if repo.name in prev_by_name:
+        if repo.name in prev_by_name and repo.readiness_score is not None:
             delta = repo.readiness_score - prev_by_name[repo.name]
             if delta > 0:
                 improved.append(f"{repo.name} (+{delta})")
@@ -335,7 +337,14 @@ def aggregate_reports(
                 prim_counts[prim] = prim_counts.get(prim, 0) + 1
 
     # Sort worst-readiness repositories first for executive triage
-    repo_summaries.sort(key=lambda r: (r.readiness_score, -r.p0, -r.p1, r.name.lower()))
+    repo_summaries.sort(
+        key=lambda r: (
+            999 if r.readiness_score is None else r.readiness_score,
+            -r.p0,
+            -r.p1,
+            r.name.lower(),
+        )
+    )
     prio_rank = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "OK": 4}
     all_findings.sort(
         key=lambda f: (
@@ -347,8 +356,10 @@ def aggregate_reports(
     )
     sorted_prims = dict(sorted(prim_counts.items(), key=lambda kv: (-kv[1], kv[0])))
 
-    avg_readiness = round(sum(r.readiness_score for r in repo_summaries) / len(repo_summaries))
-    avg_agility = round(sum(r.agility_score for r in repo_summaries) / len(repo_summaries))
+    scored_r = [r.readiness_score for r in repo_summaries if r.readiness_score is not None]
+    scored_a = [r.agility_score for r in repo_summaries if r.agility_score is not None]
+    avg_readiness = round(sum(scored_r) / len(scored_r)) if scored_r else 0
+    avg_agility = round(sum(scored_a) / len(scored_a)) if scored_a else 0
     repos_tuple = tuple(repo_summaries)
 
     trend = (

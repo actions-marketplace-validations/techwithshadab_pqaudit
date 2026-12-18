@@ -23,16 +23,18 @@
       "type": "object",
       "required": ["score", "grade"],
       "properties": {
-        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F"] }
+        "score": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+        "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F", "N/A"] },
+        "verified": { "type": "boolean" }
       }
     },
     "crypto_agility": {
       "type": "object",
       "required": ["score", "grade", "signals"],
       "properties": {
-        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F"] },
+        "score": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+        "grade": { "type": "string", "enum": ["A", "B", "C", "D", "F", "N/A"] },
+        "verified": { "type": "boolean" },
         "signals": { "type": "array", "items": { "type": "object" } }
       }
     },

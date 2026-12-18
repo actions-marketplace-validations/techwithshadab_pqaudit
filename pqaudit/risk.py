@@ -1,10 +1,14 @@
-"""HNDL (Mosca's Theorem) risk weighting and small-organisation remediation prioritisation."""
+"""Scoring v2 engine: Mosca HNDL timing, CARAF impact/confidence weighting,
+cryptanalytic qubit tiers, coverage/maturity rating, Score Waterfall, and
+What-If Quick Wins simulation (pure Python stdlib).
+"""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
+import re
 from typing import Any
 
 from .classify import Category, Exposure
@@ -63,6 +67,217 @@ class Effort(Enum):
             Effort.HIGH: 1.5,
         }[self]
 
+    @property
+    def days_weight(self) -> float:
+        return {
+            Effort.NONE: 0.1,
+            Effort.LOW: 0.5,
+            Effort.MEDIUM: 3.0,
+            Effort.HIGH: 12.0,
+        }[self]
+
+
+class UsageRole(Enum):
+    """Distinguishes HNDL confidentiality exposure from long-term signing and ephemeral auth."""
+
+    CONFIDENTIALITY_TRANSIT = "confidentiality_transit"
+    CONFIDENTIALITY_AT_REST = "confidentiality_at_rest"
+    LONG_TERM_SIGNING = "long_term_signing"
+    EPHEMERAL_AUTH = "ephemeral_auth"
+    NON_SECURITY = "non_security"
+    GENERAL = "general"
+
+
+class QubitTier(Enum):
+    """Cryptanalytic urgency ordering based on logical/physical qubit requirements."""
+
+    T0_CLASSICAL = "T0_classical"
+    T1_SHOR_ECC_RSA2048 = "T1_shor_ecc_rsa2048"
+    T2_SHOR_LARGE = "T2_shor_large"
+    T3_GROVER = "T3_grover"
+    T4_PQC_SAFE = "T4_pqc_safe"
+
+    @property
+    def rank(self) -> int:
+        return {
+            QubitTier.T0_CLASSICAL: 0,
+            QubitTier.T1_SHOR_ECC_RSA2048: 1,
+            QubitTier.T2_SHOR_LARGE: 2,
+            QubitTier.T3_GROVER: 3,
+            QubitTier.T4_PQC_SAFE: 4,
+        }[self]
+
+
+class DataTier(Enum):
+    """CARAF business impact / data classification multiplier."""
+
+    PUBLIC = "public"
+    INTERNAL = "internal"
+    STANDARD = "standard"
+    CONFIDENTIAL = "confidential"
+    REGULATED = "regulated"
+    SOVEREIGN = "sovereign"
+
+    @property
+    def weight(self) -> float:
+        return {
+            DataTier.PUBLIC: 0.5,
+            DataTier.INTERNAL: 0.8,
+            DataTier.STANDARD: 1.0,
+            DataTier.CONFIDENTIAL: 1.25,
+            DataTier.REGULATED: 1.4,
+            DataTier.SOVEREIGN: 1.5,
+        }[self]
+
+
+@dataclass(frozen=True)
+class OrgProfile:
+    """Organization size/sector calibration for Mosca's X, Y, and Z."""
+
+    name: str
+    data_lifetime_years: float
+    migration_scale: float
+    quantum_horizon_years: float
+    summary: str
+
+
+ORG_PROFILES: dict[str, OrgProfile] = {
+    "startup": OrgProfile(
+        name="startup",
+        data_lifetime_years=3.0,
+        migration_scale=0.35,
+        quantum_horizon_years=10.0,
+        summary="Cloud-native small team with fast edge/CDN configuration changes.",
+    ),
+    "smb": OrgProfile(
+        name="smb",
+        data_lifetime_years=5.0,
+        migration_scale=1.0,
+        quantum_horizon_years=10.0,
+        summary="Standard baseline (5y data lifetime, 10y CRQC horizon, NIST 2030/2035).",
+    ),
+    "enterprise": OrgProfile(
+        name="enterprise",
+        data_lifetime_years=10.0,
+        migration_scale=2.0,
+        quantum_horizon_years=8.0,
+        summary="Multi-team enterprise PKI and vendor dependency cycles (2029/2030 target).",
+    ),
+    "regulated-fin-health": OrgProfile(
+        name="regulated-fin-health",
+        data_lifetime_years=15.0,
+        migration_scale=2.5,
+        quantum_horizon_years=7.0,
+        summary="Financial/healthcare regulated records (HIPAA/PCI/DORA/FS-ISAC) with HSM/vendor cycles.",
+    ),
+    "gov-defense": OrgProfile(
+        name="gov-defense",
+        data_lifetime_years=25.0,
+        migration_scale=3.0,
+        quantum_horizon_years=5.0,
+        summary="National security / critical infrastructure long-term secrets (CNSA 2.0).",
+    ),
+}
+
+TARGET_TYPES: tuple[str, ...] = ("app", "library", "protocol", "infra", "ai-agent")
+
+_CONFIDENCE_WEIGHTS: dict[str, float] = {
+    "high": 1.0,
+    "medium": 0.6,
+    "low": 0.25,
+    "non_security": 0.0,
+}
+
+_CONFIDENCE_RANK: dict[str, int] = {
+    "high": 3,
+    "medium": 2,
+    "low": 1,
+    "non_security": 0,
+}
+
+_PQC_PRIMITIVE_MARKERS: tuple[str, ...] = (
+    "ML-KEM",
+    "ML-DSA",
+    "SLH-DSA",
+    "LMS",
+    "XMSS",
+    "FN-DSA",
+    "HQC",
+    "X25519MLKEM",
+    "Classic McEliece",
+    "FrodoKEM",
+)
+
+_UNSAFE_DRAFT_PQC_RE = re.compile(r"(?i)\b(kyber512|kyber-512|draft00|sike|sidh|rainbow)\b")
+_PQC_SIG_MARKERS: tuple[str, ...] = ("ML-DSA", "SLH-DSA", "LMS", "XMSS", "FN-DSA")
+_PQC_KEM_MARKERS: tuple[str, ...] = ("ML-KEM", "X25519MLKEM", "HQC", "Classic McEliece", "FrodoKEM")
+_EPHEMERAL_JWT_RE = re.compile(r"(?i)\b(jsonwebtoken|pyjwt|jose|jwt\.|rs256|es256|ps256)\b")
+_LARGE_MODULUS_RE = re.compile(r"(?i)\b(rsa[-_ ]?(?:3072|4096)|p-?384|p-?521|secp384r1|secp521r1|x448|ed448)\b")
+
+
+def resolve_org_profile(name: str | None) -> OrgProfile:
+    key = (name or "smb").strip().lower().replace("_", "-")
+    if key == "solo":
+        key = "startup"
+    if key not in ORG_PROFILES:
+        valid = ", ".join(sorted(ORG_PROFILES))
+        raise ValueError(f"Unknown org profile '{name}'. Choose from: {valid}")
+    return ORG_PROFILES[key]
+
+
+def resolve_target_type(name: str | None) -> str:
+    key = (name or "app").strip().lower().replace("_", "-")
+    if key not in TARGET_TYPES:
+        valid = ", ".join(TARGET_TYPES)
+        raise ValueError(f"Unknown target type '{name}'. Choose from: {valid}")
+    return key
+
+
+def resolve_data_tier(name: str | None) -> DataTier:
+    key = (name or "standard").strip().lower()
+    try:
+        return DataTier(key)
+    except ValueError as exc:
+        valid = ", ".join(t.value for t in DataTier)
+        raise ValueError(f"Unknown data tier '{name}'. Choose from: {valid}") from exc
+
+
+def resolve_usage_role(name: str | None) -> UsageRole | None:
+    if not name:
+        return None
+    key = name.strip().lower()
+    try:
+        return UsageRole(key)
+    except ValueError as exc:
+        valid = ", ".join(r.value for r in UsageRole)
+        raise ValueError(f"Unknown usage role '{name}'. Choose from: {valid}") from exc
+
+
+def _is_pqc_primitive(name: str) -> bool:
+    return any(marker in name for marker in _PQC_PRIMITIVE_MARKERS)
+
+
+def _is_pqc_kem(name: str) -> bool:
+    return any(marker in name for marker in _PQC_KEM_MARKERS)
+
+
+def _is_pqc_sig(name: str) -> bool:
+    return any(marker in name for marker in _PQC_SIG_MARKERS)
+
+
+def _grade_for_score(score: int | None) -> str:
+    if score is None:
+        return "N/A"
+    if score >= 90:
+        return "A"
+    if score >= 75:
+        return "B"
+    if score >= 60:
+        return "C"
+    if score >= 40:
+        return "D"
+    return "F"
+
 
 @dataclass(frozen=True)
 class RemediationItem:
@@ -72,26 +287,156 @@ class RemediationItem:
     hndl_at_risk: bool
     next_step: str
     reason: str
+    usage_role: UsageRole = UsageRole.GENERAL
+    qubit_tier: QubitTier = QubitTier.T1_SHOR_ECC_RSA2048
+    data_tier: DataTier = DataTier.STANDARD
+    confidence_weight: float = 1.0
+    caraf_treatment: str = "Schedule Migration"
+    migration_safety_note: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "priority": self.priority.value,
             "priority_label": self.priority.label,
             "effort": self.effort.value,
             "effort_estimate": self.effort.estimate,
             "hndl_at_risk": self.hndl_at_risk,
+            "usage_role": self.usage_role.value,
+            "qubit_tier": self.qubit_tier.value,
+            "data_tier": self.data_tier.value,
+            "confidence_weight": self.confidence_weight,
+            "caraf_treatment": self.caraf_treatment,
             "next_step": self.next_step,
             "reason": self.reason,
             "discovery": self.item.to_dict(),
+        }
+        if self.migration_safety_note:
+            payload["migration_safety_note"] = self.migration_safety_note
+        return payload
+
+
+@dataclass(frozen=True)
+class ScoreWaterfallStep:
+    """One explicit mathematical line item in the Readiness Score ledger."""
+
+    label: str
+    delta: int
+    category: str  # base | deduction | breadth | info | credit
+    detail: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "label": self.label,
+            "delta": self.delta,
+            "category": self.category,
+            "detail": self.detail,
+        }
+
+
+@dataclass(frozen=True)
+class QuickWinSimulation:
+    """Counterfactual score gain from remediating one (priority, primitive) risk class."""
+
+    rank: int
+    priority: str
+    primitive: str
+    effort: str
+    affected_assets: int
+    score_gain: int
+    projected_score: int
+    projected_grade: str
+    caraf_treatment: str
+    action: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rank": self.rank,
+            "priority": self.priority,
+            "primitive": self.primitive,
+            "effort": self.effort,
+            "affected_assets": self.affected_assets,
+            "score_gain": self.score_gain,
+            "projected_score": self.projected_score,
+            "projected_grade": self.projected_grade,
+            "caraf_treatment": self.caraf_treatment,
+            "action": self.action,
+        }
+
+
+@dataclass(frozen=True)
+class CoverageAssessment:
+    """Audit surface coverage and verification qualifier."""
+
+    status: str  # unverified | partial | comprehensive
+    verified: bool
+    score_pct: int
+    inspected_planes: tuple[str, ...]
+    missing_planes: tuple[str, ...]
+    total_assets: int
+    non_security_count: int
+    summary: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "verified": self.verified,
+            "score_pct": self.score_pct,
+            "inspected_planes": list(self.inspected_planes),
+            "missing_planes": list(self.missing_planes),
+            "total_assets": self.total_assets,
+            "non_security_count": self.non_security_count,
+            "summary": self.summary,
+        }
+
+
+@dataclass(frozen=True)
+class MaturityAssessment:
+    """PQC Maturity Level (L0 to L4) aligned with NIST IR 8547, IBM QSRI, and ENISA."""
+
+    level: str
+    label: str
+    next_level: str | None
+    next_milestone_action: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "level": self.level,
+            "label": self.label,
+            "next_level": self.next_level,
+            "next_milestone_action": self.next_milestone_action,
+        }
+
+
+@dataclass(frozen=True)
+class ReadinessAssessment:
+    """Full Scoring v2 multi-dimensional readiness result."""
+
+    score: int | None
+    grade: str
+    verified: bool
+    waterfall: tuple[ScoreWaterfallStep, ...]
+    quick_wins: tuple[QuickWinSimulation, ...]
+    coverage: CoverageAssessment
+    maturity: MaturityAssessment
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "score": self.score,
+            "grade": self.grade,
+            "verified": self.verified,
+            "coverage": self.coverage.to_dict(),
+            "maturity": self.maturity.to_dict(),
+            "score_waterfall": [s.to_dict() for s in self.waterfall],
+            "what_if_quick_wins": [q.to_dict() for q in self.quick_wins],
         }
 
 
 def _estimate_effort(item: DiscoveryItem) -> Effort:
     if item.finding.exposure is Exposure.ACCEPTABLE and "EXPIRED" not in item.detail:
         return Effort.NONE
-    if item.source == "config":
+    if item.source in ("config", "cloud_iac", "k8s_pki", "ai_mcp"):
         return Effort.LOW
-    if item.source == "code":
+    if item.source in ("code", "ai_rag", "ai_model", "ai_nhi"):
         return Effort.MEDIUM
     if item.source in ("tls_endpoint", "pcap"):
         if item.finding.category in (Category.KEY_EXCHANGE, Category.SYMMETRIC, Category.HASH):
@@ -103,13 +448,121 @@ def _estimate_effort(item: DiscoveryItem) -> Effort:
         return Effort.LOW
     if item.source in ("environment", "manifest", "lockfile", "sbom", "archive"):
         return Effort.HIGH
-    if item.source in ("cloud_iac", "k8s_pki"):
-        return Effort.LOW
     return Effort.MEDIUM
 
 
-def _suggest_next_step(item: DiscoveryItem) -> str:
+def _infer_usage_role(item: DiscoveryItem, target_type: str = "app") -> UsageRole:
+    detail_low = item.detail.lower()
+    loc_low = item.location.lower()
+    cat = item.finding.category
+
+    if item.confidence == "non_security" or "usedforsecurity=false" in detail_low:
+        return UsageRole.NON_SECURITY
+
+    if item.source == "ai_mcp":
+        return UsageRole.CONFIDENTIALITY_TRANSIT
+    if item.source == "ai_rag":
+        return UsageRole.CONFIDENTIALITY_TRANSIT if "http" in detail_low or "tls" in detail_low else UsageRole.CONFIDENTIALITY_AT_REST
+    if item.source == "ai_model":
+        return UsageRole.CONFIDENTIALITY_AT_REST if "http://" not in detail_low else UsageRole.CONFIDENTIALITY_TRANSIT
+    if item.source == "ai_nhi":
+        return UsageRole.LONG_TERM_SIGNING
+
+    if cat is Category.KEY_EXCHANGE:
+        return UsageRole.CONFIDENTIALITY_TRANSIT
+
+    if item.source in ("tls_endpoint", "pcap") and cat in (Category.KEY_EXCHANGE, Category.ASYMMETRIC):
+        if "certificate" in detail_low:
+            return UsageRole.LONG_TERM_SIGNING
+        return UsageRole.CONFIDENTIALITY_TRANSIT
+
+    if item.source == "cloud_iac":
+        if "encrypt_decrypt" in detail_low or "kms" in detail_low:
+            if "sign" in detail_low:
+                return UsageRole.LONG_TERM_SIGNING
+            return UsageRole.CONFIDENTIALITY_AT_REST
+        if "tls" in detail_low or "listener" in detail_low or "cloudfront" in detail_low:
+            return UsageRole.CONFIDENTIALITY_TRANSIT
+
+    if target_type == "protocol" and item.source in ("code", "manifest") and cat in (Category.SIGNATURE, Category.ASYMMETRIC):
+        return UsageRole.LONG_TERM_SIGNING
+
+    if _EPHEMERAL_JWT_RE.search(item.detail) or _EPHEMERAL_JWT_RE.search(loc_low):
+        if "long-lived" not in detail_low and "forge-later" not in detail_low:
+            return UsageRole.EPHEMERAL_AUTH
+
+    if cat is Category.SIGNATURE or item.source in ("certificate", "k8s_pki", "ssh_key"):
+        return UsageRole.LONG_TERM_SIGNING
+
+    if cat is Category.ASYMMETRIC:
+        return UsageRole.CONFIDENTIALITY_AT_REST
+
+    return UsageRole.GENERAL
+
+
+def _infer_qubit_tier(item: DiscoveryItem) -> QubitTier:
     finding = item.finding
+    if (
+        finding.exposure is Exposure.CLASSICALLY_BROKEN
+        or "EXPIRED" in item.detail
+        or "classically weak < 2048 bits" in item.detail
+    ):
+        return QubitTier.T0_CLASSICAL
+    if finding.exposure is Exposure.ACCEPTABLE:
+        return QubitTier.T4_PQC_SAFE
+    if finding.exposure is Exposure.WEAKENED:
+        return QubitTier.T3_GROVER
+    if finding.exposure is Exposure.BROKEN:
+        if _LARGE_MODULUS_RE.search(finding.primitive) or _LARGE_MODULUS_RE.search(item.detail):
+            return QubitTier.T2_SHOR_LARGE
+        return QubitTier.T1_SHOR_ECC_RSA2048
+    return QubitTier.T1_SHOR_ECC_RSA2048
+
+
+def _infer_caraf_treatment(
+    item: DiscoveryItem,
+    priority: Priority,
+    role: UsageRole,
+    hndl_at_risk: bool,
+) -> str:
+    if role is UsageRole.NON_SECURITY:
+        return "Accept / Non-Security"
+    if priority is Priority.OK:
+        return "Maintain / Keep Updated"
+    if item.finding.exposure is Exposure.CLASSICALLY_BROKEN or "EXPIRED" in item.detail or "classically weak < 2048 bits" in item.detail:
+        return "Replace Immediately"
+    if item.source == "ai_nhi":
+        return "Shorten Credential TTL"
+    if hndl_at_risk and role is UsageRole.CONFIDENTIALITY_TRANSIT:
+        return "Enable Hybrid Proxy"
+    if role is UsageRole.EPHEMERAL_AUTH:
+        return "Shorten Credential TTL"
+    if item.source == "code":
+        return "Refactor for Crypto-Agility"
+    if role is UsageRole.LONG_TERM_SIGNING and item.source in ("certificate", "k8s_pki", "tls_endpoint"):
+        return "Automate Renewal & Plan ML-DSA"
+    return "Schedule Migration"
+
+
+def _migration_safety_note(item: DiscoveryItem, role: UsageRole) -> str:
+    text = f"{item.primitive} {item.finding.primitive} {item.detail}"
+    if _UNSAFE_DRAFT_PQC_RE.search(text):
+        return (
+            "Migration safety warning: deprecated/draft PQC parameter set detected; "
+            "use finalized NIST FIPS 203 (ML-KEM-768/1024) or hybrid X25519MLKEM768 instead."
+        )
+    if role is UsageRole.LONG_TERM_SIGNING and item.source in ("certificate", "tls_endpoint"):
+        return (
+            "Migration safety: public WebPKI ML-DSA leaf certificates are still rolling out; "
+            "automate short-lived ACME renewal now rather than deploying non-standard custom certs."
+        )
+    return ""
+
+
+def _suggest_next_step(item: DiscoveryItem, role: UsageRole = UsageRole.GENERAL) -> str:
+    finding = item.finding
+    if role is UsageRole.NON_SECURITY:
+        return "Verified non-security usage (usedforsecurity=False); no cryptographic risk remediation required."
     if "EXPIRED" in item.detail:
         return (
             f"Renew the expired certificate at `{item.location}` immediately and "
@@ -122,6 +575,26 @@ def _suggest_next_step(item: DiscoveryItem) -> str:
         )
     if finding.exposure is Exposure.ACCEPTABLE:
         return "No immediate migration needed; keep dependencies patched."
+    if item.source == "ai_mcp":
+        return (
+            "Require HTTPS TLS 1.3 with hybrid X25519MLKEM768 on remote MCP servers "
+            "so aggregated agent context and tool outputs are protected against HNDL."
+        )
+    if item.source == "ai_rag":
+        return (
+            "Enforce verified TLS 1.3 + hybrid X25519MLKEM768 and AES-256-GCM at rest "
+            "for vector databases and RAG embedding pipelines."
+        )
+    if item.source == "ai_model":
+        return (
+            "Protect model weights and training corpora with TLS 1.3 hybrid ML-KEM in transit "
+            "and AES-256-GCM / KMS envelope encryption at rest."
+        )
+    if item.source == "ai_nhi":
+        return (
+            "Eliminate static service-account keys and shorten non-human / agent JWT lifetimes "
+            "to <= 1h via OIDC/SPIFFE workload identity; roadmap FIPS 204 ML-DSA for signed manifests."
+        )
     if item.source == "config":
         if finding.exposure is Exposure.CLASSICALLY_BROKEN:
             return (
@@ -141,6 +614,11 @@ def _suggest_next_step(item: DiscoveryItem) -> str:
         return (
             f"Inspect `{item.location}` manually to identify the exact algorithm and "
             "map it against NIST PQC standards."
+        )
+    if role is UsageRole.EPHEMERAL_AUTH:
+        return (
+            f"Ensure short token TTL (<= 1h) for `{item.location}`, keep signing abstracted "
+            f"for crypto-agility, and schedule migration from {finding.primitive} to {finding.replacement}."
         )
     if item.source == "code":
         return (
@@ -170,7 +648,7 @@ def _suggest_next_step(item: DiscoveryItem) -> str:
         )
     if item.location == "python:ssl":
         return "Upgrade your Python/OS runtime to OpenSSL 3.5+ so TLS can negotiate hybrid ML-KEM."
-    if item.source in ("environment", "manifest"):
+    if item.source in ("environment", "manifest", "lockfile", "sbom"):
         return (
             f"Audit how `{item.location}` uses {finding.primitive}; replace direct RSA/ECC "
             f"encryption with {finding.replacement} or delegate TLS to a PQC-capable proxy."
@@ -183,14 +661,60 @@ def assess_item(
     *,
     data_lifetime_years: float = 5.0,
     quantum_horizon_years: float = 10.0,
+    org_profile: str = "smb",
+    target_type: str = "app",
+    data_tier: DataTier | str = DataTier.STANDARD,
+    usage_role: UsageRole | str | None = None,
+    migration_years_override: float | None = None,
 ) -> RemediationItem:
-    """Apply Mosca's Theorem (X + Y >= Z) and exposure rules to score one discovery."""
+    """Apply Scoring v2 (Mosca timing + CARAF impact + confidence + usage role + qubit tier)."""
     finding = item.finding
+    profile = resolve_org_profile(org_profile)
+    ttype = resolve_target_type(target_type)
+    dtier = data_tier if isinstance(data_tier, DataTier) else resolve_data_tier(data_tier)
+    role = (
+        usage_role
+        if isinstance(usage_role, UsageRole)
+        else (resolve_usage_role(usage_role) or _infer_usage_role(item, target_type=ttype))
+    )
+    qtier = _infer_qubit_tier(item)
     effort = _estimate_effort(item)
-    mosca_exceeded = (data_lifetime_years + effort.migration_years) >= quantum_horizon_years
+
+    # AI-agent target profile automatically elevates model weights & RAG embeddings HNDL lifetimes
+    effective_lifetime = data_lifetime_years
+    if ttype == "ai-agent" and item.source in ("ai_model", "ai_rag"):
+        effective_lifetime = max(effective_lifetime, 10.0)
+        if dtier is DataTier.STANDARD:
+            dtier = DataTier.CONFIDENTIAL
+
+    # Confidence weighting: non_security / usedforsecurity=False yields 0 risk weight
+    if role is UsageRole.NON_SECURITY:
+        conf_weight = 0.0
+        return RemediationItem(
+            item=item,
+            priority=Priority.OK,
+            effort=Effort.NONE,
+            hndl_at_risk=False,
+            next_step=_suggest_next_step(item, role),
+            reason=f"{finding.primitive} explicitly marked non-security (`usedforsecurity=False`); 0 score deduction.",
+            usage_role=role,
+            qubit_tier=qtier,
+            data_tier=dtier,
+            confidence_weight=conf_weight,
+            caraf_treatment="Accept / Non-Security",
+        )
+
+    conf_weight = _CONFIDENCE_WEIGHTS.get(item.confidence.lower(), 1.0)
+    migration_years = (
+        migration_years_override
+        if migration_years_override is not None
+        else effort.migration_years * profile.migration_scale
+    )
+    mosca_exceeded = (effective_lifetime + migration_years) >= quantum_horizon_years
+
     confidentiality_exposed = (
         finding.exposure is Exposure.BROKEN
-        and finding.category in (Category.KEY_EXCHANGE, Category.ASYMMETRIC)
+        and role in (UsageRole.CONFIDENTIALITY_TRANSIT, UsageRole.CONFIDENTIALITY_AT_REST)
     )
     hndl_at_risk = confidentiality_exposed and mosca_exceeded
 
@@ -212,23 +736,29 @@ def assess_item(
     elif hndl_at_risk and item.internet_facing:
         priority = Priority.P0
         reason = (
-            f"Internet-facing {finding.primitive} exceeds Mosca's threshold "
-            f"({data_lifetime_years:g}y data + {effort.migration_years:g}y migration >= "
+            f"Internet-facing {finding.primitive} ({role.value}) exceeds Mosca's threshold "
+            f"({effective_lifetime:g}y data + {migration_years:g}y migration >= "
             f"{quantum_horizon_years:g}y horizon); vulnerable to harvest-now-decrypt-later."
         )
     elif hndl_at_risk:
         priority = Priority.P1
         reason = (
-            f"{finding.primitive} protects data with {data_lifetime_years:g}y confidentiality "
-            f"lifetime (X+Y >= {quantum_horizon_years:g}y horizon); at HNDL risk."
+            f"{finding.primitive} ({role.value}) protects data with {effective_lifetime:g}y "
+            f"confidentiality lifetime (X+Y >= {quantum_horizon_years:g}y horizon); at HNDL risk."
         )
     elif finding.exposure is Exposure.BROKEN:
-        if item.internet_facing or mosca_exceeded:
+        if role is UsageRole.EPHEMERAL_AUTH:
+            priority = Priority.P2
+            reason = (
+                f"{finding.primitive} is used for short-lived ephemeral authentication "
+                "(not HNDL-vulnerable today); schedule crypto-agile migration ahead of CRQC horizon."
+            )
+        elif item.internet_facing or mosca_exceeded:
             priority = Priority.P1
-            reason = f"{finding.primitive} is broken by Shor's algorithm and needs scheduled migration."
+            reason = f"{finding.primitive} ({qtier.value}) is broken by Shor's algorithm and needs scheduled migration."
         else:
             priority = Priority.P2
-            reason = f"{finding.primitive} is broken by Shor's algorithm; schedule migration ahead of horizon."
+            reason = f"{finding.primitive} ({qtier.value}) is broken by Shor's algorithm; schedule migration ahead of horizon."
     elif finding.exposure is Exposure.UNKNOWN:
         priority = Priority.P1 if item.internet_facing else Priority.P2
         reason = "Unknown cryptography is treated as a finding until reviewed."
@@ -237,7 +767,7 @@ def assess_item(
             priority = Priority.P2
             reason = (
                 f"{finding.primitive} is weakened by Grover's algorithm and protects "
-                f"long-lived data ({data_lifetime_years:g}y)."
+                f"long-lived data ({effective_lifetime:g}y)."
             )
         else:
             priority = Priority.P3
@@ -246,13 +776,46 @@ def assess_item(
         priority = Priority.P2
         reason = "Requires review."
 
+    # Low-confidence unverified signals (e.g. dormant heuristics) cap at P2 max
+    if item.confidence.lower() == "low" and priority.rank < Priority.P2.rank:
+        priority = Priority.P2
+        reason += " (Downgraded to P2 due to low discovery confidence.)"
+
+    treatment = _infer_caraf_treatment(item, priority, role, hndl_at_risk)
+    safety = _migration_safety_note(item, role)
+
     return RemediationItem(
         item=item,
         priority=priority,
         effort=effort,
         hndl_at_risk=hndl_at_risk,
-        next_step=_suggest_next_step(item),
+        next_step=_suggest_next_step(item, role),
         reason=reason,
+        usage_role=role,
+        qubit_tier=qtier,
+        data_tier=dtier,
+        confidence_weight=conf_weight,
+        caraf_treatment=treatment,
+        migration_safety_note=safety,
+    )
+
+
+def filter_plan_by_confidence(
+    plan: tuple[RemediationItem, ...] | list[RemediationItem],
+    min_confidence: str | None,
+) -> tuple[RemediationItem, ...]:
+    """Filter remediation entries to items meeting at least `min_confidence` (high|medium|low)."""
+    if not min_confidence:
+        return tuple(plan)
+    key = min_confidence.strip().lower()
+    if key not in ("high", "medium", "low"):
+        raise ValueError(f"Unknown min_confidence '{min_confidence}'. Choose from: high, medium, low")
+    threshold = _CONFIDENCE_RANK[key]
+    return tuple(
+        entry
+        for entry in plan
+        if entry.usage_role is UsageRole.NON_SECURITY
+        or _CONFIDENCE_RANK.get(entry.item.confidence.lower(), 3) >= threshold
     )
 
 
@@ -262,38 +825,57 @@ def build_remediation_plan(
     data_lifetime_years: float = 5.0,
     quantum_horizon_years: float = 10.0,
     lifetime_resolver: Callable[[str], float] | None = None,
+    asset_policy_resolver: Callable[[str], Any] | None = None,
+    org_profile: str = "smb",
+    target_type: str = "app",
 ) -> tuple[RemediationItem, ...]:
     """Score, deduplicate, and rank discovered items from highest priority to lowest."""
-    # Deduplicate by (source, location, canonical primitive)
     unique: dict[tuple[str, str, str], DiscoveryItem] = {}
     for item in items:
         key = (item.source, item.location, item.finding.primitive)
         if key not in unique:
             unique[key] = item
 
-    assessed = [
-        assess_item(
-            item,
-            data_lifetime_years=(
+    assessed: list[RemediationItem] = []
+    for item in unique.values():
+        pol = asset_policy_resolver(item.location) if asset_policy_resolver is not None else None
+        lifetime = (
+            pol.data_lifetime_years
+            if pol is not None
+            else (
                 lifetime_resolver(item.location)
                 if lifetime_resolver is not None
                 else data_lifetime_years
-            ),
-            quantum_horizon_years=quantum_horizon_years,
+            )
         )
-        for item in unique.values()
-    ]
+        dtier = pol.data_tier if pol is not None else "standard"
+        urole = pol.usage_role if pol is not None else None
+        myears = pol.migration_years if pol is not None else None
+        assessed.append(
+            assess_item(
+                item,
+                data_lifetime_years=lifetime,
+                quantum_horizon_years=quantum_horizon_years,
+                org_profile=org_profile,
+                target_type=target_type,
+                data_tier=dtier,
+                usage_role=urole,
+                migration_years_override=myears,
+            )
+        )
+
     effort_order = {
         Effort.LOW: 0,
         Effort.MEDIUM: 1,
         Effort.HIGH: 2,
         Effort.NONE: 3,
     }
-    # Sort: highest priority first, HNDL first, lowest effort (quick wins!) first, then location
+    # Sort: highest priority, HNDL first, qubit tier urgency, lowest effort (quick wins!), location
     assessed.sort(
         key=lambda r: (
             r.priority.rank,
             0 if r.hndl_at_risk else 1,
+            r.qubit_tier.rank,
             effort_order[r.effort],
             r.item.location.lower(),
         )
@@ -301,73 +883,405 @@ def build_remediation_plan(
     return tuple(assessed)
 
 
-_PQC_PRIMITIVE_MARKERS: tuple[str, ...] = (
-    "ML-KEM",
-    "ML-DSA",
-    "SLH-DSA",
-    "LMS",
-    "XMSS",
-    "FN-DSA",
-    "HQC",
-    "X25519MLKEM",
-    "Classic McEliece",
-    "FrodoKEM",
-)
+def _compute_coverage(
+    plan: tuple[RemediationItem, ...] | list[RemediationItem],
+    *,
+    tls_probe_count: int = 0,
+    ssh_probe_count: int = 0,
+) -> CoverageAssessment:
+    planes_found: set[str] = set()
+    non_sec = 0
+    for entry in plan:
+        if entry.usage_role is UsageRole.NON_SECURITY:
+            non_sec += 1
+        src = entry.item.source
+        if src == "code":
+            planes_found.add("code")
+        elif src in ("environment", "manifest", "lockfile", "sbom", "archive"):
+            planes_found.add("dependencies")
+        elif src in ("config", "cloud_iac", "k8s_pki"):
+            planes_found.add("configs_iac")
+        elif src in ("certificate", "ssh_key"):
+            planes_found.add("certs_keys")
+        elif src in ("tls_endpoint", "pcap"):
+            planes_found.add("live_transport")
+        elif src in ("ai_mcp", "ai_rag", "ai_model", "ai_nhi"):
+            planes_found.add("ai_agentic")
+
+    if tls_probe_count > 0 or ssh_probe_count > 0:
+        planes_found.add("live_transport")
+
+    core_planes = ("code", "dependencies", "configs_iac", "certs_keys", "live_transport")
+    inspected = tuple(p for p in (*core_planes, "ai_agentic") if p in planes_found)
+    missing = tuple(p for p in core_planes if p not in planes_found)
+    total_assets = len(plan)
+
+    if total_assets == 0 and tls_probe_count == 0 and ssh_probe_count == 0:
+        return CoverageAssessment(
+            status="unverified",
+            verified=False,
+            score_pct=0,
+            inspected_planes=(),
+            missing_planes=core_planes,
+            total_assets=0,
+            non_security_count=0,
+            summary="No cryptographic assets discovered; pass --path, --host, --ssh, or --targets-file to verify posture.",
+        )
+
+    core_hit = sum(1 for p in core_planes if p in planes_found)
+    effective_hit = max(core_hit, len(inspected))
+    pct = min(100, round((effective_hit / len(core_planes)) * 100))
+    if core_hit >= 3 and "live_transport" in planes_found:
+        status = "comprehensive"
+        summary = f"Comprehensive coverage ({core_hit}/{len(core_planes)} core planes including live transport)."
+    else:
+        status = "partial"
+        missing_txt = ", ".join(missing[:3])
+        summary = f"Partial coverage ({effective_hit}/{len(core_planes)} planes; not verified: {missing_txt})."
+
+    return CoverageAssessment(
+        status=status,
+        verified=True,
+        score_pct=pct,
+        inspected_planes=inspected,
+        missing_planes=missing,
+        total_assets=total_assets,
+        non_security_count=non_sec,
+        summary=summary,
+    )
 
 
-def _is_pqc_primitive(name: str) -> bool:
-    return any(marker in name for marker in _PQC_PRIMITIVE_MARKERS)
+def _compute_maturity(
+    plan: tuple[RemediationItem, ...] | list[RemediationItem],
+    coverage: CoverageAssessment,
+    *,
+    agility_score: int | None = None,
+) -> MaturityAssessment:
+    if not coverage.verified:
+        return MaturityAssessment(
+            level="L0",
+            label="Unassessed",
+            next_level="L1",
+            next_milestone_action="Run pqaudit across source code, configs, and live TLS/SSH endpoints to build a baseline CBOM.",
+        )
+
+    p0_count = sum(1 for e in plan if e.priority is Priority.P0)
+    p1_count = sum(1 for e in plan if e.priority is Priority.P1)
+    has_hybrid_kem = any(
+        e.priority is Priority.OK
+        and _is_pqc_kem(e.item.finding.primitive)
+        and not _UNSAFE_DRAFT_PQC_RE.search(f"{e.item.primitive} {e.item.detail}")
+        for e in plan
+    )
+    has_pqc_sig = any(
+        e.priority is Priority.OK
+        and _is_pqc_sig(e.item.finding.primitive)
+        and not _UNSAFE_DRAFT_PQC_RE.search(f"{e.item.primitive} {e.item.detail}")
+        for e in plan
+    )
+
+    if p0_count > 0:
+        return MaturityAssessment(
+            level="L1",
+            label="Inventoried",
+            next_level="L2",
+            next_milestone_action=f"Resolve {p0_count} P0 immediate finding(s) (classically broken or active HNDL) to reach L2.",
+        )
+
+    if agility_score is not None and agility_score < 75:
+        return MaturityAssessment(
+            level="L1",
+            label="Inventoried",
+            next_level="L2",
+            next_milestone_action="Raise Crypto-Agility Score to >= 75 (remove static pins, automate short-lived certs) to reach L2.",
+        )
+
+    if not has_hybrid_kem:
+        return MaturityAssessment(
+            level="L2",
+            label="Classically Clean & Agile",
+            next_level="L3",
+            next_milestone_action="Enable hybrid ML-KEM key exchange (X25519MLKEM768 / mlkem768x25519-sha256) on TLS/SSH to reach L3.",
+        )
+
+    if has_pqc_sig and p1_count == 0:
+        return MaturityAssessment(
+            level="L4",
+            label="Full Post-Quantum Ready",
+            next_level=None,
+            next_milestone_action="Maintain automated PQC compliance monitoring in CI/CD.",
+        )
+
+    return MaturityAssessment(
+        level="L3",
+        label="Hybrid Transit PQC",
+        next_level="L4",
+        next_milestone_action="Adopt NIST PQC signatures (ML-DSA / SLH-DSA / LMS) and clear remaining P1 Shor-broken assets to reach L4.",
+    )
 
 
-def compute_readiness_score(plan: tuple[RemediationItem, ...] | list[RemediationItem]) -> tuple[int, str]:
-    """Compute a 0-100 post-quantum readiness score and A-F letter grade.
+def _score_plan_core(
+    plan: tuple[RemediationItem, ...] | list[RemediationItem],
+    *,
+    target_type: str = "app",
+) -> tuple[int | None, str, tuple[ScoreWaterfallStep, ...]]:
+    """Core deterministic Scoring v2 calculation with exact waterfall ledger."""
+    if not plan:
+        return (
+            None,
+            "N/A",
+            (
+                ScoreWaterfallStep(
+                    label="Unverified",
+                    delta=0,
+                    category="info",
+                    detail="0 cryptographic assets discovered; score is N/A instead of 100/100.",
+                ),
+            ),
+        )
 
-    Scores by distinct (priority, primitive) risk classes with per-priority caps and
-    a modest breadth penalty for widespread P0/P1 call sites so large repositories are
-    not unfairly collapsed to 0/100 by repeated occurrences of a single algorithm.
-    Grants a +8 PQC adoption credit when NIST PQC/hybrid primitives are present and
-    no P0 findings remain.
-    """
-    distinct_by_prio: dict[Priority, set[str]] = {p: set() for p in Priority}
+    has_pqc_ok = any(
+        e.priority is Priority.OK
+        and _is_pqc_primitive(e.item.finding.primitive)
+        and not _UNSAFE_DRAFT_PQC_RE.search(f"{e.item.primitive} {e.item.detail}")
+        for e in plan
+    )
+    library_pqc_discount = 0.5 if (target_type == "library" and has_pqc_ok) else 1.0
+
+    # Group actionable items by (priority, primitive) to compute confidence & CARAF impact weights
+    grouped: dict[tuple[Priority, str], list[RemediationItem]] = {}
+    non_sec_entries: list[RemediationItem] = []
     p0_p1_total = 0
-    has_pqc_ok = False
 
     for entry in plan:
-        prim = entry.item.finding.primitive
-        distinct_by_prio[entry.priority].add(prim)
-        if entry.priority in (Priority.P0, Priority.P1):
+        if entry.usage_role is UsageRole.NON_SECURITY:
+            non_sec_entries.append(entry)
+            continue
+        if entry.priority is Priority.OK:
+            continue
+        key = (entry.priority, entry.item.finding.primitive)
+        grouped.setdefault(key, []).append(entry)
+        if entry.priority in (Priority.P0, Priority.P1) and entry.confidence_weight >= 0.6:
             p0_p1_total += 1
-        elif entry.priority is Priority.OK and _is_pqc_primitive(prim):
-            has_pqc_ok = True
 
-    def _tier_deduction(count: int, first: int, extra: int, cap: int) -> int:
-        if count <= 0:
-            return 0
-        return min(cap, first + max(0, count - 1) * extra)
+    tier_params: dict[Priority, tuple[int, int, int]] = {
+        Priority.P0: (25, 15, 55),
+        Priority.P1: (12, 8, 40),
+        Priority.P2: (5, 5, 15),
+        Priority.P3: (2, 2, 6),
+    }
 
-    p0_ded = _tier_deduction(len(distinct_by_prio[Priority.P0]), first=25, extra=15, cap=55)
-    p1_ded = _tier_deduction(len(distinct_by_prio[Priority.P1]), first=12, extra=8, cap=40)
-    p2_ded = _tier_deduction(len(distinct_by_prio[Priority.P2]), first=5, extra=5, cap=15)
-    p3_ded = _tier_deduction(len(distinct_by_prio[Priority.P3]), first=2, extra=2, cap=6)
+    waterfall: list[ScoreWaterfallStep] = [
+        ScoreWaterfallStep("Base score", 100, "base", "Starting baseline for verified cryptographic audit"),
+    ]
+    total_deduction = 0
+    distinct_high = 0
+    has_p0_actionable = False
 
-    # Modest breadth penalty for widespread P0/P1 exposure across many sites (max -10)
-    distinct_high = len(distinct_by_prio[Priority.P0]) + len(distinct_by_prio[Priority.P1])
+    for prio in (Priority.P0, Priority.P1, Priority.P2, Priority.P3):
+        first_base, extra_base, cap = tier_params[prio]
+        classes = sorted(
+            ((prim, entries) for (p, prim), entries in grouped.items() if p is prio),
+            key=lambda kv: (min(e.qubit_tier.rank for e in kv[1]), -len(kv[1]), kv[0]),
+        )
+        if not classes:
+            continue
+        if prio is Priority.P0:
+            has_p0_actionable = True
+        if prio in (Priority.P0, Priority.P1):
+            distinct_high += len(classes)
+
+        prio_running = 0
+        for idx, (prim, entries) in enumerate(classes):
+            raw_unit = first_base if idx == 0 else extra_base
+            # Use strongest verified confidence x impact weight across call sites of this primitive
+            best_weight = max(e.confidence_weight * e.data_tier.weight for e in entries)
+            # Apply gentle library-mode discount for non-P0 code implementations when library ships PQC
+            if (
+                library_pqc_discount < 1.0
+                and prio is not Priority.P0
+                and all(e.item.source == "code" for e in entries)
+            ):
+                best_weight *= library_pqc_discount
+            # Mild qubit-tier factor on non-HNDL T2 large modulus (RSA-4096/P-384)
+            if (
+                prio is not Priority.P0
+                and all(e.qubit_tier is QubitTier.T2_SHOR_LARGE and not e.hndl_at_risk for e in entries)
+            ):
+                best_weight *= 0.85
+
+            weighted_ded = max(1, round(raw_unit * best_weight)) if best_weight > 0 else 0
+            remaining_cap = max(0, cap - prio_running)
+            applied_ded = min(remaining_cap, weighted_ded)
+            prio_running += applied_ded
+            total_deduction += applied_ded
+
+            top_conf = max(entries, key=lambda e: _CONFIDENCE_RANK.get(e.item.confidence.lower(), 3)).item.confidence
+            top_role = entries[0].usage_role.value
+            waterfall.append(
+                ScoreWaterfallStep(
+                    label=f"{prio.value}: {prim}",
+                    delta=-applied_ded,
+                    category="deduction",
+                    detail=(
+                        f"{len(entries)} asset(s), confidence={top_conf}, role={top_role}"
+                        + (" [capped]" if applied_ded < weighted_ded else "")
+                    ),
+                )
+            )
+
     extra_sites = max(0, p0_p1_total - distinct_high)
     breadth_ded = min(10, extra_sites // 25)
+    if breadth_ded > 0:
+        total_deduction += breadth_ded
+        waterfall.append(
+            ScoreWaterfallStep(
+                label="Exposure breadth penalty",
+                delta=-breadth_ded,
+                category="breadth",
+                detail=f"{extra_sites} additional high-priority call sites across codebase (-1 per 25, cap -10)",
+            )
+        )
 
-    pqc_bonus = 8 if (has_pqc_ok and len(distinct_by_prio[Priority.P0]) == 0) else 0
+    if non_sec_entries:
+        waterfall.append(
+            ScoreWaterfallStep(
+                label="Non-security hashes (INFO)",
+                delta=0,
+                category="info",
+                detail=f"{len(non_sec_entries)} finding(s) marked usedforsecurity=False (0 deduction)",
+            )
+        )
 
-    score = 100 - (p0_ded + p1_ded + p2_ded + p3_ded + breadth_ded) + pqc_bonus
-    score = max(0, min(100, score))
+    pqc_bonus = 8 if (has_pqc_ok and not has_p0_actionable) else 0
+    if pqc_bonus > 0:
+        waterfall.append(
+            ScoreWaterfallStep(
+                label="NIST PQC / Hybrid adoption credit",
+                delta=pqc_bonus,
+                category="credit",
+                detail="Finalized NIST PQC or hybrid KEM/signature detected with zero P0 findings",
+            )
+        )
+    elif has_pqc_ok and has_p0_actionable:
+        waterfall.append(
+            ScoreWaterfallStep(
+                label="NIST PQC credit (locked)",
+                delta=0,
+                category="info",
+                detail="+8 credit unlocks automatically once all P0 findings are resolved",
+            )
+        )
 
-    if score >= 90:
-        grade = "A"
-    elif score >= 75:
-        grade = "B"
-    elif score >= 60:
-        grade = "C"
-    elif score >= 40:
-        grade = "D"
-    else:
-        grade = "F"
+    score = max(0, min(100, 100 - total_deduction + pqc_bonus))
+    return (score, _grade_for_score(score), tuple(waterfall))
+
+
+def compute_what_if_quick_wins(
+    plan: tuple[RemediationItem, ...] | list[RemediationItem],
+    *,
+    target_type: str = "app",
+    max_items: int = 5,
+) -> tuple[QuickWinSimulation, ...]:
+    """Simulate counterfactual score gains per remediated (priority, primitive) class."""
+    base_score, _, _ = _score_plan_core(plan, target_type=target_type)
+    if base_score is None:
+        return ()
+
+    classes: dict[tuple[Priority, str], list[RemediationItem]] = {}
+    for entry in plan:
+        if entry.priority is Priority.OK or entry.usage_role is UsageRole.NON_SECURITY:
+            continue
+        classes.setdefault((entry.priority, entry.item.finding.primitive), []).append(entry)
+
+    sims: list[tuple[float, QuickWinSimulation]] = []
+    for (prio, prim), entries in classes.items():
+        remaining = [
+            e for e in plan if not (e.priority is prio and e.item.finding.primitive == prim)
+        ]
+        if not remaining:
+            # Simulating replacing the final legacy item with a PQC-safe equivalent
+            proj_score = 100
+        else:
+            proj_opt, _, _ = _score_plan_core(remaining, target_type=target_type)
+            proj_score = 100 if proj_opt is None else proj_opt
+
+        gain = max(0, proj_score - base_score)
+        if gain <= 0:
+            continue
+        min_effort = min((e.effort for e in entries), key=lambda ef: ef.days_weight)
+        roi = gain / min_effort.days_weight
+        sims.append(
+            (
+                roi,
+                QuickWinSimulation(
+                    rank=0,
+                    priority=prio.value,
+                    primitive=prim,
+                    effort=min_effort.value,
+                    affected_assets=len(entries),
+                    score_gain=gain,
+                    projected_score=proj_score,
+                    projected_grade=_grade_for_score(proj_score),
+                    caraf_treatment=entries[0].caraf_treatment,
+                    action=entries[0].next_step,
+                ),
+            )
+        )
+
+    sims.sort(key=lambda pair: (-pair[0], -pair[1].score_gain, pair[1].primitive))
+    ranked: list[QuickWinSimulation] = []
+    for idx, (_, sim) in enumerate(sims[:max_items], start=1):
+        ranked.append(
+            QuickWinSimulation(
+                rank=idx,
+                priority=sim.priority,
+                primitive=sim.primitive,
+                effort=sim.effort,
+                affected_assets=sim.affected_assets,
+                score_gain=sim.score_gain,
+                projected_score=sim.projected_score,
+                projected_grade=sim.projected_grade,
+                caraf_treatment=sim.caraf_treatment,
+                action=sim.action,
+            )
+        )
+    return tuple(ranked)
+
+
+def compute_readiness_assessment(
+    plan: tuple[RemediationItem, ...] | list[RemediationItem],
+    *,
+    target_type: str = "app",
+    agility_score: int | None = None,
+    tls_probe_count: int = 0,
+    ssh_probe_count: int = 0,
+) -> ReadinessAssessment:
+    """Compute complete Scoring v2 assessment (score, waterfall, quick wins, coverage, maturity)."""
+    score, grade, waterfall = _score_plan_core(plan, target_type=target_type)
+    coverage = _compute_coverage(
+        plan,
+        tls_probe_count=tls_probe_count,
+        ssh_probe_count=ssh_probe_count,
+    )
+    maturity = _compute_maturity(plan, coverage, agility_score=agility_score)
+    quick_wins = compute_what_if_quick_wins(plan, target_type=target_type)
+    return ReadinessAssessment(
+        score=score,
+        grade=grade,
+        verified=coverage.verified,
+        waterfall=waterfall,
+        quick_wins=quick_wins,
+        coverage=coverage,
+        maturity=maturity,
+    )
+
+
+def compute_readiness_score(
+    plan: tuple[RemediationItem, ...] | list[RemediationItem],
+    *,
+    target_type: str = "app",
+) -> tuple[int | None, str]:
+    """Compute a 0-100 post-quantum readiness score and A-F grade (or (None, 'N/A') if unverified)."""
+    score, grade, _ = _score_plan_core(plan, target_type=target_type)
     return (score, grade)

@@ -1,4 +1,4 @@
-"""Audit report aggregation and rendering (text, Markdown, JSON)."""
+"""Audit report aggregation and rendering (text, Markdown, JSON, persona views)."""
 
 from __future__ import annotations
 
@@ -10,10 +10,25 @@ from . import AUDIT_SCHEMA_VERSION, ORGANIZATION, __version__
 from .agility import AgilityAssessment, compute_crypto_agility
 from .inventory import SuppressedFinding
 from .policy import PolicyEvaluation
-from .risk import Priority, RemediationItem, compute_readiness_score
+from .risk import (
+    Priority,
+    ReadinessAssessment,
+    RemediationItem,
+    UsageRole,
+    compute_readiness_assessment,
+)
 from .scan import ScanResult
 from .ssh import SSHProbeResult
 from .tls import TLSProbeResult, is_hybrid_pqc_group
+
+
+REPORT_VIEWS: tuple[str, ...] = ("developer", "executive", "auditor", "agent")
+
+
+def _format_score(score: int | None, grade: str) -> str:
+    if score is None:
+        return "N/A (Unverified)"
+    return f"{score}/100 (Grade {grade})"
 
 
 @dataclass(frozen=True)
@@ -27,15 +42,14 @@ class AuditReport:
     ssh_probes: tuple[SSHProbeResult, ...] = ()
     suppressed_findings: tuple[SuppressedFinding, ...] = ()
     policy_evaluation: PolicyEvaluation | None = None
+    org_profile: str = "smb"
+    target_type: str = "app"
 
     def summary_counts(self) -> dict[str, int]:
         counts = {p.value: 0 for p in Priority}
         for entry in self.plan:
             counts[entry.priority.value] += 1
         return counts
-
-    def readiness_score_and_grade(self) -> tuple[int, str]:
-        return compute_readiness_score(self.plan)
 
     def crypto_agility(self) -> AgilityAssessment:
         return compute_crypto_agility(
@@ -44,19 +58,43 @@ class AuditReport:
             ssh_probes=self.ssh_probes,
         )
 
+    def readiness_assessment(self) -> ReadinessAssessment:
+        agility = self.crypto_agility()
+        return compute_readiness_assessment(
+            self.plan,
+            target_type=self.target_type,
+            agility_score=agility.score,
+            tls_probe_count=len(self.tls_probes),
+            ssh_probe_count=len(self.ssh_probes),
+        )
+
+    def readiness_score_and_grade(self) -> tuple[int | None, str]:
+        assessment = self.readiness_assessment()
+        return (assessment.score, assessment.grade)
+
     def to_dict(self) -> dict[str, Any]:
-        score, grade = self.readiness_score_and_grade()
+        assessment = self.readiness_assessment()
         agility = self.crypto_agility()
         payload: dict[str, Any] = {
             "schema_version": AUDIT_SCHEMA_VERSION,
             "tool": "pqaudit",
             "organization": ORGANIZATION,
             "version": __version__,
-            "readiness": {"score": score, "grade": grade},
+            "readiness": {
+                "score": assessment.score,
+                "grade": assessment.grade,
+                "verified": assessment.verified,
+            },
             "crypto_agility": agility.to_dict(),
+            "coverage": assessment.coverage.to_dict(),
+            "maturity": assessment.maturity.to_dict(),
+            "score_waterfall": [s.to_dict() for s in assessment.waterfall],
+            "what_if_quick_wins": [q.to_dict() for q in assessment.quick_wins],
             "parameters": {
                 "data_lifetime_years": self.data_lifetime_years,
                 "quantum_horizon_years": self.quantum_horizon_years,
+                "org_profile": self.org_profile,
+                "target_type": self.target_type,
                 "scanned_paths": list(self.scanned_paths),
             },
             "environment": self.environment.to_dict(),
@@ -99,12 +137,78 @@ def fails_pq_kex_policy(
     return False
 
 
-def render_json(report: AuditReport) -> str:
+def render_json(report: AuditReport, *, view: str = "developer") -> str:
+    if view == "agent":
+        return render_agent_json(report)
     return json.dumps(report.to_dict(), indent=2)
 
 
-def render_text(report: AuditReport) -> str:
+def render_agent_json(report: AuditReport) -> str:
+    """Render compact machine-actionable JSON for AI coding agents and MCP workflows."""
+    assessment = report.readiness_assessment()
+    agility = report.crypto_agility()
+    actions: list[dict[str, Any]] = []
+    for idx, entry in enumerate(
+        (e for e in report.plan if e.priority is not Priority.OK and e.usage_role is not UsageRole.NON_SECURITY),
+        start=1,
+    ):
+        d = entry.item
+        loc_parts = d.location.rsplit(":", 1)
+        file_path = loc_parts[0]
+        line_no = int(loc_parts[1]) if len(loc_parts) == 2 and loc_parts[1].isdigit() else None
+        actions.append(
+            {
+                "rank": idx,
+                "priority": entry.priority.value,
+                "effort": entry.effort.value,
+                "hndl_at_risk": entry.hndl_at_risk,
+                "usage_role": entry.usage_role.value,
+                "qubit_tier": entry.qubit_tier.value,
+                "confidence": d.confidence,
+                "caraf_treatment": entry.caraf_treatment,
+                "source": d.source,
+                "file": file_path,
+                "line": line_no,
+                "primitive": d.finding.primitive,
+                "safe_replacement": d.finding.replacement,
+                "action": entry.next_step,
+                "migration_safety_note": entry.migration_safety_note or None,
+            }
+        )
+
+    payload: dict[str, Any] = {
+        "schema_version": AUDIT_SCHEMA_VERSION,
+        "view": "agent",
+        "tool": "pqaudit",
+        "version": __version__,
+        "readiness": {
+            "score": assessment.score,
+            "grade": assessment.grade,
+            "verified": assessment.verified,
+        },
+        "crypto_agility": agility.to_dict(),
+        "coverage": assessment.coverage.to_dict(),
+        "maturity": assessment.maturity.to_dict(),
+        "score_waterfall": [s.to_dict() for s in assessment.waterfall],
+        "what_if_quick_wins": [q.to_dict() for q in assessment.quick_wins],
+        "summary": report.summary_counts(),
+        "next_best_actions": actions,
+    }
+    if report.policy_evaluation is not None:
+        payload["policy"] = report.policy_evaluation.to_dict()
+    return json.dumps(payload, indent=2)
+
+
+def render_text(report: AuditReport, *, view: str = "developer") -> str:
+    if view == "agent":
+        return render_agent_json(report)
+
     counts = report.summary_counts()
+    assessment = report.readiness_assessment()
+    agility = report.crypto_agility()
+    cov = assessment.coverage
+    mat = assessment.maturity
+
     lines: list[str] = [
         f"pqaudit Post-Quantum Readiness Audit (v{__version__}, {ORGANIZATION})",
         "=" * 64,
@@ -114,7 +218,8 @@ def render_text(report: AuditReport) -> str:
         lines.append(f"SSL library: {report.environment.openssl_version}")
     lines.append(
         f"Risk model: data lifetime {report.data_lifetime_years:g}y | "
-        f"quantum horizon {report.quantum_horizon_years:g}y"
+        f"quantum horizon {report.quantum_horizon_years:g}y | "
+        f"profile={report.org_profile} | target={report.target_type}"
     )
     if report.scanned_paths:
         lines.append(f"Scanned paths: {', '.join(report.scanned_paths)}")
@@ -147,16 +252,17 @@ def render_text(report: AuditReport) -> str:
                 f"{probe.banner or 'SSH-2.0'} | {kex_note}"
             )
 
-    score, grade = report.readiness_score_and_grade()
-    agility = report.crypto_agility()
     lines.append("")
-    lines.append(f"Readiness Score: {score}/100 (Grade {grade})")
-    lines.append(f"Crypto-Agility Score: {agility.score}/100 (Grade {agility.grade})")
+    lines.append(f"Readiness Score:      {_format_score(assessment.score, assessment.grade)}")
+    lines.append(f"Crypto-Agility Score: {_format_score(agility.score, agility.grade)}")
+    lines.append(f"Coverage:             {cov.status.capitalize()} ({cov.score_pct}%) - {cov.summary}")
+    lines.append(f"PQC Maturity Level:   {mat.level} ({mat.label}) -> {mat.next_milestone_action}")
+
     if report.policy_evaluation is not None:
         pe = report.policy_evaluation
         status = "PASS" if pe.passed else "FAIL"
         lines.append(
-            f"Compliance Policy: {pe.policy_name} [{status}] "
+            f"Compliance Policy:    {pe.policy_name} [{status}] "
             f"(violations={len(pe.violations)}, warnings={len(pe.warnings)}, deadline={pe.deadline})"
         )
     lines.append(
@@ -164,33 +270,53 @@ def render_text(report: AuditReport) -> str:
         f"P0={counts['P0']}  P1={counts['P1']}  P2={counts['P2']}  "
         f"P3={counts['P3']}  OK={counts['OK']}"
     )
-    lines.append("")
 
-    actionable = [entry for entry in report.plan if entry.priority is not Priority.OK]
-    acceptable = [entry for entry in report.plan if entry.priority is Priority.OK]
-
-    if not actionable:
-        lines.append("No actionable quantum-readiness findings.")
-    else:
-        lines.append("Prioritised Remediation Plan (quickest high-risk wins first):")
-        for idx, entry in enumerate(actionable, start=1):
-            d = entry.item
-            hndl_tag = " [HNDL]" if entry.hndl_at_risk else ""
-            lines.append(
-                f"  {idx}. [{entry.priority.label}{hndl_tag}] {d.finding.primitive} "
-                f"at {d.location} ({d.source})"
-            )
-            lines.append(f"     Detail: {d.detail}")
-            lines.append(f"     Why:    {entry.reason}")
-            lines.append(f"     Effort: {entry.effort.estimate}")
-            lines.append(f"     Action: {entry.next_step}")
-
-    if acceptable:
+    if assessment.waterfall:
         lines.append("")
-        lines.append(f"Acceptable / Post-Quantum Ready ({len(acceptable)}):")
-        for entry in acceptable:
-            d = entry.item
-            lines.append(f"  - {d.finding.primitive} at {d.location} ({d.detail})")
+        lines.append("Score Waterfall:")
+        for step in assessment.waterfall:
+            delta_s = f"{step.delta:+d}" if step.category != "base" else f" {step.delta}"
+            lines.append(f"  {delta_s:>4}  {step.label} ({step.detail})")
+
+    if assessment.quick_wins:
+        lines.append("")
+        lines.append("Top What-If Quick Wins (highest score gain per effort):")
+        for qw in assessment.quick_wins:
+            lines.append(
+                f"  {qw.rank}. Fix {qw.priority} {qw.primitive} ({qw.affected_assets} asset(s), "
+                f"effort={qw.effort}) -> +{qw.score_gain} pts "
+                f"(projected {qw.projected_score}/100, Grade {qw.projected_grade}) [{qw.caraf_treatment}]"
+            )
+
+    if view != "executive":
+        lines.append("")
+        actionable = [entry for entry in report.plan if entry.priority is not Priority.OK]
+        acceptable = [entry for entry in report.plan if entry.priority is Priority.OK]
+
+        if not actionable:
+            lines.append("No actionable quantum-readiness findings.")
+        else:
+            lines.append("Prioritised Remediation Plan (quickest high-risk wins first):")
+            for idx, entry in enumerate(actionable, start=1):
+                d = entry.item
+                hndl_tag = " [HNDL]" if entry.hndl_at_risk else ""
+                lines.append(
+                    f"  {idx}. [{entry.priority.label}{hndl_tag}] {d.finding.primitive} "
+                    f"at {d.location} ({d.source}, confidence={d.confidence}, role={entry.usage_role.value})"
+                )
+                lines.append(f"     Detail:    {d.detail}")
+                lines.append(f"     Why:       {entry.reason}")
+                lines.append(f"     Treatment: {entry.caraf_treatment} | Effort: {entry.effort.estimate}")
+                lines.append(f"     Action:    {entry.next_step}")
+                if entry.migration_safety_note:
+                    lines.append(f"     Safety:    {entry.migration_safety_note}")
+
+        if acceptable:
+            lines.append("")
+            lines.append(f"Acceptable / Post-Quantum Ready ({len(acceptable)}):")
+            for entry in acceptable:
+                d = entry.item
+                lines.append(f"  - {d.finding.primitive} at {d.location} ({d.detail})")
 
     if agility.signals:
         lines.append("")
@@ -212,19 +338,27 @@ def render_text(report: AuditReport) -> str:
             for w in pe.warnings:
                 lines.append(f"  - [WARN] {w.rule} ({w.primitive} at {w.location}): {w.message}")
 
-    if report.suppressed_findings:
+    if report.suppressed_findings or view == "auditor":
         lines.append("")
         lines.append(f"Suppressed Findings Audit Trail ({len(report.suppressed_findings)}):")
+        if not report.suppressed_findings:
+            lines.append("  (none)")
         for sup in report.suppressed_findings:
-            lines.append(
-                f"  - {sup.primitive} at {sup.location} (reason: {sup.reason})"
-            )
+            lines.append(f"  - {sup.primitive} at {sup.location} (reason: {sup.reason})")
 
     return "\n".join(lines)
 
 
-def render_markdown(report: AuditReport) -> str:
+def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
+    if view == "agent":
+        return render_agent_json(report)
+
     counts = report.summary_counts()
+    assessment = report.readiness_assessment()
+    agility = report.crypto_agility()
+    cov = assessment.coverage
+    mat = assessment.maturity
+
     lines: list[str] = [
         f"# pqaudit: Post-Quantum Readiness Audit (v{__version__})",
         "",
@@ -236,6 +370,8 @@ def render_markdown(report: AuditReport) -> str:
         f"- **SSL library:** `{report.environment.openssl_version or 'unavailable'}`",
         f"- **Data confidentiality lifetime (X):** `{report.data_lifetime_years:g}` years",
         f"- **Quantum horizon estimate (Z):** `{report.quantum_horizon_years:g}` years",
+        f"- **Org profile / Target type:** `{report.org_profile}` / `{report.target_type}`",
+        f"- **Coverage:** `{cov.status}` (`{cov.score_pct}%`) - {cov.summary}",
     ]
     if report.scanned_paths:
         lines.append(f"- **Scanned paths:** {', '.join(f'`{p}`' for p in report.scanned_paths)}")
@@ -253,14 +389,13 @@ def render_markdown(report: AuditReport) -> str:
         )
         lines.append(f"- **SSH endpoints:** {ssh_summary}")
 
-    score, grade = report.readiness_score_and_grade()
-    agility = report.crypto_agility()
     lines.extend([
         "",
         "## Executive Summary",
         "",
-        f"**Post-Quantum Readiness Score:** `{score}/100` (**Grade {grade}**)",
-        f"**Crypto-Agility Score:** `{agility.score}/100` (**Grade {agility.grade}**)",
+        f"- **Post-Quantum Readiness Score:** `{_format_score(assessment.score, assessment.grade)}`",
+        f"- **Crypto-Agility Score:** `{_format_score(agility.score, agility.grade)}`",
+        f"- **PQC Maturity Level:** `{mat.level}` (**{mat.label}**) - {mat.next_milestone_action}",
         "",
         "| Priority | Count | Meaning |",
         "|---|---:|---|",
@@ -269,45 +404,67 @@ def render_markdown(report: AuditReport) -> str:
         f"| **P2** | {counts['P2']} | Planned (scheduled migration or manual review) |",
         f"| **P3** | {counts['P3']} | Monitor (Grover-weakened, short-lived data) |",
         f"| **OK** | {counts['OK']} | Acceptable / post-quantum ready |",
-        "",
-        "## Prioritised Remediation Plan",
-        "",
     ])
 
-    actionable = [entry for entry in report.plan if entry.priority is not Priority.OK]
-    if not actionable:
-        lines.append("No actionable quantum-readiness findings were detected.")
-    else:
+    if assessment.waterfall:
         lines.extend([
-            "| # | Priority | Asset | Primitive | Exposure | Effort | Recommended Action |",
-            "|---:|---|---|---|---|---|---|",
+            "",
+            "## Score Waterfall",
+            "",
+            "| Points | Component | Detail |",
+            "|---:|---|---|",
         ])
-        for idx, entry in enumerate(actionable, start=1):
-            d = entry.item
-            hndl = " (HNDL)" if entry.hndl_at_risk else ""
+        for step in assessment.waterfall:
+            delta_s = f"{step.delta:+d}" if step.category != "base" else f"{step.delta}"
+            lines.append(f"| `{delta_s}` | {step.label} | {step.detail} |")
+
+    if assessment.quick_wins:
+        lines.extend([
+            "",
+            "## Top What-If Quick Wins",
+            "",
+            "| # | Action Target | Effort | Score Gain | Projected Score | CARAF Treatment |",
+            "|---:|---|---|---:|---|---|",
+        ])
+        for qw in assessment.quick_wins:
             lines.append(
-                f"| {idx} | **{entry.priority.value}**{hndl} | `{d.location}` | "
-                f"{d.finding.primitive} | `{d.finding.exposure.value}` | "
-                f"{entry.effort.value.capitalize()} | {entry.next_step} |"
+                f"| {qw.rank} | **{qw.priority}** {qw.primitive} ({qw.affected_assets} asset(s)) | "
+                f"{qw.effort.capitalize()} | `+{qw.score_gain}` | "
+                f"`{qw.projected_score}/100` (**{qw.projected_grade}**) | {qw.caraf_treatment} |"
             )
 
-    acceptable = [entry for entry in report.plan if entry.priority is Priority.OK]
-    if acceptable:
-        lines.extend([
-            "",
-            "## Post-Quantum Ready / Acceptable Assets",
-            "",
-        ])
-        for entry in acceptable:
-            d = entry.item
-            lines.append(f"- **{d.finding.primitive}** (`{d.location}`): {d.detail}")
+    if view != "executive":
+        lines.extend(["", "## Prioritised Remediation Plan", ""])
+        actionable = [entry for entry in report.plan if entry.priority is not Priority.OK]
+        if not actionable:
+            lines.append("No actionable quantum-readiness findings were detected.")
+        else:
+            lines.extend([
+                "| # | Priority | Asset | Primitive | Role | Effort | Treatment | Recommended Action |",
+                "|---:|---|---|---|---|---|---|---|",
+            ])
+            for idx, entry in enumerate(actionable, start=1):
+                d = entry.item
+                hndl = " (HNDL)" if entry.hndl_at_risk else ""
+                lines.append(
+                    f"| {idx} | **{entry.priority.value}**{hndl} | `{d.location}` | "
+                    f"{d.finding.primitive} | `{entry.usage_role.value}` | "
+                    f"{entry.effort.value.capitalize()} | {entry.caraf_treatment} | {entry.next_step} |"
+                )
+
+        acceptable = [entry for entry in report.plan if entry.priority is Priority.OK]
+        if acceptable:
+            lines.extend(["", "## Post-Quantum Ready / Acceptable Assets", ""])
+            for entry in acceptable:
+                d = entry.item
+                lines.append(f"- **{d.finding.primitive}** (`{d.location}`): {d.detail}")
 
     if agility.signals:
         lines.append("")
-        lines.append(f"Crypto-Agility Signals ({len(agility.signals)}):")
+        lines.append(f"## Crypto-Agility Signals ({len(agility.signals)})")
+        lines.append("")
         for sig in agility.signals:
-            lines.append(f"  - [{sig.severity.upper()}] {sig.code} (-{sig.deduction}): {sig.summary}")
-            lines.append(f"    Guidance: {sig.guidance}")
+            lines.append(f"- **[{sig.severity.upper()}] `{sig.code}` (-{sig.deduction}):** {sig.summary} {sig.guidance}")
 
     if report.policy_evaluation is not None:
         pe = report.policy_evaluation
@@ -329,17 +486,17 @@ def render_markdown(report: AuditReport) -> str:
             for w in pe.warnings:
                 lines.append(f"| WARN | `{w.rule}` | `{w.location}` | {w.primitive} | {w.message} |")
 
-    if report.suppressed_findings:
+    if report.suppressed_findings or view == "auditor":
         lines.extend([
             "",
             f"## Suppressed Findings Audit Trail ({len(report.suppressed_findings)})",
             "",
-            "| Asset | Primitive | Suppression Reason | Detail |",
-            "|---|---|---|---|",
         ])
-        for sup in report.suppressed_findings:
-            lines.append(
-                f"| `{sup.location}` | {sup.primitive} | {sup.reason} | {sup.detail} |"
-            )
+        if not report.suppressed_findings:
+            lines.append("No inline suppressions recorded.")
+        else:
+            lines.extend(["| Asset | Primitive | Suppression Reason | Detail |", "|---|---|---|---|"])
+            for sup in report.suppressed_findings:
+                lines.append(f"| `{sup.location}` | {sup.primitive} | {sup.reason} | {sup.detail} |")
 
     return "\n".join(lines)

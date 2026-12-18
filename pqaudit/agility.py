@@ -38,9 +38,9 @@ class AgilitySignal:
 
 @dataclass(frozen=True)
 class AgilityAssessment:
-    """0-100 Crypto-Agility Score, A-F Grade, and actionable migration blockers."""
+    """0-100 Crypto-Agility Score (or None/N/A if unverified), A-F Grade, and blockers."""
 
-    score: int
+    score: int | None
     grade: str
     signals: tuple[AgilitySignal, ...] = ()
 
@@ -48,6 +48,7 @@ class AgilityAssessment:
         return {
             "score": self.score,
             "grade": self.grade,
+            "verified": self.score is not None,
             "signals": [s.to_dict() for s in self.signals],
         }
 
@@ -72,7 +73,10 @@ def compute_crypto_agility(
     tls_probes: tuple[TLSProbeResult, ...] = (),
     ssh_probes: tuple[SSHProbeResult, ...] = (),
 ) -> AgilityAssessment:
-    """Evaluate crypto-agility (0-100 / A-F) from discovered assets and live probes."""
+    """Evaluate crypto-agility (0-100 / A-F, or N/A if unverified) from discovered assets and probes."""
+    if not plan and not tls_probes and not ssh_probes:
+        return AgilityAssessment(score=None, grade="N/A", signals=())
+
     score = 100
     signals: list[AgilitySignal] = []
 
@@ -208,6 +212,21 @@ def compute_crypto_agility(
                 deduction=ded,
                 summary="A probed TLS endpoint dropped or reset a large hybrid ML-KEM ClientHello.",
                 guidance="Upgrade or reconfigure middleboxes/firewalls/load balancers to permit fragmented >1.4 KB TLS 1.3 ClientHello messages.",
+            )
+        )
+
+    # 7. Static or long-lived AI / Non-Human Identity (NHI) keys
+    nhi_hits = [e for e in actionable if e.item.source == "ai_nhi"]
+    if nhi_hits:
+        ded = 15
+        score -= ded
+        signals.append(
+            AgilitySignal(
+                code="STATIC_OR_LONG_LIVED_NHI",
+                severity="high",
+                deduction=ded,
+                summary=f"{len(nhi_hits)} static or long-lived non-human / agent identity credential(s) detected.",
+                guidance="Replace static service-account keys and multi-day agent tokens with short-lived OIDC/SPIFFE credentials (<= 1h) to neutralize Harvest-Now-Forge-Later risk.",
             )
         )
 
