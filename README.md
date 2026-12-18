@@ -12,7 +12,7 @@
 
 *Discover what cryptography you run, weight Harvest-Now-Decrypt-Later (HNDL) exposure against NIST & NSA CNSA 2.0 standards, and ship a prioritised remediation plan in under a second.*
 
-[Quick Start](#-quick-start) · [Output Formats](#-output-formats--integrations) · [Readiness Scoring](#-how-the-readiness-score-works) · [PQC Standards Log](docs/PQC_STANDARDS_LOG.md) · [OSS Benchmark](docs/reports/flagship-oss-benchmark-2026.md) · [Playbooks](docs/playbooks/) · [Contributing](CONTRIBUTING.md)
+[Quick Start](#quick-start) · [Output Formats](#output-formats--integrations) · [Readiness Scoring](#how-the-readiness-score-works) · [PQC Standards Log](docs/PQC_STANDARDS_LOG.md) · [OSS Benchmark](docs/reports/flagship-oss-benchmark-2026.md) · [Playbooks](docs/playbooks/) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
