@@ -3,6 +3,22 @@
 All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-18
+### Added
+- **Org-wide portfolio aggregation (`pqaudit/aggregate.py`, `pqaudit aggregate`, MCP `aggregate_portfolio`)**: merges multiple `pqaudit` JSON audit snapshots and CycloneDX 1.6 CBOM files into a unified Executive HTML dashboard, consolidated CycloneDX 1.6 CBOM, repository readiness leaderboard, primitive breakdown, and cross-repo burn-down trend comparison (`--baseline`).
+- **Guided config remediation patch generator (`pqaudit/remediate.py`, `pqaudit remediate`, MCP `generate_remediation_patches`)**: generates dry-run unified diffs (with optional `--apply` and `.bak` backups) to harden Nginx, Caddy, Apache (`mod_ssl`), HAProxy, OpenSSH (`sshd_config`), and PostgreSQL (`postgresql.conf`) toward TLS 1.3, hybrid `X25519MLKEM768` / `mlkem768x25519-sha256`, and AES-256-GCM / ChaCha20-Poly1305.
+- **Official reusable GitHub Action (`action.yml`, `techwithshadab/pqaudit`)**: composite action with compliance policy gating, Readiness & Agility Score outputs, baseline delta calculation, idempotent PR summary comments, and optional SARIF upload to GitHub Code Scanning.
+- **Interactive HTML report filtering & search (`pqaudit/htmlreport.py`)**: zero-dependency inline filtering by priority (`P0`-`P3`/`OK`), source surface, primitive, HNDL-only toggle, live full-text search, accessible `aria-live` counters, and automatic dark-mode styling.
+
+### Fixed
+- Tightened HAProxy (`ssl-min-ver`) and PostgreSQL (`ssl_min_protocol_version`) TLS version regexes in `pqaudit/configs.py` with negative lookahead `(?!\.\d)` so `TLSv1.2` and `TLSv1.3` are never misidentified as legacy `TLSv1`.
+
+## [1.8.0] - 2026-12-18
+### Added
+- **Fleet target files & opt-in Certificate Transparency discovery (`pqaudit/fleet.py`)**: adds `--targets-file` (newline-delimited HTTPS, STARTTLS, and `ssh://` endpoints) and opt-in `--discover-ct domain.com` (`--ct-max-hosts`) to `pqaudit scan` and `pqaudit audit`.
+- **Pure-stdlib passive PCAP / PCAPNG TLS & SSH analyzer (`pqaudit/pcap.py`, `pqaudit pcap`, MCP `analyze_pcap`)**: parses `.pcap` and `.pcapng` packet captures offline with zero `libpcap`/`scapy` dependencies to inspect TLS ClientHello/ServerHello/Certificate and SSHv2 `KEXINIT` handshakes across Ethernet (with 802.1Q VLAN), Raw IP, Loopback, and Linux SLL/SLL2.
+- **Built-in compliance policy packs & custom `pqaudit.toml` `[policy]` rules (`pqaudit/policy.py`, `--policy`, `pqaudit policies`, MCP `list_compliance_policies`)**: enforces `nist-ir-8547`, `cnsa-2.0`, `omb-m-23-02`, `eu-pqc`, `uk-ncsc`, and `hyperscaler-2029` plus custom `allow`/`warn`/`deny` rules.
+
 ## [1.7.0] - 2026-12-18
 ### Changed
 - Relicensed from MPL-2.0 to **Apache License 2.0 (`Apache-2.0`)** with `NOTICE` attribution/trademark reservation and a Contributor License Agreement (`CLA.md`) to maximize enterprise adoption, grant eligibility, and IP clarity.

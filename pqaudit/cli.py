@@ -9,6 +9,15 @@ from pathlib import Path
 import sys
 
 from . import __version__
+from .aggregate import (
+    aggregate_report_files,
+    portfolio_exceeds_fail_threshold,
+    render_portfolio_cbom,
+    render_portfolio_html,
+    render_portfolio_json,
+    render_portfolio_markdown,
+    render_portfolio_text,
+)
 from .cbom import render_cbom
 from .classify import classify, list_primitives
 from .config import PQAuditConfig, STARTER_PROFILES, load_config, render_starter_config
@@ -31,6 +40,7 @@ from .policy import (
     list_policies,
     resolve_policy_id,
 )
+from .remediate import apply_remediation_patches, generate_remediation_patches
 from .report import (
     AuditReport,
     exceeds_fail_threshold,
@@ -588,6 +598,86 @@ def _run_policies(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_aggregate(args: argparse.Namespace) -> int:
+    try:
+        portfolio = aggregate_report_files(args.reports, baseline_path=args.baseline)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        print(f"aggregate: {exc}", file=sys.stderr)
+        return 2
+
+    if args.format == "json":
+        rendered = render_portfolio_json(portfolio)
+    elif args.format == "markdown":
+        rendered = render_portfolio_markdown(portfolio)
+    elif args.format == "cbom":
+        rendered = render_portfolio_cbom(portfolio)
+    elif args.format == "html":
+        rendered = render_portfolio_html(portfolio)
+    else:
+        rendered = render_portfolio_text(portfolio)
+
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered + "\n", encoding="utf-8")
+        print(f"Portfolio report written to {out_path}")
+    else:
+        print(rendered)
+
+    if portfolio_exceeds_fail_threshold(portfolio, args.fail_on):
+        return 2
+    return 0
+
+
+def _run_remediate(args: argparse.Namespace) -> int:
+    try:
+        patches = generate_remediation_patches(args.path)
+    except (FileNotFoundError, OSError) as exc:
+        print(f"remediate: {exc}", file=sys.stderr)
+        return 2
+
+    applied: tuple[str, ...] = ()
+    if args.apply and patches:
+        applied = apply_remediation_patches(patches, backup=not args.no_backup)
+
+    if args.format == "json":
+        payload = {
+            "path": args.path,
+            "applied": bool(args.apply),
+            "applied_files": list(applied),
+            "patch_count": len(patches),
+            "patches": [p.to_dict() for p in patches],
+        }
+        rendered = json.dumps(payload, indent=2)
+    elif args.format == "text":
+        if not patches:
+            rendered = "No supported TLS/SSH config remediation patches needed."
+        else:
+            blocks: list[str] = []
+            for p in patches:
+                hdr = f"=== {p.path} ({p.config_type}) ==="
+                bullets = "\n".join(f"  * {c}" for c in p.changes)
+                blocks.append(f"{hdr}\n{bullets}\n\n{p.unified_diff}")
+            rendered = "\n".join(blocks)
+    else:
+        if not patches:
+            rendered = "# No supported TLS/SSH config remediation patches needed."
+        else:
+            rendered = "\n".join(p.unified_diff for p in patches)
+
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered + "\n", encoding="utf-8")
+        print(f"Remediation output written to {out_path}")
+    else:
+        print(rendered)
+
+    if args.apply and applied:
+        print(f"Applied {len(applied)} remediation patch(es).", file=sys.stderr)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="pqaudit",
@@ -871,6 +961,55 @@ def main(argv: list[str] | None = None) -> int:
     )
     pol.add_argument("--format", choices=("text", "json"), default="text", help="Output format")
 
+    agg = sub.add_parser(
+        "aggregate",
+        help="Merge multiple JSON audit snapshots or CBOMs into an org-wide portfolio dashboard",
+    )
+    agg.add_argument(
+        "reports",
+        nargs="+",
+        help="Paths to pqaudit JSON reports, CBOM files, or directories containing *.json snapshots",
+    )
+    agg.add_argument(
+        "--baseline",
+        help="Optional previous portfolio JSON file to compute cross-repo burn-down trends",
+    )
+    agg.add_argument(
+        "--format",
+        choices=("text", "markdown", "json", "cbom", "html"),
+        default="text",
+        help="Portfolio output format (default: text)",
+    )
+    agg.add_argument("--output", help="Optional path to write the portfolio report")
+    agg.add_argument(
+        "--fail-on",
+        choices=("p0", "p1", "p2", "p3"),
+        help="Exit with code 2 if any aggregated finding meets or exceeds this priority",
+    )
+
+    rem = sub.add_parser(
+        "remediate",
+        help="Generate dry-run hardening patches for Nginx, Caddy, Apache, HAProxy, OpenSSH, and PostgreSQL configs",
+    )
+    rem.add_argument("path", help="Config file or directory to inspect for TLS/SSH remediation patches")
+    rem.add_argument(
+        "--apply",
+        action="store_true",
+        help="Write generated patches in place (default is dry-run unified diff)",
+    )
+    rem.add_argument(
+        "--no-backup",
+        action="store_true",
+        help="When --apply is set, skip writing .bak backup files",
+    )
+    rem.add_argument(
+        "--format",
+        choices=("diff", "text", "json"),
+        default="diff",
+        help="Output format (default: diff)",
+    )
+    rem.add_argument("--output", help="Optional path to write the patch output")
+
     args = parser.parse_args(argv)
 
     if args.command == "classify":
@@ -893,5 +1032,9 @@ def main(argv: list[str] | None = None) -> int:
         return _run_pcap(args)
     if args.command == "policies":
         return _run_policies(args)
+    if args.command == "aggregate":
+        return _run_aggregate(args)
+    if args.command == "remediate":
+        return _run_remediate(args)
 
     return 1

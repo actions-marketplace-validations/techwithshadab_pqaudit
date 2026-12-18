@@ -57,15 +57,20 @@ Benchmarked against enterprise PQC security suites (IBM Guardium Quantum Safe / 
 - [x] **Zero-dep archive, JAR, wheel, and OCI container tarball scanner** (stdlib `zipfile` / `tarfile`): inspect `.jar`, `.war`, `.whl`, `.zip`, and `docker save` `.tar` layers for embedded X.509 certificates, keys, BouncyCastle/wheel metadata, embedded server configs, and crypto shared libraries.
 - [x] **Crypto-agility scoring**: compute a `0-100` (`A-F`) Crypto-Agility Score flagging hardcoded algorithms, pinned leaf certificates (`Public-Key-Pins` / `pin-sha256`), primitive sprawl, unmanaged/long-lived certs, missing TLS 1.3/hybrid KEX, and ML-KEM middlebox drops.
 
-### Milestone C: Fleet Discovery, Passive PCAP Inspection, and Compliance Policies (`v1.8.0`)
+### Milestone C: Fleet Discovery, Passive PCAP Inspection, and Compliance Policies (`v1.8.0`, Implemented)
 **Goal:** Scale from single repositories and single hosts to organization-wide cryptographic posture management.
-- [ ] **Bulk target files & opt-in Certificate Transparency (CT) discovery**: support `--targets-file targets.txt` (HTTPS, STARTTLS, SSHv2) and opt-in `--discover-ct domain.com` (via CT log JSON API) to inventory an organization's full public TLS surface in one parallel run.
-- [ ] **Pure-stdlib passive PCAP / TLS handshake analyzer (`pqaudit pcap capture.pcap`)**: parse standard `.pcap` / `.pcapng` TLS ClientHello/ServerHello and SSH `KEXINIT` frames offline with zero `libpcap`/`scapy` dependencies, enabling passive network discovery without active probing.
-- [ ] **Built-in compliance policy packs (`--policy`)**: map findings and exit gates directly to **NIST IR 8547 (2030/2035)**, **NSA CNSA 2.0 (2025-2033)**, **US OMB M-23-02**, **EU Coordinated PQC Roadmap (2026/2030/2035)**, **UK NCSC (2028/2031/2035)**, and **2029 Hyperscaler Readiness** (Google/Microsoft targets), plus custom `allow`/`warn`/`deny` rules in `pqaudit.toml`.
+- [x] **Bulk target files & opt-in Certificate Transparency (CT) discovery**: support `--targets-file targets.txt` (HTTPS, STARTTLS, SSHv2) and opt-in `--discover-ct domain.com` (via CT log JSON API) to inventory an organization's full public TLS surface in one parallel run (`pqaudit/fleet.py`).
+- [x] **Pure-stdlib passive PCAP / TLS handshake analyzer (`pqaudit pcap capture.pcap`)**: parse standard `.pcap` / `.pcapng` TLS ClientHello/ServerHello/Certificate and SSH `KEXINIT` frames offline with zero `libpcap`/`scapy` dependencies, enabling passive network discovery without active probing (`pqaudit/pcap.py`).
+- [x] **Built-in compliance policy packs (`--policy`, `pqaudit policies`)**: map findings and exit gates directly to **NIST IR 8547 (2030/2035)**, **NSA CNSA 2.0 (2025-2033)**, **US OMB M-23-02**, **EU Coordinated PQC Roadmap (2026/2030/2035)**, **UK NCSC (2028/2031/2035)**, and **2029 Hyperscaler Readiness** (Google/Microsoft targets), plus custom `allow`/`warn`/`deny` rules in `pqaudit.toml` (`pqaudit/policy.py`).
 
-### Milestone D: Org-Wide Aggregation, Active Remediation, and Ecosystem Integrations (`v2.0.0`)
+### Milestone D: Org-Wide Aggregation, Active Remediation, and Ecosystem Integrations (`v2.0.0`, Implemented)
 **Goal:** Close the loop from discovery to remediation and executive governance.
-- [ ] **Portfolio aggregation (`pqaudit aggregate reports/*.json`)**: merge audit snapshots and CBOMs across dozens of repositories and endpoints into a unified org-wide Executive HTML dashboard, consolidated CycloneDX 1.6 CBOM, and cross-repo burn-down trend report.
-- [ ] **Guided remediation patch generator (`pqaudit remediate`)**: output ready-to-apply hardened TLS/SSH config patches for Nginx, Caddy, Apache, HAProxy, OpenSSH, and PostgreSQL (dry-run unified diff by default).
-- [ ] **Official reusable GitHub Action (`techwithshadab/pqaudit`)**: one-line CI workflow action with automatic PR comment summaries, Readiness Score delta badges, and SARIF upload.
-- [ ] **Interactive HTML report filtering & search**: zero-dependency inline filtering by priority (`P0`-`P3`), primitive, source surface, and HNDL flag for large enterprise reports.
+- [x] **Portfolio aggregation (`pqaudit aggregate reports/*.json`)**: merge audit snapshots and CBOMs across dozens of repositories and endpoints into a unified org-wide Executive HTML dashboard, consolidated CycloneDX 1.6 CBOM, and cross-repo burn-down trend report (`pqaudit/aggregate.py`).
+- [x] **Guided remediation patch generator (`pqaudit remediate`)**: output ready-to-apply hardened TLS/SSH config patches for Nginx, Caddy, Apache, HAProxy, OpenSSH, and PostgreSQL (dry-run unified diff by default, optional `--apply` with `.bak` backups, `pqaudit/remediate.py`).
+- [x] **Official reusable GitHub Action (`techwithshadab/pqaudit`, `action.yml`)**: one-line CI workflow action with automatic PR comment summaries, Readiness Score delta tracking, and SARIF upload.
+- [x] **Interactive HTML report filtering & search**: zero-dependency inline filtering by priority (`P0`-`P3`), primitive, source surface, HNDL flag, and full-text search with dark-mode support for large enterprise reports (`pqaudit/htmlreport.py`).
+
+---
+
+## Next Up: Scoring v2 & Next-Gen Assessment (`v2.1.0+`)
+- [ ] Confidence-weighted scoring (handling `usedforsecurity=False` and transitive lockfile signals cleanly), usage-role separation (HNDL transit vs. long-term signing vs. ephemeral auth), cryptanalytic qubit-tier ordering, coverage/maturity (`L0`-`L4`), org/target profiles, AI & agentic (MCP/RAG/NHI) threat profiling, Score Waterfall, and What-If Quick Wins simulator.

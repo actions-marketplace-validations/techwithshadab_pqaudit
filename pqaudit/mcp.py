@@ -11,11 +11,13 @@ import sys
 from typing import Any, TextIO
 
 from . import ORGANIZATION, __version__
+from .aggregate import aggregate_report_files
 from .classify import classify, list_primitives
 from .filescan import scan_path
 from .inventory import SuppressedFinding
 from .pcap import audit_pcap_file
 from .policy import evaluate_policy, list_policies
+from .remediate import generate_remediation_patches
 from .report import AuditReport
 from .risk import build_remediation_plan
 from .sbom import enrich_sbom_file
@@ -186,6 +188,42 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
             "properties": {},
         },
     },
+    {
+        "name": "generate_remediation_patches",
+        "description": (
+            "Generate dry-run unified diff hardening patches for Nginx, Caddy, Apache, HAProxy, "
+            "OpenSSH (sshd_config), and PostgreSQL (postgresql.conf) configurations."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Config file or directory path"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "aggregate_portfolio",
+        "description": (
+            "Merge multiple pqaudit JSON audit reports or CycloneDX 1.6 CBOM files into a unified "
+            "organization-wide PQC portfolio summary and optional burn-down trend."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "paths": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "List of report JSON files or directories",
+                },
+                "baseline_path": {
+                    "type": "string",
+                    "description": "Optional prior portfolio JSON for trend delta",
+                },
+            },
+            "required": ["paths"],
+        },
+    },
 )
 
 
@@ -317,6 +355,24 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
 
         if name == "list_compliance_policies":
             return ({"policies": list(list_policies())}, False)
+
+        if name == "generate_remediation_patches":
+            path = str(arguments.get("path", "")).strip()
+            if not path:
+                return ({"error": "path is required"}, True)
+            patches = generate_remediation_patches(path)
+            return (
+                {"path": path, "patch_count": len(patches), "patches": [p.to_dict() for p in patches]},
+                False,
+            )
+
+        if name == "aggregate_portfolio":
+            paths = arguments.get("paths") or []
+            if not isinstance(paths, list) or not paths:
+                return ({"error": "paths must be a non-empty list"}, True)
+            baseline_path = str(arguments.get("baseline_path", "")).strip() or None
+            portfolio = aggregate_report_files([str(p) for p in paths], baseline_path=baseline_path)
+            return (portfolio.to_dict(), False)
 
         return ({"error": f"Unknown tool: {name}"}, True)
     except Exception as exc:
