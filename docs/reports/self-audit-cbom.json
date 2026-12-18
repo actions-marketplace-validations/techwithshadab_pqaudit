@@ -2,17 +2,17 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:71db655d-6b85-4087-9245-2483198dced2",
+  "serialNumber": "urn:uuid:69c2558a-076d-4f64-abef-c840f67ff5c1",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-18T17:48:38Z",
+    "timestamp": "2026-12-18T19:07:46Z",
     "tools": {
       "components": [
         {
           "type": "application",
           "name": "pqaudit",
           "publisher": "PostQuantum Commons",
-          "version": "1.0.0"
+          "version": "1.0.1"
         }
       ]
     },

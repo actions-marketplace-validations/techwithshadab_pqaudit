@@ -1,6 +1,6 @@
 """pqaudit: post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 ORGANIZATION = "PostQuantum Commons"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"

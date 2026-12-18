@@ -3,6 +3,16 @@
 All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-18
+
+### Bug Fixes & Scanner Precision
+- **AI / Agentic scanner precision (`pqaudit/aiscan.py`):** Skips Python docstrings, comments, and minified JS/CSS bundles (`>400` chars/line) so real-world AI and protocol repositories incur zero false positives from inline documentation examples.
+
+### Documentation, Visuals & Release Polish
+- **PyPI & README visuals:** Embeds 3 custom dark-mode infographics (Architecture Overview, Scoring v2 Model, and AI & Agentic PQC Threat Surface) so the live PyPI project page and repository README display full visual architecture and scoring guides.
+- **Documentation Site & GitHub Wiki:** Connects the live MkDocs Material documentation site (`https://techwithshadab.github.io/pqaudit/`) and multi-page GitHub Wiki (`https://github.com/techwithshadab/pqaudit/wiki`), updates PyPI project URLs, and refreshes the 11-repository OSS benchmark under Scoring v2.
+- **Release workflow & Action tags:** Restricts `.github/workflows/release.yml` to semantic version tags (`v*.*.*`) so floating GitHub Action major tags (`@v1`) update cleanly without triggering duplicate PyPI uploads.
+
 ## [1.0.0] - 2026-12-18 (Initial Public Production Release)
 
 Complete zero-dependency (Python 3.10+ standard library only) post-quantum cryptography auditing, scoring, policy gating, and remediation platform under **Apache License 2.0 (`Apache-2.0`)** with `NOTICE` and `CLA.md`.
