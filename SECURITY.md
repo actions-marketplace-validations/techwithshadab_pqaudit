@@ -9,7 +9,7 @@
 
 ## Security Guarantees of `pqaudit`
 
-- **Offline by default**: `pqaudit` makes **zero network calls** unless you explicitly pass `--host <target>` for opt-in TLS probing.
+- **Offline by default**: `pqaudit` makes **zero network calls** unless you explicitly opt in via `--host`, `--ssh`, `--targets-file`, `--discover-ct`, or `--probe-mcp`.
 - **No private key exposure**: When inspecting SSH or PKCS#8 key files, `pqaudit` reads only unencrypted headers and public algorithm OIDs; private key material is never printed, serialized into reports, or transmitted.
 - **Zero third-party runtime dependencies**: Minimises supply-chain attack surface.
 

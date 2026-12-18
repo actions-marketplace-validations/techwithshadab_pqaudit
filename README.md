@@ -1,19 +1,20 @@
 # pqaudit
 
-**Zero-dependency post-quantum cryptography readiness auditor for source code, configs, keys, live TLS/STARTTLS, and SSHv2.**
+**Zero-dependency post-quantum cryptography readiness auditor, Scoring v2 engine, compliance policy gate, config remediator, and AI/MCP security scanner.**
 
-[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg)](https://pypi.org/project/pqaudit/)
-[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg)](https://pypi.org/project/pqaudit/)
+[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg?v=1.0.0)](https://pypi.org/project/pqaudit/)
+[![GitHub Release](https://img.shields.io/github/v/release/techwithshadab/pqaudit.svg?v=1.0.0)](https://github.com/techwithshadab/pqaudit/releases/tag/v1.0.0)
+[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg?v=1.0.0)](https://pypi.org/project/pqaudit/)
 [![CI](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-MkDocs%20Material-06b6d4.svg)](https://techwithshadab.github.io/pqaudit/)
 [![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
-[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
+[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.0)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 
 ![pqaudit Architecture Overview](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-architecture-overview.jpg)
 
-Discover what cryptography you run, weight Harvest-Now-Decrypt-Later (HNDL) exposure against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, and ship a prioritized remediation plan in under a second with **Python 3.10+ standard library only**.
+Discover what cryptography you run, score post-quantum readiness and crypto-agility against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, enforce compliance policies, and generate config hardening patches in under a second with **Python 3.10+ standard library only**.
 
-Full documentation site: **[https://techwithshadab.github.io/pqaudit/](https://techwithshadab.github.io/pqaudit/)** | Project Wiki: **[GitHub Wiki](https://github.com/techwithshadab/pqaudit/wiki)**
+Full documentation site: **[https://techwithshadab.github.io/pqaudit/](https://techwithshadab.github.io/pqaudit/)** | PyPI: **[pypi.org/project/pqaudit](https://pypi.org/project/pqaudit/)** | Latest Release: **[v1.0.0](https://github.com/techwithshadab/pqaudit/releases/tag/v1.0.0)**
 
 ---
 
@@ -21,18 +22,18 @@ Full documentation site: **[https://techwithshadab.github.io/pqaudit/](https://t
 
 Most post-quantum migration tooling requires heavy enterprise servers or dozens of third-party dependencies. **pqaudit** runs anywhere with **zero runtime dependencies** and answers three practical questions:
 
-1. **What cryptography am I actually using?** Scans source code across 11 languages, IaC and Dockerfiles, 9 dependency manifest ecosystems, 6 server/database configs, X.509/SSH/PKCS#8 keys, live TLS 1.3/STARTTLS endpoints (even on OpenSSL < 3.5), and live SSHv2 `KEXINIT` banners.
-2. **How exposed is it?** Classifies 65+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, weighted by **Mosca's Theorem** (`X + Y >= Z`).
-3. **What should I fix first?** Outputs a prioritized remediation plan (`P0`-`P3` + Readiness Score `0-100 / Grade A-F`), CycloneDX 1.6 CBOM, GitHub Code Scanning SARIF, executive HTML report, SVG badge, and quarter-over-quarter burn-down diffs.
+1. **What cryptography am I actually using?** Scans 11 languages + Python AST, 9 manifests + 7 transitive lockfiles + SBOMs, Cloud KMS/CloudFormation/K8s `cert-manager`, 6 server/DB configs, `.jar`/`.whl`/OCI `.tar` archives, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS and SSHv2 `KEXINIT`, bulk CT fleet discovery, offline `.pcap`/`.pcapng`, and AI/Agentic MCP/RAG/NHI stacks.
+2. **How exposed is it?** Classifies 65+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 6 built-in compliance policy packs.
+3. **What should I fix first?** Outputs an itemized **Score Waterfall**, **What-If Highest-ROI Quick Wins Simulator**, dry-run/apply config hardening patches (`pqaudit remediate`), org-wide portfolio dashboards (`pqaudit aggregate`), CycloneDX 1.6 CBOM, SARIF 2.1.0, interactive HTML, official GitHub Action, and a built-in MCP server.
 
 ### How It Works
 
 | Stage | Capability |
 |---|---|
-| **1. Discover** | Source code (11 languages), IaC/Dockerfiles, 9 manifest ecosystems, 6 server/DB configs, X.509/SSH/PKCS#8 keys, live TLS 1.3 hybrid ML-KEM & mail STARTTLS, live SSHv2 `KEXINIT` |
-| **2. Classify** | 65+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, and NSA CNSA 2.0 |
-| **3. Prioritize** | Mosca's Theorem HNDL risk weighting (`X + Y >= Z`), per-asset lifetimes (`pqaudit.toml`), and capped `0-100` (`A-F`) Readiness Score |
-| **4. Export & Gate** | Terminal, Executive HTML, Markdown, CycloneDX 1.6 CBOM, SARIF 2.1.0, SVG badge, burn-down diffs (`pqaudit diff`), CI gates (`--fail-on`, `--require-pq-kex`), and built-in MCP server (`pqaudit mcp`) |
+| **1. Discover** | 11 languages + Python AST, 9 manifests + 7 lockfiles + SBOMs, Cloud KMS/K8s/Archives, 6 server/DB configs, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS & SSHv2, fleet CT discovery, offline PCAP/PCAPNG, and AI/MCP/RAG/NHI stacks |
+| **2. Classify** | 65+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 6 built-in compliance policy packs (`--policy`) |
+| **3. Score v2** | Four orthogonal metrics (`Readiness 0-100 / N/A`, `Crypto-Agility`, `Coverage`, `Maturity L0-L4`), confidence weighting (`usedforsecurity=False` -> `0` pts), usage roles, qubit tiers (`T0`-`T4`), CARAF tiers, Score Waterfall, and What-If Quick Wins |
+| **4. Act & Gate** | Interactive dark-mode HTML, Markdown, CycloneDX 1.6 CBOM, SARIF 2.1.0, SVG badge, `pqaudit remediate` config patches, `pqaudit aggregate` org dashboards, `pqaudit diff` score/maturity deltas, reusable GitHub Action, and MCP server |
 
 ---
 
