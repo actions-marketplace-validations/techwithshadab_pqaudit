@@ -52,6 +52,7 @@ def render_html(report: AuditReport) -> str:
     """Render a standalone, print-to-PDF friendly executive HTML audit report."""
     counts = report.summary_counts()
     score, grade = report.readiness_score_and_grade()
+    agility = report.crypto_agility()
     grade_color = _GRADE_COLORS.get(grade, "#334155")
 
     rows_html: list[str] = []
@@ -167,7 +168,7 @@ def render_html(report: AuditReport) -> str:
     </div>
     <div class="score-box">
       <div class="grade">Grade {html.escape(grade)}</div>
-      <div class="sub">Readiness Score: {score}/100</div>
+      <div class="sub">Readiness: {score}/100 &bull; Agility: {agility.score}/100 ({html.escape(agility.grade)})</div>
     </div>
   </header>
 

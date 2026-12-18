@@ -1,14 +1,17 @@
 """pqaudit: post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
 
-__version__ = "1.6.0"
+__version__ = "1.7.0"
 ORGANIZATION = "PostQuantum Commons"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
 CBOM_SPEC_VERSION = "1.6"
 
+from .agility import AgilityAssessment, AgilitySignal, compute_crypto_agility
+from .archivescan import is_supported_archive_file, scan_archive_file
 from .astscan import scan_python_ast
 from .cbom import build_cbom, render_cbom
 from .classify import Category, Exposure, Finding, classify, list_primitives
+from .cloudscan import is_supported_cloud_file, scan_cloud_text
 from .codescan import scan_source_text
 from .config import AssetPolicy, PQAuditConfig, load_config, render_starter_config
 from .diff import (
@@ -106,6 +109,13 @@ __all__ = [
     "scan_path",
     "scan_source_text",
     "scan_python_ast",
+    "is_supported_cloud_file",
+    "scan_cloud_text",
+    "is_supported_archive_file",
+    "scan_archive_file",
+    "AgilitySignal",
+    "AgilityAssessment",
+    "compute_crypto_agility",
     "discover_from_sbom_dict",
     "enrich_sbom_file",
     "TLS_NAMED_GROUPS",

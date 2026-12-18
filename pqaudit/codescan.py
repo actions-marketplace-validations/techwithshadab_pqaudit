@@ -148,6 +148,14 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
         "YAML/Envoy/K8s TLS configuration allows deprecated TLS 1.0/1.1",
         internet_facing=True,
     ),
+    # Hardcoded public-key / certificate pinning (HPKP / SPKI pins)
+    _CodeRule(
+        frozenset({".js", ".ts", ".go", ".java", ".kt", ".swift", ".yml", ".yaml", ".tf"}),
+        re.compile(r"\b(?:Public-Key-Pins|pin-sha256\s*=|CertificatePinner\.Builder)\b", re.I),
+        "ecdsa",
+        "Hardcoded public-key or certificate pinning (Public-Key-Pins / pin-sha256) blocks crypto-agile rotation",
+        internet_facing=True,
+    ),
     # Dockerfile / Containerfile
     _CodeRule(
         _DOCKER,

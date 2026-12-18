@@ -135,7 +135,7 @@ pqaudit mcp
 ```yaml
 repos:
   - repo: https://github.com/techwithshadab/pqaudit
-    rev: v1.6.0
+    rev: v1.7.0
     hooks:
       - id: pqaudit
 ```
@@ -160,7 +160,7 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 | Surface | Supported Technologies |
 |---|---|
 | **Source Code (11 languages)** | Python (stdlib AST semantic analyzer with alias tracking, key-size extraction, `usedforsecurity=False`, FIPS 203 `MLKEM` / FIPS 204 `MLDSA`), JavaScript / TypeScript, Go, C / C++, Rust, C# / .NET, Java / Kotlin, Solidity, PHP, Ruby, Swift |
-| **IaC, Cloud, and Containers** | Terraform (`.tf`), Kubernetes / Envoy / YAML TLS configs (`.yml`, `.yaml`), Dockerfiles / Containerfiles |
+| **IaC, Cloud, and Containers** | Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `google_kms_crypto_key`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML, Kubernetes `cert-manager` & Envoy YAML, Dockerfiles, plus `.jar`/`.war`/`.whl`/`.zip`/OCI container `.tar` archive scanning |
 | **Manifests, Lockfiles & SBOMs** | `requirements*.txt`, `pyproject.toml`, `uv.lock`, `poetry.lock`, `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `go.mod`, `go.sum`, `Cargo.toml`, `Cargo.lock`, `pom.xml`, `build.gradle(.kts)`, `*.csproj`, `Gemfile`, `composer.json`, plus CycloneDX / SPDX SBOM enrichment (`pqaudit enrich-sbom`) |
 | **Server and DB Configs (6 tools)** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`) |
 | **Live Network Probing (Zero Deps)** | Raw TLS 1.3 hybrid ML-KEM ClientHello (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00` + middlebox drop detection, works even on OpenSSL < 3.5), mail STARTTLS (`smtp://`, `imap://`, `pop3://`, `smtps://`, `imaps://`, `pop3s://`), live SSHv2 RFC 4253 `KEXINIT` (`--ssh`, no login), parallel multi-endpoint probing, `--require-pq-kex` CI gate, CDN/server fingerprinting |
