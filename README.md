@@ -12,7 +12,7 @@
 
 *Discover what cryptography you run, weight Harvest-Now-Decrypt-Later (HNDL) exposure against NIST & NSA CNSA 2.0 standards, and ship a prioritised remediation plan in under a second.*
 
-[Quick Start](#-quick-start) · [Output Formats](#-output-formats--integrations) · [PQC Standards Log](docs/PQC_STANDARDS_LOG.md) · [OSS Benchmark](docs/reports/oss-benchmark-2026.md) · [Playbooks](docs/playbooks/) · [Contributing](CONTRIBUTING.md)
+[Quick Start](#-quick-start) · [Output Formats](#-output-formats--integrations) · [Readiness Scoring](#-how-the-readiness-score-works) · [PQC Standards Log](docs/PQC_STANDARDS_LOG.md) · [OSS Benchmark](docs/reports/flagship-oss-benchmark-2026.md) · [Playbooks](docs/playbooks/) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -151,6 +151,43 @@ See the living, dated **[PQC Standards & Guidance Log](docs/PQC_STANDARDS_LOG.md
 | **Dependency Manifests (9 ecosystems)** | `requirements*.txt`, `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`, `pom.xml`, `build.gradle(.kts)`, `*.csproj`, `Gemfile`, `composer.json` |
 | **Server & DB Configs (6 tools)** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`) |
 | **Keys, Certs & Live Endpoints** | X.509 PEM certificates (ASN.1 DER + expiry + chain), OpenSSH keys, PKCS#8 private keys, local Python/OpenSSL runtime, opt-in live TLS probing (`--host`) |
+
+---
+
+## How the Readiness Score Works
+
+`pqcheck` calculates a **0–100 Post-Quantum Readiness Score** and **A–F Letter Grade** so both engineers and non-technical leadership can track migration progress without getting overwhelmed by raw finding counts.
+
+### Step 1 — Prioritise Each Finding via Mosca's Theorem ($X + Y \ge Z$)
+
+Each discovered asset is weighted by:
+- **$X$ (`data_lifetime_years`)**: how long the protected data must remain confidential (configurable globally or per-asset in `pqcheck.toml`, default `5` years),
+- **$Y$ (`migration_years`)**: estimated small-org migration effort (`0.25y` Low, `0.75y` Medium, `1.5y` High),
+- **$Z$ (`quantum_horizon_years`)**: estimated years to a cryptographically relevant quantum computer (default `10` years).
+
+| Priority | When Assigned |
+|---|---|
+| **`P0` (Immediate)** | Classically broken algorithms (`MD5`, `SHA-1`, `DES`, `3DES`, `RC4`), expired certificates, or internet-facing Shor-broken confidentiality primitives exceeding Mosca's threshold (**active HNDL risk**) |
+| **`P1` (Near-term)** | Internal HNDL-exposed asymmetric assets, internet-facing Shor-broken/unknown assets, or certificates expiring within 30 days |
+| **`P2` (Planned)** | Shor-broken internal signatures/keys, unknown primitives pending review, or Grover-weakened (`AES-128`, `SHA-256`, `RIPEMD-160`) assets exceeding Mosca's threshold |
+| **`P3` (Monitor)** | Grover-weakened primitives protecting short-lived data |
+| **`OK` (Acceptable)** | NIST PQC & hybrid standards (`ML-KEM`, `ML-DSA`, `SLH-DSA`, `LMS`/`XMSS`, `X25519MLKEM768`), `AES-256`, `ChaCha20-Poly1305`, `SHA-384`/`512`, `Argon2id` |
+
+### Step 2 — Score by Distinct Risk Classes (Capped, Fair to Large Repos)
+
+Starting from **100**, `pqcheck` scores by **distinct `(priority, primitive)` risk classes** with per-tier caps so repeated occurrences of one algorithm across a large codebase do not unfairly collapse the score to `0/100`:
+
+| Factor | Deduction / Credit | Cap |
+|---|---|---:|
+| **`P0` distinct primitives** | `-25` first primitive, `-15` each additional | max `-55` |
+| **`P1` distinct primitives** | `-12` first primitive, `-8` each additional | max `-40` |
+| **`P2` distinct primitives** | `-5` per distinct primitive | max `-15` |
+| **`P3` distinct primitives** | `-2` per distinct primitive | max `-6` |
+| **Breadth penalty** | `-1` per 25 extra `P0`/`P1` call sites beyond distinct classes | max `-10` |
+| **PQC adoption credit** | **`+8`** when at least one NIST PQC or hybrid primitive is present and `P0 == 0` | max `100` |
+
+**Grade Bands:** **A** (`90–100`) · **B** (`75–89`) · **C** (`60–74`) · **D** (`40–59`) · **F** (`0–39`).  
+Full cryptographic assumptions and review notes live in [docs/CRYPTO_METHODOLOGY.md](docs/CRYPTO_METHODOLOGY.md).
 
 ---
 
