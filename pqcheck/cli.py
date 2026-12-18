@@ -30,6 +30,7 @@ from .report import (
 from .risk import build_remediation_plan
 from .sarif import render_sarif
 from .scan import discover_environment, scan_environment
+from .standards import render_standards_json, render_standards_text
 from .tls import TLSProbeResult, discover_tls_endpoint
 
 
@@ -55,6 +56,10 @@ def _run_classify(args: argparse.Namespace) -> int:
     print(f"{finding.primitive}: {finding.exposure.value}")
     print(f"  category:     {finding.category.value}")
     print(f"  replace with: {finding.replacement}")
+    if finding.standards:
+        print(f"  standards:    {finding.standards}")
+    if finding.cnsa2_status:
+        print(f"  cnsa 2.0:     {finding.cnsa2_status}")
     print(f"  why:          {finding.rationale}")
     return 0
 
@@ -256,6 +261,14 @@ def _run_diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_standards(args: argparse.Namespace) -> int:
+    if args.format == "json":
+        print(render_standards_json())
+    else:
+        print(render_standards_text())
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="pqcheck",
@@ -378,6 +391,17 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--output", default="pqcheck.toml", help="Output path (default: pqcheck.toml)")
     i.add_argument("--force", action="store_true", help="Overwrite existing pqcheck.toml")
 
+    st = sub.add_parser(
+        "standards",
+        help="Display latest NIST, NSA CNSA 2.0, IETF, and international PQC recommendations",
+    )
+    st.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="Output format",
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "classify":
@@ -390,5 +414,7 @@ def main(argv: list[str] | None = None) -> int:
         return _run_diff(args)
     if args.command == "init":
         return _run_init(args)
+    if args.command == "standards":
+        return _run_standards(args)
 
     return 1

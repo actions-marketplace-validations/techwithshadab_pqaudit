@@ -1,0 +1,25 @@
+name: Feature or Scanner Request
+description: Propose a new scanner, config parser, export format, or playbook
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve for small organisations?
+      description: Describe the use case (e.g. Kubernetes Ingress, HAProxy config, new language/framework).
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution / CLI ergonomics
+      description: How should this work from the CLI or Python API while keeping zero runtime dependencies?
+    validations:
+      required: true
+  - type: checkboxes
+    id: contrib
+    attributes:
+      label: Contribution interest
+      options:
+        - label: I would be interested in submitting a PR for this feature.

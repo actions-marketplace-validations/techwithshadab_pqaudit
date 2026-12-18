@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/techwithshadab/pqcheck/security/advisories/new
+    about: Please report security vulnerabilities privately rather than in a public issue.
+  - name: PQC Standards & Guidance Log
+    url: https://github.com/techwithshadab/pqcheck/blob/main/docs/PQC_STANDARDS_LOG.md
+    about: Check our current NIST, NSA CNSA 2.0, IETF, and international PQC standards log.
+  - name: Small-Organisation Migration Playbooks
+    url: https://github.com/techwithshadab/pqcheck/tree/main/docs/playbooks
+    about: Step-by-step guides for hybrid TLS, OpenSSH 9.9+, and AES-256 data-at-rest migration.

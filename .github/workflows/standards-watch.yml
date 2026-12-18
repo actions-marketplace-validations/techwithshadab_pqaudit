@@ -1,0 +1,61 @@
+name: PQC Standards Watch
+
+on:
+  schedule:
+    # Run on the 1st of every month at 09:00 UTC
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  standards-review-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check PQC standards log freshness and open monthly review checklist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'EOF'
+          from datetime import date, datetime, timezone
+          import subprocess
+          import sys
+          from pqcheck.standards import STANDARDS_LAST_REVIEWED
+
+          last = date.fromisoformat(STANDARDS_LAST_REVIEWED)
+          today = datetime.now(timezone.utc).date()
+          age_days = (today - last).days
+          print(f"PQC standards last reviewed: {last} ({age_days} days ago)")
+
+          if age_days < 25:
+              print("Standards log reviewed recently; no review issue needed.")
+              sys.exit(0)
+
+          existing = subprocess.check_output(
+              ["gh", "issue", "list", "--state", "open", "--label", "standards", "--search", "Monthly PQC Standards Review", "--json", "number"],
+              text=True,
+          ).strip()
+          if existing and existing != "[]":
+              print(f"Open review issue already exists: {existing}")
+              sys.exit(0)
+
+          body = f"""## Monthly PQC Standards & Guidance Review
+
+          `docs/PQC_STANDARDS_LOG.md` and `pqcheck/standards.py` were last reviewed on **{STANDARDS_LAST_REVIEWED}** ({age_days} days ago).
+
+          Please check trusted authorities for any new drafts, finalisations, OIDs, or timeline shifts:
+          - [ ] **NIST CSRC PQC Project** (FIPS 203/204/205 updates, FIPS 206 FN-DSA, HQC standard, NIST IR 8547): https://csrc.nist.gov/projects/post-quantum-cryptography
+          - [ ] **NSA CNSA 2.0** advisories & timeline updates
+          - [ ] **IETF** TLS / LAMPS / SSH hybrid PQC drafts & RFCs: https://datatracker.ietf.org/wg/tls/documents/
+          - [ ] **UK NCSC / BSI / ANSSI** PQC guidance updates
+          - [ ] Update `STANDARDS_LAST_REVIEWED` in `pqcheck/standards.py` and the changelog in `docs/PQC_STANDARDS_LOG.md`.
+          """
+          subprocess.run(
+              ["gh", "issue", "create", "--title", f"[Standards]: Monthly PQC Standards Review ({today.isoformat()})", "--body", body],
+              check=True,
+          )
+          EOF

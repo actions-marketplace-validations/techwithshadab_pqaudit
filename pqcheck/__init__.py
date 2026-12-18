@@ -1,6 +1,6 @@
 """pqcheck — Post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 ORGANIZATION = "PostQuantum Commons"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
@@ -45,6 +45,13 @@ from .scan import (
     is_crypto_package,
     is_tls_package,
     scan_environment,
+)
+from .standards import (
+    AUTHORITATIVE_STANDARDS,
+    STANDARDS_LAST_REVIEWED,
+    StandardRecord,
+    render_standards_json,
+    render_standards_text,
 )
 from .tls import (
     TLSProbeResult,
@@ -112,4 +119,9 @@ __all__ = [
     "render_diff_text",
     "render_diff_markdown",
     "render_diff_json",
+    "STANDARDS_LAST_REVIEWED",
+    "StandardRecord",
+    "AUTHORITATIVE_STANDARDS",
+    "render_standards_text",
+    "render_standards_json",
 ]

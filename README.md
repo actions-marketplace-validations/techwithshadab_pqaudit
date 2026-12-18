@@ -1,155 +1,180 @@
-# pqcheck — by PostQuantum Commons
+<div align="center">
 
-An open-source post-quantum readiness and audit toolkit for small organisations.
+# `pqcheck`
 
-Most post-quantum migration tooling is built for enterprises with a cryptography
-team. Small organisations — clinics, local government, NGOs, small firms — run the
-same vulnerable algorithms, hold data with a long confidentiality lifetime, and
-have nobody whose job this is. Harvest-now-decrypt-later does not discriminate by
-headcount.
+**Post-Quantum Readiness Auditing for Small Organisations — by PostQuantum Commons**
 
-**`pqcheck`** (maintained by **PostQuantum Commons**) gives a small organisation
-an honest answer to three questions, without needing a cryptographer:
+[![CI](https://github.com/techwithshadab/pqcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqcheck/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Dependencies: Zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a)](pyproject.toml)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-orange)](LICENSE)
+[![Standards: NIST FIPS 203/204/205 & CNSA 2.0](https://img.shields.io/badge/standards-NIST%20PQC%20%26%20CNSA%202.0-2563eb)](docs/PQC_STANDARDS_LOG.md)
 
-1. **What cryptography am I actually using?** Source code, TLS endpoints,
-   certificates, SSH/PKCS#8 keys, server configs (`sshd_config`, `nginx.conf`,
-   `Caddyfile`, Apache), and crypto libraries pulled in by dependencies.
-2. **How exposed is it?** Classified against the finalised NIST post-quantum
-   standards (FIPS 203/204/205), and weighted by how long the data needs to stay
-   confidential.
-3. **What do I do first?** A prioritised, costed remediation list, executive HTML
-   report, CycloneDX 1.6 CBOM, GitHub SARIF, and quarter-over-quarter burn-down
-   diffs — not a wall of findings.
+*Discover what cryptography you run, weight Harvest-Now-Decrypt-Later (HNDL) exposure against NIST & NSA CNSA 2.0 standards, and ship a prioritised remediation plan in under a second.*
 
-## Status
+[Quick Start](#-quick-start) · [Output Formats](#-output-formats--integrations) · [PQC Standards Log](docs/PQC_STANDARDS_LOG.md) · [OSS Benchmark](docs/reports/oss-benchmark-2026.md) · [Playbooks](docs/playbooks/) · [Contributing](CONTRIBUTING.md)
 
-Stable **`v1.2.0`** release (`pqcheck` CLI + backwards-compatible `qrc` alias).
-Zero external runtime dependencies (Python >= 3.10 standard library only).
+</div>
 
-- Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
-- Public Python API & schemas: [docs/API.md](docs/API.md)
-- Cryptographic methodology & NIST mapping: [docs/CRYPTO_METHODOLOGY.md](docs/CRYPTO_METHODOLOGY.md)
-- Real-world OSS benchmark report (Caddy, Rustls, Paramiko, Requests, node-jsonwebtoken): [docs/reports/oss-benchmark-2026.md](docs/reports/oss-benchmark-2026.md)
-- Small-organisation migration playbooks: [docs/playbooks/](docs/playbooks/)
+---
+
+## Why `pqcheck`?
+
+Most post-quantum migration tooling is built for enterprises with a dedicated cryptography team. **Small organisations** — clinics, local governments, NGOs, and small firms — run the exact same vulnerable RSA/ECC algorithms, hold sensitive records with 10–25 year confidentiality lifetimes, and have nobody whose full-time job this is. **Harvest-now-decrypt-later does not discriminate by headcount.**
+
+`pqcheck` answers three questions honestly, with **zero external runtime dependencies**:
+
+1. **What cryptography am I actually using?** Source code (Python, JS/TS, Go, Java, Terraform, YAML), live TLS endpoints, X.509 certificates, SSH & PKCS#8 keys, server configs (`sshd_config`, `nginx.conf`, `Caddyfile`, Apache), and dependency manifests (`requirements.txt`, `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`).
+2. **How exposed is it?** Classified against finalised **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, weighted by **Mosca's Theorem** ($X + Y \ge Z$).
+3. **What do I do first?** A ranked, small-org costed remediation plan (`P0`–`P3` + Readiness Score `0–100 / Grade A–F`), CycloneDX 1.6 CBOM, GitHub Code Scanning SARIF, executive HTML report, and quarter-over-quarter burn-down diffs.
+
+```mermaid
+flowchart LR
+    A["Discover\nCode · Keys · Certs\nConfigs · Manifests · TLS"] --> B["Classify\n65+ Classical & PQC Rules\nNIST FIPS 203/204/205 · CNSA 2.0"]
+    B --> C["HNDL Risk Model\nMosca's Theorem (X + Y >= Z)\nPer-Asset Lifetimes (pqcheck.toml)"]
+    C --> D["Act & Report\nRanked Plan · HTML · Badge\nCycloneDX CBOM · SARIF · Diff"]
+```
+
+---
 
 ## Quick Start
 
-Install in editable mode (or run directly via `python3 -m pqcheck`):
+Requires **Python 3.10+** (pure standard library — zero `pip` dependency bloat).
 
 ```bash
 pip install -e .
+# Or run directly without installing:
+python3 -m pqcheck --version
 ```
 
-### 0. Generate a tailored starter config (`pqcheck init`)
+### 1. Generate a sector-specific config (`pqcheck init`)
 
 ```bash
-# Presets: clinic, ngo, local-gov, startup, default
+# Built-in presets: clinic, ngo, local-gov, startup, default
 pqcheck init --profile clinic
 ```
 
-### 1. Classify a cryptographic primitive
+### 2. Classify any algorithm & check NIST / NSA CNSA 2.0 guidance
 
 ```bash
 pqcheck classify rsa-2048
-pqcheck classify sha-256
-pqcheck classify argon2id
-pqcheck classify ml-kem --format json
-pqcheck classify --list
+pqcheck classify ml-kem-1024
+pqcheck classify lms
+pqcheck standards
 ```
 
-### 2. Scan environments, source code, configs, keys, or TLS endpoints
-
-```bash
-# Python runtime, OpenSSL version, and installed TLS packages
-pqcheck scan
-
-# Scan source code (Python/JS/TS/Go/Java/Terraform/YAML), SSH/PKCS#8 keys,
-# X.509 certs, manifests, and nginx/Apache/Caddy/OpenSSH configs
-pqcheck scan --path .
-
-# Opt-in live TLS endpoint check (protocol, cipher, hybrid PQC group, cert expiry)
-pqcheck scan --host example.com:443
+```text
+RSA: broken_by_shor
+  category:     asymmetric
+  replace with: ML-KEM (FIPS 203) / ML-DSA (FIPS 204); CNSA 2.0: ML-KEM-1024 / ML-DSA-87
+  standards:    NIST IR 8547 (deprecated 2030, disallowed 2035)
+  cnsa 2.0:     deprecated
+  why:          Shor's algorithm breaks integer factorisation; larger key sizes do not restore quantum safety.
 ```
 
-### 3. Generate executive HTML reports, GitHub SARIF, CBOMs, and SVG badges
+### 3. Scan & Audit your codebase, configs, or live TLS endpoints
 
 ```bash
-# Clinic holding patient data for 15 years
+# Full audit with 15-year confidentiality lifetime (e.g., patient/legal records)
 pqcheck audit --path . --data-lifetime 15 --horizon 10
 
-# Shareable single-file HTML executive report + README SVG badge
+# Opt-in live TLS endpoint check (protocol, cipher, hybrid X25519MLKEM768 group, cert expiry)
+pqcheck scan --host example.com:443
+
+# Generate a board-ready HTML report + README readiness SVG badge
 pqcheck audit --path . --format html --output audit.html --badge pqc-badge.svg
 
-# GitHub Code Scanning SARIF 2.1.0, CycloneDX 1.6 CBOM, or Markdown
-pqcheck audit --path . --format sarif --output pqcheck.sarif
-pqcheck audit --path . --format cbom --output cbom.json
-pqcheck audit --path . --format json --output baseline.json --fail-on p0
+# Track remediation burn-down over time (fails CI on regressions)
+pqcheck audit --path . --format json --output q1.json
+pqcheck diff baseline.json q1.json --fail-on-regression
 ```
 
-### 4. Pre-commit & GitHub Code Scanning
+> **Suppressing intentional non-security usage in code:** Add `# pqcheck: ignore` (or `// pqcheck: ignore`) on a line (for example, an MD5 cache key).
 
-Add to `.pre-commit-config.yaml`:
+---
+
+## Output Formats & Integrations
+
+| Format / Command | Flag | Best For |
+|---|---|---|
+| **Terminal Plan** | `--format text` | Developers & sysadmins triaging `P0`–`P3` quick wins |
+| **Executive HTML** | `--format html` | Clinics/NGOs sharing or printing PDF reports for boards & auditors |
+| **Markdown Report** | `--format markdown` | GitHub issues, PR comments, and wiki documentation |
+| **SARIF 2.1.0** | `--format sarif` | GitHub Code Scanning / Security tab & IDE inline annotations |
+| **CycloneDX 1.6 CBOM** | `--format cbom` | Compliance & supply-chain Cryptographic Bill of Materials |
+| **Versioned JSON** | `--format json` | Automation, dashboards, and `pqcheck diff` burn-down snapshots |
+| **SVG Readiness Badge** | `--badge badge.svg` | Showing `PQC readiness | 88/100 (B)` directly in READMEs |
+
+### GitHub Code Scanning (SARIF)
 
 ```yaml
-repos:
-  - repo: https://github.com/techwithshadab/pqcheck
-    rev: v1.2.0
-    hooks:
-      - id: pqcheck
-```
+- name: Run pqcheck PQC audit
+  run: pqcheck audit --no-env --path . --format sarif --output pqcheck.sarif --fail-on p0
 
-Upload findings directly to the GitHub Security tab:
-
-```yaml
-- run: pqcheck audit --no-env --path . --format sarif --output pqcheck.sarif
-- uses: github/codeql-action/upload-sarif@v3
+- name: Upload SARIF to GitHub Security tab
+  uses: github/codeql-action/upload-sarif@v3
   with:
     sarif_file: pqcheck.sarif
 ```
 
-### 5. Configure per-asset confidentiality lifetimes (`pqcheck.toml`) & track burn-down
+### Pre-commit Hook
 
-```toml
-[audit]
-data_lifetime_years = 5
-quantum_horizon_years = 10
-paths = ["."]
-
-[assets."patient-portal.clinic.org:*"]
-data_lifetime_years = 25
-
-[assets."marketing.clinic.org:*"]
-data_lifetime_years = 1
+```yaml
+repos:
+  - repo: https://github.com/techwithshadab/pqcheck
+    rev: v1.3.0
+    hooks:
+      - id: pqcheck
 ```
 
-```bash
-pqcheck audit --config pqcheck.toml --format json --output q2.json
-pqcheck diff baseline.json q2.json --fail-on-regression
-```
+---
 
-## Approach
+## NIST & NSA CNSA 2.0 Migration Summary
 
-The classification layer maps discovered primitives against the finalised NIST
-standards:
+See the living, dated **[PQC Standards & Guidance Log](docs/PQC_STANDARDS_LOG.md)** (or run `pqcheck standards`) for full citations and timelines.
 
-| In use today | Quantum exposure | Replacement |
-|---|---|---|
-| MD5, SHA-1, DES, 3DES, RC4, Blowfish | Classically broken | SHA-384+ / AES-256 immediately |
-| RSA (any size) | Broken by Shor | ML-KEM (FIPS 203) for key exchange, ML-DSA (FIPS 204) for signatures |
-| ECDSA / ECDH / Ed25519 / X25519 | Broken by Shor | ML-DSA (FIPS 204) / ML-KEM (FIPS 203) |
-| Finite-field DH / DSA | Broken by Shor | ML-KEM (FIPS 203) / ML-DSA (FIPS 204) |
-| AES-128 | Weakened by Grover | AES-256 |
-| SHA-256 | Weakened by Grover | SHA-384 or better for long-lived signatures |
-| ML-KEM / ML-DSA / SLH-DSA / Hybrid X25519MLKEM768 | Acceptable | None required |
+| In Use Today | Quantum Exposure | NIST / IETF Target | NSA CNSA 2.0 Target |
+|---|---|---|---|
+| MD2/MD4/MD5, SHA-1, DES, 3DES, RC2/RC4, Blowfish | **Classically broken (`P0`)** | SHA-384+ / AES-256-GCM immediately | Prohibited |
+| RSA, DSA, DH, ECDSA, ECDH, Ed25519, X25519, secp256k1, BLS12-381 | **Broken by Shor** | ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), Hybrid `X25519MLKEM768` | `ML-KEM-1024`, `ML-DSA-87`, `LMS`/`XMSS` (firmware) |
+| AES-128, SHA-256, SHA3-256, SHAKE128, Camellia-128 | **Weakened by Grover** | AES-256 / SHA-384+ for long-lived data | `AES-256`, `SHA-384`/`SHA-512` |
+| AES-256, ChaCha20-Poly1305, SHA-384/512, Argon2id, ML-KEM, ML-DSA, SLH-DSA, LMS/XMSS | **Acceptable (`OK`)** | None required | Approved (at required parameter sets) |
 
-Hash-based signatures (SLH-DSA, FIPS 205) are recommended where a conservative
-security assumption matters more than signature size.
+---
 
-Prioritisation applies **Mosca's Theorem** ($X + Y \ge Z$): if your data
-confidentiality lifetime ($X$) plus estimated migration effort ($Y$) meets or
-exceeds the quantum horizon ($Z$), asymmetric key exchange and encryption assets
-are flagged as **Harvest-Now-Decrypt-Later (HNDL)** priorities (`P0`/`P1`).
+## Real-World Open-Source Benchmark
+
+Audited across 5 major open-source repos in **214–375 ms each** (`X = 10y`, `Z = 10y`). Full findings and reproduction commands in **[docs/reports/oss-benchmark-2026.md](docs/reports/oss-benchmark-2026.md)**.
+
+| Repository | Ecosystem | Score | P0 | P1 | OK (PQC) | Highlight |
+|---|---|---:|---:|---:|---:|---|
+| `caddyserver/caddy` | Go | **88/100 (B)** | 0 | 1 | **1** | Ships Cloudflare CIRCL hybrid `X25519MLKEM768` |
+| `auth0/node-jsonwebtoken` | Node.js | **88/100 (B)** | 0 | 1 | 0 | Asymmetric `jws` token signing (`RS*`/`ES*`) |
+| `rustls/rustls` | Rust | **76/100 (B)** | 0 | 2 | **2** | Default `aws-lc-rs` supports `X25519MLKEM768` |
+| `paramiko/paramiko` | Python | **40/100 (D)** | 0 | 5 | 0 | Classical SSHv2 RSA/ECDSA/ECDH/Ed25519 |
+| `psf/requests` | Python | **25/100 (F)** | 3 | 0 | 0 | Legacy RFC 2617/7616 HTTP Digest Auth MD5/SHA-1 |
+
+---
+
+## Documentation
+
+- [PQC Standards & Guidance Log (NIST / NSA CNSA 2.0 / IETF / NCSC / BSI)](docs/PQC_STANDARDS_LOG.md)
+- [Product Roadmap](docs/ROADMAP.md)
+- [Public Python API & Versioned JSON/CBOM Schemas](docs/API.md)
+- [Cryptographic Classification & Mosca HNDL Methodology](docs/CRYPTO_METHODOLOGY.md)
+- [Small-Organisation Migration Playbooks](docs/playbooks/) (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
+- [2026 Real-World OSS Benchmark Report](docs/reports/oss-benchmark-2026.md)
+
+---
+
+## Community, Governance & Security
+
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR conventions, and how to propose new cryptographic rules or scanners.
+- **Code of Conduct:** See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- **Security Policy:** See [SECURITY.md](SECURITY.md) for responsible vulnerability disclosure and our no-private-key-leakage guarantee.
+- **Changelog:** See [CHANGELOG.md](CHANGELOG.md).
+- **Backwards Compatibility:** Legacy `qrc` CLI commands, `import qrc`, `qrc.toml`, and `# qrc: ignore` remain supported as aliases to `pqcheck`.
 
 ## Licence
 
-MPL-2.0. See [LICENSE](LICENSE).
+Mozilla Public License 2.0 (**MPL-2.0**). See [LICENSE](LICENSE).

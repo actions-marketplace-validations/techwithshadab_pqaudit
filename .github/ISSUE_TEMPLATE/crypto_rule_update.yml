@@ -1,0 +1,33 @@
+name: Crypto Rule / PQC Standard Update
+description: Propose a new algorithm rule, alias, or update from NIST, NSA CNSA 2.0, IETF, BSI, ANSSI, or NCSC
+title: "[Standards]: "
+labels: ["standards", "triage"]
+body:
+  - type: dropdown
+    id: authority
+    attributes:
+      label: Authoritative Source
+      options:
+        - NIST (FIPS / SP / IR)
+        - NSA (CNSA 2.0)
+        - IETF (RFC / Working Group Draft)
+        - UK NCSC
+        - BSI (Germany) / ANSSI (France)
+        - ISO / IEC
+        - Other peer-reviewed standard
+    validations:
+      required: true
+  - type: input
+    id: source_url
+    attributes:
+      label: Official publication URL
+      placeholder: "https://csrc.nist.gov/..."
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Proposed rule or guidance change
+      description: Specify the algorithm(s), exposure classification, replacement target, and effective timeline.
+    validations:
+      required: true

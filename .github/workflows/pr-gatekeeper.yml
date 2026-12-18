@@ -1,0 +1,57 @@
+name: PR Gatekeeper
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  pr-lint:
+    name: pr-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate Conventional Commit PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          python3 - <<'EOF'
+          import os, re, sys
+          title = os.environ["PR_TITLE"].strip()
+          pattern = r"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert|security)(\([a-z0-9._-]+\))?!?: .+"
+          if not re.match(pattern, title):
+              print(f"ERROR: PR title does not follow Conventional Commits: {title!r}")
+              print("Expected format: <type>(optional-scope): <description>")
+              print("Allowed types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert, security")
+              sys.exit(1)
+          print(f"PR title valid: {title}")
+          EOF
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enforce tests when cryptographic rules change
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          if echo "$changed" | grep -q "^pqcheck/classify\.py$"; then
+            if ! echo "$changed" | grep -q "^tests/"; then
+              echo "ERROR: Changes to pqcheck/classify.py must include test updates under tests/."
+              exit 1
+            fi
+          fi
+          echo "Rule-change test gate passed."
+
+  label:
+    name: Auto-label PR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v5
+        with:
+          configuration-path: .github/labeler.yml
+          sync-labels: false

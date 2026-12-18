@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report a bug, crash, or false positive/negative in pqcheck
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for helping improve `pqcheck`! Please provide enough detail so we can reproduce the issue quickly.
+  - type: dropdown
+    id: command
+    attributes:
+      label: Affected subcommand
+      options:
+        - pqcheck audit
+        - pqcheck scan
+        - pqcheck classify
+        - pqcheck diff
+        - pqcheck init
+        - pqcheck standards
+        - Python API
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: pqcheck & Python version
+      placeholder: "e.g. pqcheck 1.3.0, Python 3.12.8, macOS / Ubuntu 24.04"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clearly describe the bug, false positive, or false negative.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction steps / sample input
+      description: Paste sanitized config, code snippet, or CLI command (never paste real private keys!).
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true

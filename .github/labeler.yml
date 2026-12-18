@@ -1,0 +1,38 @@
+"area:classifier":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "pqcheck/classify.py"
+          - "pqcheck/standards.py"
+          - "docs/PQC_STANDARDS_LOG.md"
+
+"area:scanners":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "pqcheck/scan.py"
+          - "pqcheck/filescan.py"
+          - "pqcheck/configs.py"
+          - "pqcheck/codescan.py"
+          - "pqcheck/tls.py"
+
+"area:reports":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "pqcheck/report.py"
+          - "pqcheck/htmlreport.py"
+          - "pqcheck/cbom.py"
+          - "pqcheck/sarif.py"
+          - "pqcheck/diff.py"
+          - "docs/schemas/**"
+
+"documentation":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.md"
+          - "docs/**"
+
+"ci":
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/**"
+          - "pyproject.toml"
+          - ".pre-commit-hooks.yaml"

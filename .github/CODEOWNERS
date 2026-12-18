@@ -1,0 +1,9 @@
+# Default code owner — approval required for all pull requests targeting main.
+* @techwithshadab
+
+# Sensitive cryptographic rules, standards log, and CI/release gatekeepers
+/pqcheck/classify.py @techwithshadab
+/pqcheck/standards.py @techwithshadab
+/docs/PQC_STANDARDS_LOG.md @techwithshadab
+/.github/ @techwithshadab
+/pyproject.toml @techwithshadab
