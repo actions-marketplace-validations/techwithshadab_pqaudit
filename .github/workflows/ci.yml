@@ -37,11 +37,9 @@ jobs:
         run: pytest -v
       - name: Verify sdist and wheel build
         run: python -m build --outdir /tmp/pqaudit-dist
-      - name: Smoke test CLI (pqaudit + pqcheck/qrc compat aliases)
+      - name: Smoke test CLI
         run: |
           pqaudit --version
-          pqcheck --version
-          qrc --version
           pqaudit classify rsa-2048
           pqaudit classify ml-kem-1024
           pqaudit standards --format json > /dev/null

@@ -5,11 +5,3 @@
   language: python
   pass_filenames: false
   always_run: true
-
-- id: qrc-audit
-  name: qrc-audit (legacy alias for pqaudit)
-  description: Backwards-compatible alias for pqaudit audit
-  entry: pqaudit audit --no-env --path . --fail-on p0
-  language: python
-  pass_filenames: false
-  always_run: true

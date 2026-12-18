@@ -55,14 +55,12 @@ Issues = "https://github.com/techwithshadab/pqaudit/issues"
 
 [project.scripts]
 pqaudit = "pqaudit.cli:main"
-pqcheck = "pqaudit.cli:main"
-qrc = "pqaudit.cli:main"
 
 [tool.setuptools.dynamic]
 version = { attr = "pqaudit.__version__" }
 
 [tool.setuptools.packages.find]
-include = ["pqaudit*", "pqcheck*", "qrc*"]
+include = ["pqaudit*"]
 
 [tool.setuptools.package-data]
 pqaudit = ["py.typed"]

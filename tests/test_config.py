@@ -33,7 +33,7 @@ data_lifetime_years = 1
     assert parsed_fallback["assets"]["patient-portal.clinic.org:*"]["data_lifetime_years"] == 25
 
     with tempfile.TemporaryDirectory() as tmp:
-        cfg_path = Path(tmp) / "qrc.toml"
+        cfg_path = Path(tmp) / "pqaudit.toml"
         cfg_path.write_text(toml_text, encoding="utf-8")
         cfg = load_config(cfg_path)
 
@@ -79,7 +79,7 @@ def test_cli_audit_with_config_file():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "nginx.conf").write_text("ssl_ecdh_curve X25519;\n", encoding="utf-8")
-        cfg_path = root / "qrc.toml"
+        cfg_path = root / "pqaudit.toml"
         cfg_path.write_text(
             '[audit]\nno_env = true\ndata_lifetime_years = 1\n\n[assets."nginx.conf"]\ndata_lifetime_years = 20\n',
             encoding="utf-8",

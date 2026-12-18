@@ -5,9 +5,6 @@ All symbols listed in `pqaudit.__all__` follow **Semantic Versioning (SemVer 2.0
 - Additive primitives, scanners, or optional fields bump the **minor** version.
 - Bug fixes and documentation updates bump the **patch** version.
 
-> **Backwards compatibility:** Importing from `qrc` and invoking the `qrc` CLI alias
-> remain supported and forward directly to `pqaudit`.
-
 ## Core Functions
 
 ```python

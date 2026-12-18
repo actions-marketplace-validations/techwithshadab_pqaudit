@@ -9,7 +9,7 @@ CBOM_SPEC_VERSION = "1.6"
 from .cbom import build_cbom, render_cbom
 from .classify import Category, Exposure, Finding, classify, list_primitives
 from .codescan import scan_source_text
-from .config import AssetPolicy, PQAuditConfig, PQCheckConfig, QrcConfig, load_config, render_starter_config
+from .config import AssetPolicy, PQAuditConfig, load_config, render_starter_config
 from .diff import (
     DiffChange,
     DiffResult,
@@ -141,8 +141,6 @@ __all__ = [
     "render_sarif",
     "AssetPolicy",
     "PQAuditConfig",
-    "PQCheckConfig",
-    "QrcConfig",
     "load_config",
     "render_starter_config",
     "DiffChange",

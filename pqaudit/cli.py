@@ -208,10 +208,6 @@ def _run_audit(args: argparse.Namespace) -> int:
             return 2
     elif Path("pqaudit.toml").is_file():
         cfg = load_config("pqaudit.toml")
-    elif Path("pqcheck.toml").is_file():
-        cfg = load_config("pqcheck.toml")
-    elif Path("qrc.toml").is_file():
-        cfg = load_config("qrc.toml")
 
     paths = list(cfg.paths) + list(args.path)
     hosts = list(cfg.hosts) + list(args.host)
@@ -433,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     a.add_argument(
         "--config",
-        help="Path to pqaudit.toml (or legacy qrc.toml) configuration file (auto-detected if present)",
+        help="Path to pqaudit.toml configuration file (auto-detected if present)",
     )
     a.add_argument(
         "--data-lifetime",

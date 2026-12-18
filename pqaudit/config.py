@@ -1,4 +1,4 @@
-"""Configuration loader for pqaudit.toml (and legacy qrc.toml) per-asset lifetimes."""
+"""Configuration loader for pqaudit.toml per-asset confidentiality lifetimes."""
 
 from __future__ import annotations
 
@@ -35,11 +35,6 @@ class PQAuditConfig:
                 if best is None or len(policy.pattern) > len(best.pattern):
                     best = policy
         return best.data_lifetime_years if best is not None else base
-
-
-# Backwards-compatible aliases
-PQCheckConfig = PQAuditConfig
-QrcConfig = PQAuditConfig
 
 
 def _strip_toml_comment(line: str) -> str:
@@ -137,7 +132,7 @@ def _loads_toml(text: str) -> dict[str, Any]:
 
 
 def load_config(path: str | Path) -> PQAuditConfig:
-    """Load a pqaudit.toml (or legacy qrc.toml) configuration file into a PQAuditConfig."""
+    """Load a pqaudit.toml configuration file into a PQAuditConfig."""
     cfg_path = Path(path)
     if not cfg_path.exists():
         raise FileNotFoundError(f"Config file not found: {path}")

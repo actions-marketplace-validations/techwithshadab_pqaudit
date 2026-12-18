@@ -40,7 +40,7 @@ flowchart LR
 
 ## Quick Start
 
-Requires **Python 3.10+** (pure standard library, zero `pip` dependency bloat). Installing `pqaudit` provides the `pqaudit` CLI command (plus backwards-compatible `pqcheck` and `qrc` aliases).
+Requires **Python 3.10+** (pure standard library, zero `pip` dependency bloat).
 
 ```bash
 pip install pqaudit
@@ -238,7 +238,6 @@ Audited across 11 flagship organisations and core infrastructure packages in **0
 - **Code of Conduct:** See [CODE_OF_CONDUCT.md](https://github.com/techwithshadab/pqaudit/blob/main/CODE_OF_CONDUCT.md).
 - **Security Policy:** See [SECURITY.md](https://github.com/techwithshadab/pqaudit/blob/main/SECURITY.md) for responsible vulnerability disclosure and our no-private-key-leakage guarantee.
 - **Changelog:** See [CHANGELOG.md](https://github.com/techwithshadab/pqaudit/blob/main/CHANGELOG.md).
-- **Backwards Compatibility:** Installing `pqaudit` provides `pqaudit`, plus legacy `pqcheck` and `qrc` CLI aliases, `import pqcheck` / `import qrc`, `pqcheck.toml` / `qrc.toml`, and `# pqcheck: ignore` / `# qrc: ignore`.
 
 ## Licence
 

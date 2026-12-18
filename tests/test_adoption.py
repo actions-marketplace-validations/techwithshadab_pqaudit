@@ -85,8 +85,7 @@ def test_source_code_iac_and_pkcs8_scanning():
             "import hashlib\n"
             "digest = hashlib.md5(b'secret')\n"
             "token = jwt.encode({}, key, algorithm='RS256')\n"
-            "cache_key = hashlib.md5(b'non-crypto-cache')  # pqaudit: ignore\n"
-            "legacy_key = hashlib.md5(b'legacy-compat')  # qrc: ignore\n",
+            "cache_key = hashlib.md5(b'non-crypto-cache')  # pqaudit: ignore\n",
             encoding="utf-8",
         )
         (root / "auth.js").write_text(
@@ -123,7 +122,6 @@ def test_source_code_iac_and_pkcs8_scanning():
         assert "app.py:3" in locs
         assert "app.py:4" in locs
         assert "app.py:5" not in locs  # suppressed with `# pqaudit: ignore`
-        assert "app.py:6" not in locs  # suppressed with legacy `# qrc: ignore`
         assert "auth.js:1" in locs
         assert "auth.js:2" in locs
         assert "main.go:2" in locs

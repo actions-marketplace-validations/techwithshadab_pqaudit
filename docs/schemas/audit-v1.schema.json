@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema_version": { "type": "string", "const": "1.0.0" },
-    "tool": { "type": "string", "enum": ["pqaudit", "pqcheck"] },
+    "tool": { "type": "string", "const": "pqaudit" },
     "organization": { "type": "string", "const": "PostQuantum Commons" },
     "version": { "type": "string" },
     "readiness": {

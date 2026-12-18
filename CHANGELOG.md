@@ -4,9 +4,6 @@ All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.5.0] - 2026-12-17
-### Changed
-- Renamed canonical PyPI package, CLI, and GitHub repository to **`pqaudit`** (`techwithshadab/pqaudit`, `pip install pqaudit`) with full backwards-compatible `pqcheck` and `qrc` shims, CLI aliases, config fallbacks (`pqaudit.toml` / `pqcheck.toml` / `qrc.toml`), and PEP 561 `py.typed` typing support.
-
 ### Added
 - **Pure-stdlib raw TLS 1.3 hybrid ML-KEM wire prober** (`pqaudit/tls.py`): sends a FIPS 203 modulus-valid `X25519MLKEM768` ClientHello so hybrid PQC support (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00`) and firewall/middlebox intolerance are detected accurately even when the local host runs OpenSSL < 3.5.
 - **Mail STARTTLS probing**: supports explicit `smtp://`, `imap://`, and `pop3://` STARTTLS upgrades alongside implicit `smtps://`, `imaps://`, and `pop3s://`, plus macOS/Linux OS CA bundle fallback and HTTPS CDN/server fingerprinting (`Cloudflare`, `Nginx`, `Caddy`, `Apache`, `AWS CloudFront`, `Fastly`).
@@ -14,6 +11,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Parallel multi-endpoint probing & `--require-pq-kex` CI policy gate**: probes multiple `--host` and `--ssh` targets concurrently and exits with code 2 if any endpoint lacks hybrid or pure PQC key exchange.
 - **Zero-dependency MCP server** (`pqaudit mcp`, `pqaudit/mcp.py`): JSON-RPC 2.0 stdio server exposing `classify_primitive`, `audit_path`, `probe_tls`, `probe_ssh`, and `list_pqc_standards` to AI coding agents.
 - **Containerfile / Dockerfile crypto scanning** and Python `MLKEM...PrivateKey.generate()` / `MLDSA...PrivateKey.generate()` PQC detection in `pqaudit/codescan.py`.
+- **PyPI publication readiness**: PEP 561 `pqaudit/py.typed` marker, Python 3.10-3.13 classifiers, and Trusted Publishing release pipeline for `pip install pqaudit`.
 
 ## [1.4.0] - 2026-12-17
 ### Added
@@ -24,20 +22,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [1.3.0] - 2026-12-17
 ### Added
-- Comprehensive classical & PQC rule coverage in `pqcheck/classify.py` (65+ canonical rules including `ML-KEM-512/768/1024`, `ML-DSA-44/65/87`, `SLH-DSA`, NIST SP 800-208 `LMS`/`XMSS`, `FN-DSA`/`FALCON`, NIST Round 4 `HQC`, `Classic McEliece`, `FrodoKEM`, plus `secp256k1`, `Brainpool`, `SM2/SM3/SM4`, `BLS12-381`, `ECIES`, `SRP`, `Paillier`, `MD2/MD4`, `RIPEMD-160`, `RC2`, `ARIA`, `Twofish`, `Serpent`, `SHAKE128/256`).
-- `standards` and `cnsa2_status` metadata on `Finding`, living standards log (`docs/PQC_STANDARDS_LOG.md`), and `pqcheck standards` CLI subcommand.
+- Comprehensive classical & PQC rule coverage in `pqaudit/classify.py` (65+ canonical rules including `ML-KEM-512/768/1024`, `ML-DSA-44/65/87`, `SLH-DSA`, NIST SP 800-208 `LMS`/`XMSS`, `FN-DSA`/`FALCON`, NIST Round 4 `HQC`, `Classic McEliece`, `FrodoKEM`, plus `secp256k1`, `Brainpool`, `SM2/SM3/SM4`, `BLS12-381`, `ECIES`, `SRP`, `Paillier`, `MD2/MD4`, `RIPEMD-160`, `RC2`, `ARIA`, `Twofish`, `Serpent`, `SHAKE128/256`).
+- `standards` and `cnsa2_status` metadata on `Finding`, living standards log (`docs/PQC_STANDARDS_LOG.md`), and `pqaudit standards` CLI subcommand.
 - Flagship `README.md` redesign, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, structured GitHub Issue/PR templates, `CODEOWNERS`, Dependabot, PR gatekeeper workflow, stale housekeeping, and monthly PQC standards-watch automation.
 
 ## [1.2.0] - 2026-12-17
-### Changed
-- Rebranded to **PostQuantum Commons** (org) + **`pqcheck`** (package & CLI) with full backwards-compatible `qrc` shim and CLI alias; renamed GitHub repository to `techwithshadab/pqcheck`.
-- Published 2026 Real-World OSS Benchmark Report (`docs/reports/oss-benchmark-2026.md`) across Caddy, node-jsonwebtoken, Rustls, Paramiko, and Requests.
+### Added
+- Published 2026 Real-World OSS Benchmark Report (`docs/reports/oss-benchmark-2026.md`).
 - Hardened scanners with default test-fixture exclusion (`--include-tests` opt-in), precise Go `MinVersion:`/`MaxVersion:` detection, RSA-PSS OID (`1.2.840.113549.1.1.10`), and Cargo workspace deduplication.
 
 ## [1.1.0] - 2026-12-17
 ### Added
-- Static source-code & IaC crypto scanner (`pqcheck/codescan.py`) for Python, JS/TS, Go, Java/Kotlin, Terraform, and YAML with `# pqcheck: ignore` inline suppression.
-- SARIF 2.1.0 exporter (`--format sarif`), executive single-file HTML report (`--format html`), Readiness Score (`0-100 / A-F`) + SVG badge (`--badge`), `pqcheck init` sector profiles, and `.pre-commit-hooks.yaml`.
+- Static source-code & IaC crypto scanner (`pqaudit/codescan.py`) for Python, JS/TS, Go, Java/Kotlin, Terraform, and YAML with `# pqaudit: ignore` inline suppression.
+- SARIF 2.1.0 exporter (`--format sarif`), executive single-file HTML report (`--format html`), Readiness Score (`0-100 / A-F`) + SVG badge (`--badge`), `pqaudit init` sector profiles, and `.pre-commit-hooks.yaml`.
 - PKCS#8 private key DER algorithm inspection and bug fixes for OpenSSH `Key=Value` syntax and Python 3.10 multi-line TOML arrays.
 
 ## [1.0.0] - 2026-12-17
@@ -46,7 +43,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [0.5.0] - 2026-12-17
 ### Added
-- Baseline snapshot burn-down diffing (`pqcheck diff --fail-on-regression`), `pqcheck.toml` per-asset confidentiality lifetimes, and small-org migration playbooks (`docs/playbooks/`).
+- Baseline snapshot burn-down diffing (`pqaudit diff --fail-on-regression`), `pqaudit.toml` per-asset confidentiality lifetimes, and small-org migration playbooks (`docs/playbooks/`).
 
 ## [0.4.0] - 2026-12-17
 ### Added
