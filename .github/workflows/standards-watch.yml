@@ -14,7 +14,7 @@ jobs:
   standards-review-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check PQC standards log freshness and open monthly review checklist
         env:
