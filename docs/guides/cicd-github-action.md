@@ -56,7 +56,7 @@ Block classical regressions (`MD5`, `SHA-1`, `3DES`, `<2048`-bit RSA, plaintext 
 ```yaml
 repos:
   - repo: https://github.com/techwithshadab/pqaudit
-    rev: v1.0.1
+    rev: v1.0.2
     hooks:
       - id: pqaudit
 ```

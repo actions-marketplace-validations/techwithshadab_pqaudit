@@ -1,7 +1,7 @@
 # Cryptographic Classification & Scoring v2 Methodology
 
 This document records the standards references, threat-model assumptions, and review
-checklist underlying **`pqaudit`** (PostQuantum Commons, `v1.0.1`). It is designed to support
+checklist underlying **`pqaudit`** (PostQuantum Commons, `v1.0.2`). It is designed to support
 independent cryptographic review, reproducible audits, and transparent risk communication.
 
 ---

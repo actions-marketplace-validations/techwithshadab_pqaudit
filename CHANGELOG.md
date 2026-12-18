@@ -3,6 +3,11 @@
 All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-12-18
+
+### GitHub Marketplace Compatibility
+- **Shortened `action.yml` tagline (`<= 125` chars):** Trimmed the top-level `description` in `action.yml` from 137 characters to 107 characters to satisfy GitHub Marketplace's 125-character validation limit, and added an automated test guard in `tests/test_v20_portfolio_remediate_action.py`.
+
 ## [1.0.1] - 2026-12-18
 
 ### Bug Fixes & Scanner Precision

@@ -2,19 +2,19 @@
 
 **Zero-dependency post-quantum cryptography readiness auditor, Scoring v2 engine, compliance policy gate, config remediator, and AI/MCP security scanner.**
 
-[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg?v=1.0.1)](https://pypi.org/project/pqaudit/)
-[![GitHub Release](https://img.shields.io/github/v/release/techwithshadab/pqaudit.svg?v=1.0.1)](https://github.com/techwithshadab/pqaudit/releases/tag/v1.0.1)
-[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg?v=1.0.1)](https://pypi.org/project/pqaudit/)
+[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg?v=1.0.2)](https://pypi.org/project/pqaudit/)
+[![GitHub Release](https://img.shields.io/github/v/release/techwithshadab/pqaudit.svg?v=1.0.2)](https://github.com/techwithshadab/pqaudit/releases/tag/v1.0.2)
+[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg?v=1.0.2)](https://pypi.org/project/pqaudit/)
 [![CI](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-MkDocs%20Material-06b6d4.svg)](https://techwithshadab.github.io/pqaudit/)
 [![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
-[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.1)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
+[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.2)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 
 ![pqaudit Architecture Overview](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-architecture-overview.jpg)
 
 Discover what cryptography you run, score post-quantum readiness and crypto-agility against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, enforce compliance policies, and generate config hardening patches in under a second with **Python 3.10+ standard library only**.
 
-Full documentation site: **[https://techwithshadab.github.io/pqaudit/](https://techwithshadab.github.io/pqaudit/)** | Wiki: **[GitHub Wiki](https://github.com/techwithshadab/pqaudit/wiki)** | PyPI: **[pypi.org/project/pqaudit](https://pypi.org/project/pqaudit/)** | Latest Release: **[v1.0.1](https://github.com/techwithshadab/pqaudit/releases/tag/v1.0.1)**
+Full documentation site: **[https://techwithshadab.github.io/pqaudit/](https://techwithshadab.github.io/pqaudit/)** | Wiki: **[GitHub Wiki](https://github.com/techwithshadab/pqaudit/wiki)** | PyPI: **[pypi.org/project/pqaudit](https://pypi.org/project/pqaudit/)** | Latest Release: **[v1.0.2](https://github.com/techwithshadab/pqaudit/releases/tag/v1.0.2)**
 
 ---
 
@@ -154,7 +154,7 @@ pqaudit mcp
 ```yaml
 repos:
   - repo: https://github.com/techwithshadab/pqaudit
-    rev: v1.0.1
+    rev: v1.0.2
     hooks:
       - id: pqaudit
 ```
