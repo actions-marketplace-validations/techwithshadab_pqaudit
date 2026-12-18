@@ -1,89 +1,71 @@
-# PostQuantum Commons (`pqaudit`): Product Roadmap
+# pqaudit: Product Roadmap
 
 ## Vision
 
-Give small organisations (clinics, local government, NGOs, small firms) an honest,
-jargon-free answer to three questions without needing a dedicated cryptography team:
+Make enterprise-grade post-quantum cryptography (PQC) discovery, risk scoring, compliance reporting, and continuous CI/CD gating accessible to every engineering and security team with **Python 3.10+ standard library only (zero external runtime dependencies)**.
 
-1. **What cryptography am I actually using?**
-2. **How exposed is it?** (classified against finalised NIST PQC standards and weighted by confidentiality lifetime)
-3. **What do I do first?** (a prioritised, costed remediation plan, not a wall of findings)
-
----
-
-## Baseline Audit (v0.0.1) & Identified Gaps
-
-Before Milestone 1, the repository contained an initial scaffold (`pqaudit/classify.py`,
-`pqaudit/scan.py`, `pqaudit/cli.py`, 7 unit tests):
-
-| Area | Baseline State | Identified Gaps |
-|---|---|---|
-| **Classification** | 6 hardcoded primitives (`rsa`, `ecdsa`, `ecdh`, `dh`, `aes-128`, `aes-256`) + unknown fallback | Missing primitives cited in `README.md` (`sha-256`, `slh-dsa`), missing real-world aliases (`rsa-2048`, `ed25519`, `x25519`, `chacha20`, `sha-1`, `md5`, `3des`, `ml-kem`, `ml-dsa`, hybrid PQC), no classically broken distinction, no usage context (key exchange vs. signatures vs. symmetric). |
-| **Discovery (`scan`)** | Local Python version, `ssl.OPENSSL_VERSION`, and installed Python TLS packages | No SSH key / X.509 certificate file scanning, no dependency manifest scanning (`requirements.txt`, `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml`), no live TLS endpoint inspection, no broader crypto library inventory, and scan findings are not fed into the classifier. |
-| **Risk & Prioritisation** | Not implemented | No Harvest-Now-Decrypt-Later (HNDL) / Mosca's Theorem weighting by data confidentiality lifetime, no prioritisation (`P0`-`P3`), no small-org effort/cost estimation, and no remediation plan generator. |
-| **Reporting & Output** | Plain-text stdout only | No JSON/Markdown output, no file export, no CI policy exit gates (`--fail-on`). |
-| **Packaging & Engineering** | Raw source directory, no `pyproject.toml` or CI | Not `pip`-installable, no `pqaudit` script entry point or `python -m pqaudit`, no GitHub Actions CI, empty `docs/`, no Quick Start in `README.md`. |
+Every audit answers three practical questions:
+1. **What cryptography am I running?** (source code, lockfiles, containers, keys/certs, server/DB configs, cloud IaC, live TLS/STARTTLS, and live SSHv2)
+2. **How exposed is it?** (classified against NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, and NSA CNSA 2.0, weighted by Mosca's Theorem `X + Y >= Z`)
+3. **What should I fix first?** (prioritized `P0`-`P3` remediation plan, `0-100` Readiness Score, CycloneDX 1.6 CBOM, SARIF 2.1.0, and burn-down diffs)
 
 ---
 
-## Phased Roadmap
+## Shipped Milestones (`v0.1.0` to `v1.5.1`)
 
-### Milestone 1: Foundation, Packaging & Complete NIST Classifier (`v0.1.0`)
-**Goal:** Make `pqaudit` cleanly installable and cover all real-world classical and NIST PQC primitives.
+### Phase 1: Core Classifier, Discovery, and Risk Engine (`v0.1.0`-`v0.5.0`)
+- [x] Zero-dependency Python 3.10+ package (`pyproject.toml`, `pqaudit` CLI, `python -m pqaudit`, PEP 561 `py.typed`)
+- [x] NIST PQC & classical classifier (`pqaudit/classify.py`) with fail-closed `Exposure.UNKNOWN` handling and `Category` metadata
+- [x] Pure-stdlib X.509 DER/ASN.1 certificate & expiry parser, OpenSSH key parser, PKCS#8 private key OID inspector (never reads or exposes private key scalars)
+- [x] Mosca's Theorem (`X + Y >= Z`) HNDL risk weighting engine (`pqaudit/risk.py`) and per-asset confidentiality lifetimes (`pqaudit.toml`)
+- [x] Infrastructure config parsers (`sshd_config`, `nginx.conf`, Apache `mod_ssl`, `Caddyfile`) and migration playbooks (`docs/playbooks/`)
+- [x] CycloneDX 1.6 CBOM export (`--format cbom`) and baseline burn-down diffing (`pqaudit diff --fail-on-regression`)
 
-- [x] `pyproject.toml` (PEP 621, MPL-2.0, Python >= 3.10, zero required runtime dependencies, `pqaudit` CLI entry point)
-- [x] `python -m pqaudit` support (`pqaudit/__main__.py`)
-- [x] Complete NIST PQC rule set in `pqaudit/classify.py`:
-  - Classically broken (`md5`, `sha-1`, `des`, `3des`, `rc4`)
-  - Broken by Shor (`rsa`, `dsa`, `dh`, `ecdsa`, `ecdh`, `ed25519`, `ed448`, `x25519`, `x448`, `elgamal`)
-  - Weakened by Grover (`aes-128`, `sha-256`, `sha3-256`)
-  - Quantum-acceptable & NIST PQC (`aes-192`, `aes-256`, `chacha20-poly1305`, `sha-384`, `sha-512`, `sha3-384`, `sha3-512`, `blake2b`, `ml-kem`, `ml-dsa`, `slh-dsa`, `x25519mlkem768`)
-  - Alias & parameter-size normalization (`rsa-2048`, `ssh-ed25519`, `ecdsa-sha2-nistp256`, `secp256r1`, `sha256`, `aes128`, etc.)
-  - Primitive `Category` metadata (`key_exchange`, `signature`, `asymmetric`, `symmetric`, `hash`, `unknown`) to support HNDL risk modelling
-- [x] JSON output option (`--format json`) on CLI commands
+### Phase 2: Multi-Language Coverage, Standards Governance, and Adoption (`v1.0.0`-`v1.4.0`)
+- [x] Stable versioned public Python API (`pqaudit.__all__`, `docs/API.md`) and JSON/CBOM schemas (`docs/schemas/`)
+- [x] 65+ canonical classical and PQC rules (`ML-KEM`, `ML-DSA`, `SLH-DSA`, `LMS`/`XMSS`, `FN-DSA`, `HQC`, `Classic McEliece`, `FrodoKEM`, `secp256k1`, `Schnorr`, `BLS12-381`, `RIPEMD-160`, `SM2/3/4`, `Brainpool`) with `standards` and `cnsa2_status` metadata
+- [x] Living PQC standards registry (`docs/PQC_STANDARDS_LOG.md`, `pqaudit standards`, monthly automated standards-watch issue)
+- [x] Static source-code and IaC scanner covering **11 languages** (Python including FIPS 203 `MLKEM` / FIPS 204 `MLDSA`, JS/TS, Go, C/C++, Rust, C#/.NET, Java/Kotlin, Solidity, PHP, Ruby, Swift), Terraform, Kubernetes/Envoy YAML, **9 dependency manifest ecosystems**, and **6 server/DB configs** (added HAProxy and PostgreSQL)
+- [x] GitHub Code Scanning SARIF 2.1.0 (`--format sarif`), executive single-file HTML report (`--format html`), SVG Readiness Badge (`--badge`), `pqaudit init` sector presets, and `.pre-commit-hooks.yaml`
+- [x] Capped distinct-primitive Readiness Score (`0-100 / Grade A-F`, with `+8` PQC adoption credit) validated on 11 flagship & infrastructure OSS repositories (`docs/reports/oss-benchmark-2026.md`)
 
-### Milestone 2: Multi-Source Cryptographic Discovery (`v0.2.0`)
-**Goal:** Answer *"What cryptography am I actually using?"* across environments, codebases, keys/certs, and live TLS endpoints using zero external dependencies.
+### Phase 3: Wire-Level Live Probing, MCP Integration, and PyPI Release (`v1.5.0`-`v1.5.1`)
+- [x] Pure-stdlib raw TLS 1.3 hybrid ML-KEM ClientHello wire prober (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00`) with FIPS 203 modulus-valid key-share encoding and middlebox/firewall drop detection (works even on OpenSSL < 3.5)
+- [x] Explicit mail STARTTLS probing (`smtp://`, `imap://`, `pop3://`) + implicit `smtps://`, `imaps://`, `pop3s://`, OS CA bundle fallback, and HTTPS server/CDN fingerprinting
+- [x] Pure-stdlib live SSHv2 RFC 4253 `SSH_MSG_KEXINIT` prober (`--ssh`, zero subprocesses, zero login attempts)
+- [x] Parallel multi-endpoint probing (`ThreadPoolExecutor`) and `--require-pq-kex` CI policy gate
+- [x] Dockerfile / Containerfile OpenSSL command scanning
+- [x] Zero-dependency Model Context Protocol (MCP) server (`pqaudit mcp`) exposing 5 tools over JSON-RPC 2.0 stdio
+- [x] Published `pqaudit` to PyPI (`pip install pqaudit`) via automated GitHub Actions Trusted Publishing with digital attestations and CBOM release artifacts
 
-- [x] **Python runtime & package scanner** (`pqaudit/scan.py`): Python version, OpenSSL version, TLS packages, and broader cryptography packages (`rsa`, `ecdsa`, `paramiko`, `pycryptodome`, `pynacl`, `pyjwt`, `liboqs`, etc.)
-- [x] **Dependency manifest scanner** (`pqaudit/filescan.py`): Parse `requirements*.txt`, `pyproject.toml`, `package.json`, `go.mod`, and `Cargo.toml` for crypto & TLS dependencies
-- [x] **SSH key & X.509 certificate file scanner** (`pqaudit/filescan.py`):
-  - Pure-stdlib SSH public key parser (`ssh-rsa`, `ssh-dss`, `ecdsa-sha2-*`, `ssh-ed25519`) and PEM key header detector (never outputs private key material)
-  - Pure-stdlib DER/ASN.1 `SubjectPublicKeyInfo` OID parser for PEM X.509 certificates (identifies RSA, ECDSA/P-256/P-384, Ed25519, Ed448, DSA, ML-DSA)
-- [x] **Live TLS endpoint prober** (`pqaudit/tls.py`): Opt-in (`--host host[:port]`) TLS handshake inspection reporting protocol version, negotiated cipher suite, underlying symmetric/hash/KEX primitives, and certificate subject/expiry/public key algorithm
-- [x] Unified `DiscoveryItem` inventory connecting every discovered asset to `classify()`
+---
 
-### Milestone 3: HNDL Risk Weighting & Prioritised Remediation (`v0.3.0`)
-**Goal:** Answer *"How exposed is it?"* and *"What do I do first?"* with a prioritised, costed action plan for small organisations.
+## Upcoming Roadmap (`v1.6.0` to `v2.0.0`)
 
-- [x] **HNDL / Mosca's Theorem risk engine** (`pqaudit/risk.py`):
-  - Weights each finding by `Exposure`, primitive category (confidentiality/HNDL vs. authentication), `data_lifetime_years` (X), estimated `migration_years` (Y), and `quantum_horizon_years` (Z)
-  - Assigns priority tiers (`P0` Immediate, `P1` Near-term, `P2` Planned, `P3` Monitor, `OK` Acceptable)
-  - Provides small-org effort & cost bands (`Low`, `Medium`, `High`) and concrete, plain-language remediation steps
-- [x] **Audit & Report pipeline** (`pqaudit/report.py`, `pqaudit audit`):
-  - Combines environment, filesystem, and optional TLS endpoint discovery into a single deduplicated, priority-sorted remediation plan
-  - Supports `text`, `markdown`, and `json` formats plus `--output <path>`
-  - Supports CI policy gating via `--fail-on p0|p1|p2|p3`
-- [x] **CI workflow** (`.github/workflows/ci.yml`) running unit and integration tests across Python 3.10-3.12
+Benchmarked against enterprise PQC security suites (IBM Guardium Quantum Safe / Explorer, Palo Alto Networks Quantum-Safe Security, Google Cloud KMS PQC / Wiz / Tink, Microsoft Quantum Safe Program, SandboxAQ AQtive Guard, DigiCert Trust Lifecycle Manager, and Keyfactor AgileSec) while preserving our **zero external runtime dependencies** invariant.
 
-### Milestone 4: Infrastructure Configs & CBOM Export (`v0.4.0`)
-**Goal:** Extend discovery to common small-org servers and enable standards-based compliance exports.
+### Milestone A: Semantic Accuracy & Transitive Supply-Chain Depth (`v1.6.0`)
+**Goal:** Eliminate regex blind spots and uncover transitive cryptographic exposure in lockfiles and SBOMs.
+- [ ] **Python AST semantic analyzer** (`pqaudit/astscan.py`, stdlib `ast`): detect multi-line calls, aliased imports (`from hashlib import md5 as h`), exact key sizes (`RSA-1024` vs `RSA-2048` vs `RSA-4096`, `AES-128` vs `AES-256`), and attach `confidence` (`high` / `medium` / `low`) to every code finding.
+- [ ] **Lockfile & transitive dependency scanners**: parse `uv.lock`, `poetry.lock`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.lock`, and `go.sum` so transitive crypto libraries are inventoried alongside direct dependencies.
+- [ ] **SBOM-to-CBOM enrichment (`pqaudit enrich-sbom`)**: ingest an existing CycloneDX or SPDX SBOM JSON and output an enriched CycloneDX 1.6 CBOM with PQC exposure and Mosca HNDL risk scores.
+- [ ] **Inline finding suppression with audit trail**: support `# pqaudit: ignore reason="..."` and report suppressed findings separately in JSON/HTML/SARIF for auditor sign-off.
 
-- [x] Config parsers for `sshd_config`, `nginx.conf`, `Caddyfile`, and Apache SSL configs (`pqaudit/configs.py`)
-- [x] CycloneDX 1.6 Cryptographic Bill of Materials (CBOM) JSON export (`--format cbom`, `pqaudit/cbom.py`)
-- [x] Optional deep TLS group inspection (detecting hybrid `X25519MLKEM768` key share negotiation in `pqaudit/tls.py`)
-- [x] Certificate chain validation & expiry alerting (`parse_x509_metadata` UTCTime/GeneralizedTime expiry checks & `P0`/`P1` escalation)
+### Milestone B: Cloud KMS, Kubernetes PKI, and Container / Archive Scanning (`v1.7.0`)
+**Goal:** Match cloud-native cryptographic discovery across AWS, GCP, Azure, Kubernetes, and build artifacts.
+- [ ] **Deep Cloud KMS & PKI IaC rules**: parse Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `google_kms_crypto_key`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML, and Kubernetes `cert-manager` (`Certificate`, `Issuer`, `ClusterIssuer`) manifests for RSA/ECC key specs, classical TLS policies, and long certificate lifetimes.
+- [ ] **Zero-dep archive, JAR, wheel, and OCI container tarball scanner** (stdlib `zipfile` / `tarfile`): inspect `.jar`, `.war`, `.whl`, `.zip`, and `docker save` `.tar` layers for embedded X.509 certificates, Java keystores/PEMs, weak OpenSSL/BouncyCastle versions, and DER algorithm OIDs.
+- [ ] **Crypto-agility scoring**: flag hardcoded algorithms, pinned leaf certificates, missing TLS 1.3 support, and non-configurable cipher suites that block rapid algorithm rotation.
 
-### Milestone 5: Small-Org Playbooks & Continuous Tracking (`v0.5.0`)
-**Goal:** Help organisations track migration progress quarter over quarter.
+### Milestone C: Fleet Discovery, Passive PCAP Inspection, and Compliance Policies (`v1.8.0`)
+**Goal:** Scale from single repositories and single hosts to organization-wide cryptographic posture management.
+- [ ] **Bulk target files & opt-in Certificate Transparency (CT) discovery**: support `--targets-file targets.txt` (HTTPS, STARTTLS, SSHv2) and opt-in `--discover-ct domain.com` (via CT log JSON API) to inventory an organization's full public TLS surface in one parallel run.
+- [ ] **Pure-stdlib passive PCAP / TLS handshake analyzer (`pqaudit pcap capture.pcap`)**: parse standard `.pcap` / `.pcapng` TLS ClientHello/ServerHello and SSH `KEXINIT` frames offline with zero `libpcap`/`scapy` dependencies, enabling passive network discovery without active probing.
+- [ ] **Built-in compliance policy packs (`--policy`)**: map findings and exit gates directly to **NIST IR 8547 (2030/2035)**, **NSA CNSA 2.0 (2025-2033)**, **US OMB M-23-02**, **EU Coordinated PQC Roadmap (2026/2030/2035)**, **UK NCSC (2028/2031/2035)**, and **2029 Hyperscaler Readiness** (Google/Microsoft targets), plus custom `allow`/`warn`/`deny` rules in `pqaudit.toml`.
 
-- [x] Baseline snapshot diffing (`pqaudit diff baseline.json current.json` in `pqaudit/diff.py`, with `--fail-on-regression`) to track remediation burn-down
-- [x] Actionable small-org migration guides in `docs/playbooks/` (`tls-hybrid-pqc.md`, `openssh-hybrid-kex.md`, `data-at-rest-aes256.md`)
-- [x] Configuration file (`pqaudit.toml`, `pqaudit/config.py`) for per-asset confidentiality lifetimes (e.g., patient records: 25 years, marketing site: 1 year)
-
-### Milestone 6: v1.0+ Stability, Adoption & Rebrand (`v1.0.0`-`v1.2.0`)
-- [x] Stable public Python API (`pqaudit.__all__`, `docs/API.md`) and versioned JSON/CBOM schemas (`docs/schemas/audit-v1.schema.json`, `diff-v1.schema.json`, `cbom-v1.6.schema.json`)
-- [x] Automated PyPI release workflow with wheel/sdist builds, SHA-256 checksums, build provenance attestation, and CBOM artifact (`.github/workflows/release.yml`)
-- [x] Cryptographic methodology & rule-set review specification (`docs/CRYPTO_METHODOLOGY.md`) backed by automated rule/alias/schema invariant tests (`tests/test_release.py`)
-- [x] Adoption suite (`v1.1.0`): static source/IaC scanner (`pqaudit/codescan.py`), GitHub SARIF 2.1.0 (`pqaudit/sarif.py`), executive HTML report & SVG readiness badge (`pqaudit/htmlreport.py`), `pqaudit init` sector presets, and `.pre-commit-hooks.yaml`
-- [x] Brand alignment (`v1.2.0`): **PostQuantum Commons** (org) + **`pqaudit`** (package & CLI) unified under `pqaudit` (`pip install pqaudit`)
+### Milestone D: Org-Wide Aggregation, Active Remediation, and Ecosystem Integrations (`v2.0.0`)
+**Goal:** Close the loop from discovery to remediation and executive governance.
+- [ ] **Portfolio aggregation (`pqaudit aggregate reports/*.json`)**: merge audit snapshots and CBOMs across dozens of repositories and endpoints into a unified org-wide Executive HTML dashboard, consolidated CycloneDX 1.6 CBOM, and cross-repo burn-down trend report.
+- [ ] **Guided remediation patch generator (`pqaudit remediate`)**: output ready-to-apply hardened TLS/SSH config patches for Nginx, Caddy, Apache, HAProxy, OpenSSH, and PostgreSQL (dry-run unified diff by default).
+- [ ] **Official reusable GitHub Action (`techwithshadab/pqaudit`)**: one-line CI workflow action with automatic PR comment summaries, Readiness Score delta badges, and SARIF upload.
+- [ ] **Interactive HTML report filtering & search**: zero-dependency inline filtering by priority (`P0`-`P3`), primitive, source surface, and HNDL flag for large enterprise reports.
