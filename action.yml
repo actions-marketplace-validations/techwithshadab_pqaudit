@@ -71,7 +71,7 @@ inputs:
     required: false
     default: "3.12"
   pqaudit-version:
-    description: "PyPI version specifier for pqaudit (e.g. '==2.0.0' or empty for latest)"
+    description: "PyPI version specifier for pqaudit (e.g. '==1.0.0' or empty for latest)"
     required: false
     default: ""
 

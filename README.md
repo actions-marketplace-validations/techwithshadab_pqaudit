@@ -134,7 +134,7 @@ pqaudit mcp
 
 ```yaml
 - name: Run pqaudit Post-Quantum Readiness Audit
-  uses: techwithshadab/pqaudit@v2
+  uses: techwithshadab/pqaudit@v1
   with:
     path: .
     policy: nist-ir-8547
@@ -148,7 +148,7 @@ pqaudit mcp
 ```yaml
 repos:
   - repo: https://github.com/techwithshadab/pqaudit
-    rev: v2.0.0
+    rev: v1.0.0
     hooks:
       - id: pqaudit
 ```
