@@ -177,13 +177,19 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 | **Manifests, Lockfiles & SBOMs** | `requirements*.txt`, `pyproject.toml`, `uv.lock`, `poetry.lock`, `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `go.mod`, `go.sum`, `Cargo.toml`, `Cargo.lock`, `pom.xml`, `build.gradle(.kts)`, `*.csproj`, `Gemfile`, `composer.json`, plus CycloneDX / SPDX SBOM enrichment (`pqaudit enrich-sbom`) |
 | **Server and DB Configs (6 tools)** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`) |
 | **Live Network Probing (Zero Deps)** | Raw TLS 1.3 hybrid ML-KEM ClientHello (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00` + middlebox drop detection, works even on OpenSSL < 3.5), mail STARTTLS (`smtp://`, `imap://`, `pop3://`, `smtps://`, `imaps://`, `pop3s://`), live SSHv2 RFC 4253 `KEXINIT` (`--ssh`, no login), parallel multi-endpoint probing, `--require-pq-kex` CI gate, CDN/server fingerprinting |
-| **Keys, Certs, and AI Agents** | X.509 PEM certificates (ASN.1 DER + expiry + chain), OpenSSH keys, PKCS#8 private keys, local Python/OpenSSL runtime, built-in zero-dependency MCP server (`pqaudit mcp`) |
+| **Keys, Certs, and AI / Agentic Systems** | X.509 PEM certificates (ASN.1 DER + expiry + chain), OpenSSH keys, PKCS#8 private keys, AI/Agentic MCP configs (`mcp.json`, `--probe-mcp`), RAG / vector DB endpoints, model weights pipelines, Non-Human Identities (service-account keys & long-lived JWT/A2A tokens), and built-in zero-dependency MCP server (`pqaudit mcp`) |
 
 ---
 
-## How the Readiness Score Works
+## How Scoring v2 Works
 
-`pqaudit` calculates a **0-100 Post-Quantum Readiness Score** and **A-F Letter Grade** so engineers and leadership can track migration progress without getting drowned in raw finding counts.
+`pqaudit` produces four orthogonal, deterministic metrics (never an opaque black-box score):
+1. **Post-Quantum Readiness Score (`0-100` / `Grade A-F`, or `N/A (Unverified)` when 0 assets are discovered)**: weighted by Mosca's Theorem (`X + Y >= Z`), discovery confidence (`usedforsecurity=False` incurs `0` points), usage role (HNDL confidentiality transit/at-rest vs. long-term signing vs. ephemeral auth), cryptanalytic qubit tier (`T0`-`T4`), and optional CARAF data impact tiers (`pqaudit.toml`).
+2. **Crypto-Agility Score (`0-100` / `Grade A-F`, or `N/A`)**: measures how fast and safely algorithms can rotate (hardcoded code crypto, static public-key pins, primitive sprawl, long-lived certs, middlebox drops, and static/long-lived NHI keys).
+3. **Audit Coverage (`unverified` / `partial` / `comprehensive`)**: tracks which security planes were verified (code, dependencies, configs/IaC, certs/keys, live transport, AI/agentic).
+4. **PQC Maturity Level (`L0`-`L4`)**: executive milestone ladder from `L0 Unassessed` to `L4 Full Post-Quantum Ready`.
+
+Every report includes a point-by-point **Score Waterfall** and a **"What-If" Highest-ROI Quick Wins Simulator**, plus `--org-profile`, opt-in `--target-type` (`app`, `library`, `protocol`, `infra`, `ai-agent`), `--min-confidence`, and persona views (`--view developer|executive|auditor|agent`).
 
 ### Step 1: Prioritize Each Finding via Mosca's Theorem (X + Y >= Z)
 

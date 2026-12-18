@@ -204,7 +204,7 @@ def test_readiness_score_sarif_html_badge_and_init():
         assert code_html == 0
         assert html_out.is_file()
         assert badge_out.is_file()
-        assert "100/100 (A)" in badge_out.read_text(encoding="utf-8")
+        assert "N/A (Unverified)" in badge_out.read_text(encoding="utf-8")
 
         # Graceful validation errors for bad port & negative lifetime
         with contextlib.redirect_stderr(io.StringIO()):

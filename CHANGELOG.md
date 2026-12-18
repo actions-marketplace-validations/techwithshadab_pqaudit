@@ -3,30 +3,24 @@
 All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] - 2026-12-18
+## [2.0.0] - 2026-12-18 (Consolidated Major Release)
+### Changed
+- Relicensed from MPL-2.0 to **Apache License 2.0 (`Apache-2.0`)** with `NOTICE` attribution/trademark reservation and a Contributor License Agreement (`CLA.md`) to maximize enterprise adoption, grant eligibility, and IP clarity.
+- Empty / zero-finding audits now report **`N/A (Unverified)`** (`score: null`, `grade: "N/A"`, `coverage.status: "unverified"`, `maturity.level: "L0"`) instead of misleadingly returning `100/100 (Grade A)`.
+
 ### Added
-- **Org-wide portfolio aggregation (`pqaudit/aggregate.py`, `pqaudit aggregate`, MCP `aggregate_portfolio`)**: merges multiple `pqaudit` JSON audit snapshots and CycloneDX 1.6 CBOM files into a unified Executive HTML dashboard, consolidated CycloneDX 1.6 CBOM, repository readiness leaderboard, primitive breakdown, and cross-repo burn-down trend comparison (`--baseline`).
-- **Guided config remediation patch generator (`pqaudit/remediate.py`, `pqaudit remediate`, MCP `generate_remediation_patches`)**: generates dry-run unified diffs (with optional `--apply` and `.bak` backups) to harden Nginx, Caddy, Apache (`mod_ssl`), HAProxy, OpenSSH (`sshd_config`), and PostgreSQL (`postgresql.conf`) toward TLS 1.3, hybrid `X25519MLKEM768` / `mlkem768x25519-sha256`, and AES-256-GCM / ChaCha20-Poly1305.
-- **Official reusable GitHub Action (`action.yml`, `techwithshadab/pqaudit`)**: composite action with compliance policy gating, Readiness & Agility Score outputs, baseline delta calculation, idempotent PR summary comments, and optional SARIF upload to GitHub Code Scanning.
-- **Interactive HTML report filtering & search (`pqaudit/htmlreport.py`)**: zero-dependency inline filtering by priority (`P0`-`P3`/`OK`), source surface, primitive, HNDL-only toggle, live full-text search, accessible `aria-live` counters, and automatic dark-mode styling.
+- **Scoring v2 Engine (`pqaudit/risk.py`)**:
+  - **Confidence & CARAF weighting**: `usedforsecurity=False` hashes incur `0` point deduction (`UsageRole.NON_SECURITY`), medium/low confidence transitive hints are scaled cleanly, and optional CARAF `data_tier` (`public` to `sovereign`), `usage_role`, and `migration_years` overrides are supported in `pqaudit.toml`.
+  - **Usage-role & cryptanalytic qubit-tier ordering**: separates Confidentiality (HNDL transit / at-rest) from Long-Term Signing and Ephemeral Auth (short-lived JWTs), orders Shor-broken primitives by cryptanalytic tier (`T0_classical` > `T1_shor_ecc_rsa2048` > `T2_shor_large` > `T3_grover` > `T4_pqc_safe`), and enforces Dan Boneh migration-safety guardrails (draft/deprecated PQC never grants `+8` adoption credit).
+  - **Four orthogonal scorecard outputs**: Readiness Score (`0-100 / A-F` or `N/A`), Crypto-Agility Score (`0-100 / A-F` or `N/A`), Audit Coverage (`unverified` / `partial` / `comprehensive`), and PQC Maturity Level (`L0` to `L4`).
+  - **Explainability & persona UX**: exact **Score Waterfall**, **"What-If" Highest-ROI Quick Wins Simulator**, `--org-profile` (`startup`, `smb`, `enterprise`, `regulated-fin-health`, `gov-defense`), opt-in `--target-type` (`app`, `library`, `protocol`, `infra`, `ai-agent`), `--min-confidence`, `--view executive|developer|auditor|agent`, and Readiness/Agility/Maturity deltas in `pqaudit diff`.
+- **AI & Agentic Cryptographic Threat Scanner (`pqaudit/aiscan.py`)**: inspects remote MCP transport configs (`mcp.json`, plus opt-in `--probe-mcp`), RAG / vector databases (Pinecone, Weaviate, Qdrant, Milvus, Chroma, pgvector), model weights & training pipelines (`.safetensors`, `.gguf`, checkpoints), and Non-Human Identities (static service-account keys and long-lived classical JWT/A2A signing).
+- **Deep Cloud KMS, CloudFormation, Kubernetes PKI, and Archive/OCI Tarball Scanners (`pqaudit/cloudscan.py`, `pqaudit/archivescan.py`, `pqaudit/agility.py`)**: Terraform/CloudFormation/cert-manager scanning, zero-dep `.jar`/`.war`/`.whl`/`.zip`/OCI `.tar` inspection, and Crypto-Agility Score (`0-100 / A-F`).
+- **Fleet Discovery, Offline PCAP/PCAPNG Analyzer, and Built-In Compliance Policies (`pqaudit/fleet.py`, `pqaudit/pcap.py`, `pqaudit/policy.py`)**: `--targets-file`, opt-in `--discover-ct`, pure-stdlib `pqaudit pcap`, and 6 built-in policy packs (`nist-ir-8547`, `cnsa-2.0`, `omb-m-23-02`, `eu-pqc`, `uk-ncsc`, `hyperscaler-2029`) plus custom `[policy]` rules in `pqaudit.toml`.
+- **Org-Wide Portfolio Aggregation, Guided Config Remediator, Reusable GitHub Action, and Interactive HTML (`pqaudit/aggregate.py`, `pqaudit/remediate.py`, `action.yml`, `pqaudit/htmlreport.py`)**: `pqaudit aggregate`, dry-run/apply `pqaudit remediate` for 6 server/DB configs, one-line composite GitHub Action (`techwithshadab/pqaudit`), and dark-mode interactive HTML filtering/search.
 
 ### Fixed
 - Tightened HAProxy (`ssl-min-ver`) and PostgreSQL (`ssl_min_protocol_version`) TLS version regexes in `pqaudit/configs.py` with negative lookahead `(?!\.\d)` so `TLSv1.2` and `TLSv1.3` are never misidentified as legacy `TLSv1`.
-
-## [1.8.0] - 2026-12-18
-### Added
-- **Fleet target files & opt-in Certificate Transparency discovery (`pqaudit/fleet.py`)**: adds `--targets-file` (newline-delimited HTTPS, STARTTLS, and `ssh://` endpoints) and opt-in `--discover-ct domain.com` (`--ct-max-hosts`) to `pqaudit scan` and `pqaudit audit`.
-- **Pure-stdlib passive PCAP / PCAPNG TLS & SSH analyzer (`pqaudit/pcap.py`, `pqaudit pcap`, MCP `analyze_pcap`)**: parses `.pcap` and `.pcapng` packet captures offline with zero `libpcap`/`scapy` dependencies to inspect TLS ClientHello/ServerHello/Certificate and SSHv2 `KEXINIT` handshakes across Ethernet (with 802.1Q VLAN), Raw IP, Loopback, and Linux SLL/SLL2.
-- **Built-in compliance policy packs & custom `pqaudit.toml` `[policy]` rules (`pqaudit/policy.py`, `--policy`, `pqaudit policies`, MCP `list_compliance_policies`)**: enforces `nist-ir-8547`, `cnsa-2.0`, `omb-m-23-02`, `eu-pqc`, `uk-ncsc`, and `hyperscaler-2029` plus custom `allow`/`warn`/`deny` rules.
-
-## [1.7.0] - 2026-12-18
-### Changed
-- Relicensed from MPL-2.0 to **Apache License 2.0 (`Apache-2.0`)** with `NOTICE` attribution/trademark reservation and a Contributor License Agreement (`CLA.md`) to maximize enterprise adoption, grant eligibility, and IP clarity.
-
-### Added
-- **Deep Cloud KMS, CloudFormation, and Kubernetes PKI scanners** (`pqaudit/cloudscan.py`): inspects Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `aws_cloudfront_distribution`, `google_kms_crypto_key` including GCP native `PQ_SIGN_ML_DSA`/`SLH_DSA`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML templates, and Kubernetes `cert-manager` `Certificate` manifests (including long-lived `>365d` cert alerts and `<2048`-bit RSA `P0` escalation).
-- **Zero-dependency archive, JAR, wheel, and OCI container tarball scanner** (`pqaudit/archivescan.py`): uses stdlib `zipfile` and `tarfile` with zip-bomb bounds and nested OCI layer traversal to inspect `.jar`, `.war`, `.whl`, `.zip`, `.tar`, and `.tar.gz` artifacts for embedded X.509 DER/PEM certs, SSH/PKCS#8 keys, BouncyCastle/wheel metadata, embedded server configs, and `libssl`/`liboqs`/`libsecp256k1` shared libraries.
-- **Crypto-Agility Score (`0-100 / A-F`) and anti-pattern detection** (`pqaudit/agility.py`): evaluates rotation readiness across hardcoded code crypto, hardcoded public-key pinning (`Public-Key-Pins` / `pin-sha256` / `CertificatePinner.Builder`), primitive sprawl, long-lived/unmanaged certs, classical-only transport, and ML-KEM middlebox drops, surfaced across JSON, text, Markdown, and HTML reports.
 
 ## [1.6.0] - 2026-12-18
 ### Added

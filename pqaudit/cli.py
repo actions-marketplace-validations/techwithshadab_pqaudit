@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
+from .aiscan import extract_mcp_remote_hosts
 from .aggregate import (
     aggregate_report_files,
     portfolio_exceeds_fail_threshold,
@@ -42,14 +43,23 @@ from .policy import (
 )
 from .remediate import apply_remediation_patches, generate_remediation_patches
 from .report import (
+    REPORT_VIEWS,
     AuditReport,
     exceeds_fail_threshold,
     fails_pq_kex_policy,
+    render_agent_json,
     render_json,
     render_markdown,
     render_text,
 )
-from .risk import build_remediation_plan
+from .risk import (
+    ORG_PROFILES,
+    TARGET_TYPES,
+    build_remediation_plan,
+    filter_plan_by_confidence,
+    resolve_org_profile,
+    resolve_target_type,
+)
 from .sarif import render_sarif
 from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
@@ -269,14 +279,38 @@ def _run_audit(args: argparse.Namespace) -> int:
     ssh_hosts = list(cfg.ssh_hosts) + list(args.ssh)
     targets_files = list(cfg.targets_files) + list(args.targets_file)
     no_env = args.no_env or cfg.no_env
-    data_lifetime = (
-        args.data_lifetime if args.data_lifetime is not None else cfg.data_lifetime_years
-    )
-    horizon = args.horizon if args.horizon is not None else cfg.quantum_horizon_years
+
+    try:
+        profile = resolve_org_profile(args.org_profile or cfg.org_profile)
+        target_type = resolve_target_type(args.target_type or cfg.target_type)
+    except ValueError as exc:
+        print(f"audit: {exc}", file=sys.stderr)
+        return 2
+
+    if args.data_lifetime is not None:
+        data_lifetime = args.data_lifetime
+    elif args.org_profile is not None:
+        data_lifetime = profile.data_lifetime_years
+    else:
+        data_lifetime = cfg.data_lifetime_years
+
+    if args.horizon is not None:
+        horizon = args.horizon
+    elif args.org_profile is not None:
+        horizon = profile.quantum_horizon_years
+    else:
+        horizon = cfg.quantum_horizon_years
+
     if data_lifetime < 0 or horizon < 0:
         print("audit: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
         return 2
     fail_on = args.fail_on or cfg.fail_on
+
+    if args.probe_mcp:
+        for path_str in paths:
+            for mcp_host in extract_mcp_remote_hosts(path_str):
+                if mcp_host not in hosts:
+                    hosts.append(mcp_host)
 
     policy_id: str | None = None
     if args.policy:
@@ -333,12 +367,23 @@ def _run_audit(args: argparse.Namespace) -> int:
         if cfg.assets
         else None
     )
+    asset_pol_resolver = cfg.resolve_asset_policy if cfg.assets else None
     plan = build_remediation_plan(
         discoveries,
         data_lifetime_years=data_lifetime,
         quantum_horizon_years=horizon,
         lifetime_resolver=resolver,
+        asset_policy_resolver=asset_pol_resolver,
+        org_profile=profile.name,
+        target_type=target_type,
     )
+    if args.min_confidence:
+        try:
+            plan = filter_plan_by_confidence(plan, args.min_confidence)
+        except ValueError as exc:
+            print(f"audit: {exc}", file=sys.stderr)
+            return 2
+
     report = AuditReport(
         environment=env_result,
         data_lifetime_years=data_lifetime,
@@ -348,6 +393,8 @@ def _run_audit(args: argparse.Namespace) -> int:
         tls_probes=tuple(tls_probes),
         ssh_probes=tuple(ssh_probes),
         suppressed_findings=tuple(suppressed),
+        org_profile=profile.name,
+        target_type=target_type,
     )
     if policy_id is not None or not cfg.policy.is_empty:
         policy_eval = evaluate_policy(
@@ -365,12 +412,17 @@ def _run_audit(args: argparse.Namespace) -> int:
             ssh_probes=report.ssh_probes,
             suppressed_findings=report.suppressed_findings,
             policy_evaluation=policy_eval,
+            org_profile=report.org_profile,
+            target_type=report.target_type,
         )
 
-    if args.format == "json":
-        rendered = render_json(report)
+    view = args.view
+    if view == "agent":
+        rendered = render_agent_json(report)
+    elif args.format == "json":
+        rendered = render_json(report, view=view)
     elif args.format == "markdown":
-        rendered = render_markdown(report)
+        rendered = render_markdown(report, view=view)
     elif args.format == "cbom":
         rendered = render_cbom(report)
     elif args.format == "sarif":
@@ -378,7 +430,7 @@ def _run_audit(args: argparse.Namespace) -> int:
     elif args.format == "html":
         rendered = render_html(report)
     else:
-        rendered = render_text(report)
+        rendered = render_text(report, view=view)
 
     if args.badge:
         score, grade = report.readiness_score_and_grade()
@@ -788,6 +840,35 @@ def main(argv: list[str] | None = None) -> int:
             + ", ".join(sorted(COMPLIANCE_POLICIES))
             + ")"
         ),
+    )
+    a.add_argument(
+        "--org-profile",
+        choices=tuple(sorted(ORG_PROFILES)),
+        default=None,
+        help="Organization size/sector preset calibrating migration time Y, data lifetime X, and CRQC horizon Z",
+    )
+    a.add_argument(
+        "--target-type",
+        choices=TARGET_TYPES,
+        default=None,
+        help="Opt-in target context mode (app, library, protocol, infra, ai-agent; default: app)",
+    )
+    a.add_argument(
+        "--view",
+        choices=REPORT_VIEWS,
+        default="developer",
+        help="Report persona view (developer, executive, auditor, agent; default: developer)",
+    )
+    a.add_argument(
+        "--min-confidence",
+        choices=("high", "medium", "low"),
+        default=None,
+        help="Minimum discovery confidence level to include in scoring and gating",
+    )
+    a.add_argument(
+        "--probe-mcp",
+        action="store_true",
+        help="Opt-in live TLS hybrid ML-KEM probing for remote https:// MCP servers found in MCP configs",
     )
     a.add_argument(
         "--require-pq-kex",

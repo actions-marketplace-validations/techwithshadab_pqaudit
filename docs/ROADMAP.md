@@ -72,5 +72,6 @@ Benchmarked against enterprise PQC security suites (IBM Guardium Quantum Safe / 
 
 ---
 
-## Next Up: Scoring v2 & Next-Gen Assessment (`v2.1.0+`)
-- [ ] Confidence-weighted scoring (handling `usedforsecurity=False` and transitive lockfile signals cleanly), usage-role separation (HNDL transit vs. long-term signing vs. ephemeral auth), cryptanalytic qubit-tier ordering, coverage/maturity (`L0`-`L4`), org/target profiles, AI & agentic (MCP/RAG/NHI) threat profiling, Score Waterfall, and What-If Quick Wins simulator.
+## Next Up: Scoring v2 & Next-Gen Assessment (Implemented)
+- [x] **Scoring v2 engine (`pqaudit/risk.py`)**: confidence-weighted deductions (`usedforsecurity=False` -> 0 pts, transitive lockfile weighting, low-confidence cap), usage-role separation (HNDL transit/at-rest vs. long-term signing vs. ephemeral auth), cryptanalytic qubit-tier ordering (`T0`-`T4`), CARAF data tiers & treatments, `N/A (Unverified)` reporting on empty scans, `L0`-`L4` PQC Maturity Level, Coverage rating, Score Waterfall, What-If Quick Wins simulator, `--org-profile`, opt-in `--target-type`, `--min-confidence`, persona views (`--view executive|developer|auditor|agent`), and `pqaudit diff` score/maturity deltas.
+- [x] **AI & Agentic cryptographic threat scanner (`pqaudit/aiscan.py`)**: inspects MCP transport configs (`mcp.json`, `--probe-mcp`), RAG / vector databases (Pinecone, Weaviate, Qdrant, Milvus, Chroma, pgvector), model weights & training pipelines (`.safetensors`, `.gguf`, checkpoints), and non-human identities (static service-account keys and long-lived classical JWT/A2A signing).

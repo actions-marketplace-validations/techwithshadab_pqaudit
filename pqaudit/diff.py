@@ -40,13 +40,31 @@ class DiffResult:
     unchanged_count: int
     baseline_summary: dict[str, int]
     current_summary: dict[str, int]
+    baseline_readiness_score: int | None = None
+    current_readiness_score: int | None = None
+    baseline_agility_score: int | None = None
+    current_agility_score: int | None = None
+    baseline_maturity: str | None = None
+    current_maturity: str | None = None
 
     @property
     def has_regressions(self) -> bool:
         return bool(self.added or self.regressed)
 
+    @property
+    def readiness_delta(self) -> int | None:
+        if self.baseline_readiness_score is None or self.current_readiness_score is None:
+            return None
+        return self.current_readiness_score - self.baseline_readiness_score
+
+    @property
+    def agility_delta(self) -> int | None:
+        if self.baseline_agility_score is None or self.current_agility_score is None:
+            return None
+        return self.current_agility_score - self.baseline_agility_score
+
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "schema_version": DIFF_SCHEMA_VERSION,
             "has_regressions": self.has_regressions,
             "counts": {
@@ -56,6 +74,16 @@ class DiffResult:
                 "regressed": len(self.regressed),
                 "unchanged": self.unchanged_count,
             },
+            "score_deltas": {
+                "baseline_readiness": self.baseline_readiness_score,
+                "current_readiness": self.current_readiness_score,
+                "readiness_delta": self.readiness_delta,
+                "baseline_agility": self.baseline_agility_score,
+                "current_agility": self.current_agility_score,
+                "agility_delta": self.agility_delta,
+                "baseline_maturity": self.baseline_maturity,
+                "current_maturity": self.current_maturity,
+            },
             "baseline_summary": self.baseline_summary,
             "current_summary": self.current_summary,
             "resolved": [c.to_dict() for c in self.resolved],
@@ -63,6 +91,7 @@ class DiffResult:
             "improved": [c.to_dict() for c in self.improved],
             "regressed": [c.to_dict() for c in self.regressed],
         }
+        return payload
 
 
 def _index_plan(report_data: dict[str, Any]) -> dict[tuple[str, str, str], dict[str, Any]]:
@@ -128,6 +157,13 @@ def diff_reports(baseline: dict[str, Any], current: dict[str, Any]) -> DiffResul
             else:
                 unchanged += 1
 
+    b_readiness = (baseline.get("readiness") or {}).get("score")
+    c_readiness = (current.get("readiness") or {}).get("score")
+    b_agility = (baseline.get("crypto_agility") or {}).get("score")
+    c_agility = (current.get("crypto_agility") or {}).get("score")
+    b_maturity = (baseline.get("maturity") or {}).get("level")
+    c_maturity = (current.get("maturity") or {}).get("level")
+
     return DiffResult(
         resolved=tuple(resolved),
         added=tuple(added),
@@ -136,6 +172,12 @@ def diff_reports(baseline: dict[str, Any], current: dict[str, Any]) -> DiffResul
         unchanged_count=unchanged,
         baseline_summary=dict(baseline.get("summary", {})),
         current_summary=dict(current.get("summary", {})),
+        baseline_readiness_score=int(b_readiness) if isinstance(b_readiness, int) else None,
+        current_readiness_score=int(c_readiness) if isinstance(c_readiness, int) else None,
+        baseline_agility_score=int(b_agility) if isinstance(b_agility, int) else None,
+        current_agility_score=int(c_agility) if isinstance(c_agility, int) else None,
+        baseline_maturity=str(b_maturity) if b_maturity else None,
+        current_maturity=str(c_maturity) if c_maturity else None,
     )
 
 
@@ -159,8 +201,21 @@ def render_diff_text(result: DiffResult) -> str:
             f"Added: {len(result.added)}  |  Regressed: {len(result.regressed)}  |  "
             f"Unchanged: {result.unchanged_count}"
         ),
-        "",
     ]
+    delta_parts: list[str] = []
+    if result.readiness_delta is not None:
+        delta_parts.append(
+            f"Readiness: {result.baseline_readiness_score} -> {result.current_readiness_score} ({result.readiness_delta:+d})"
+        )
+    if result.agility_delta is not None:
+        delta_parts.append(
+            f"Agility: {result.baseline_agility_score} -> {result.current_agility_score} ({result.agility_delta:+d})"
+        )
+    if result.baseline_maturity and result.current_maturity:
+        delta_parts.append(f"Maturity: {result.baseline_maturity} -> {result.current_maturity}")
+    if delta_parts:
+        lines.append(" | ".join(delta_parts))
+    lines.append("")
 
     if result.resolved:
         lines.append("Resolved findings:")
@@ -201,6 +256,18 @@ def render_diff_markdown(result: DiffResult) -> str:
         f"| Unchanged | {result.unchanged_count} |",
         "",
     ]
+    if result.readiness_delta is not None or result.agility_delta is not None or result.current_maturity:
+        if result.readiness_delta is not None:
+            lines.append(
+                f"- **Readiness Score:** `{result.baseline_readiness_score}` -> `{result.current_readiness_score}` (`{result.readiness_delta:+d}`)"
+            )
+        if result.agility_delta is not None:
+            lines.append(
+                f"- **Crypto-Agility:** `{result.baseline_agility_score}` -> `{result.current_agility_score}` (`{result.agility_delta:+d}`)"
+            )
+        if result.baseline_maturity and result.current_maturity:
+            lines.append(f"- **PQC Maturity:** `{result.baseline_maturity}` -> `{result.current_maturity}`")
+        lines.append("")
     if result.resolved:
         lines.append("## Resolved")
         for c in result.resolved:

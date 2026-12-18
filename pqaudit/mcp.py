@@ -18,8 +18,8 @@ from .inventory import SuppressedFinding
 from .pcap import audit_pcap_file
 from .policy import evaluate_policy, list_policies
 from .remediate import generate_remediation_patches
-from .report import AuditReport
-from .risk import build_remediation_plan
+from .report import AuditReport, render_agent_json
+from .risk import build_remediation_plan, filter_plan_by_confidence
 from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
 from .ssh import discover_ssh_endpoint
@@ -81,6 +81,20 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 "policy": {
                     "type": "string",
                     "description": "Optional compliance policy pack (e.g. nist-ir-8547, cnsa-2.0, eu-pqc, uk-ncsc, omb-m-23-02, hyperscaler-2029)",
+                },
+                "org_profile": {
+                    "type": "string",
+                    "description": "Optional org profile (startup, smb, enterprise, regulated-fin-health, gov-defense)",
+                    "default": "smb",
+                },
+                "target_type": {
+                    "type": "string",
+                    "description": "Optional opt-in target type (app, library, protocol, infra, ai-agent)",
+                    "default": "app",
+                },
+                "min_confidence": {
+                    "type": "string",
+                    "description": "Optional minimum discovery confidence filter (high, medium, low)",
                 },
             },
             "required": ["path"],
@@ -244,6 +258,9 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
             horizon = float(arguments.get("quantum_horizon_years", 10.0))
             include_tests = bool(arguments.get("include_tests", False))
             include_env = bool(arguments.get("include_env", False))
+            org_profile = str(arguments.get("org_profile", "smb")).strip() or "smb"
+            target_type = str(arguments.get("target_type", "app")).strip() or "app"
+            min_conf = str(arguments.get("min_confidence", "")).strip() or None
 
             suppressed: list[SuppressedFinding] = []
             discoveries = list(scan_path(path, include_tests=include_tests, suppressed_out=suppressed))
@@ -253,7 +270,11 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
                 discoveries,
                 data_lifetime_years=data_lifetime,
                 quantum_horizon_years=horizon,
+                org_profile=org_profile,
+                target_type=target_type,
             )
+            if min_conf:
+                plan = filter_plan_by_confidence(plan, min_conf)
             report = AuditReport(
                 environment=scan_environment(),
                 data_lifetime_years=data_lifetime,
@@ -261,6 +282,8 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
                 plan=plan,
                 scanned_paths=(path,),
                 suppressed_findings=tuple(suppressed),
+                org_profile=org_profile,
+                target_type=target_type,
             )
             policy_arg = str(arguments.get("policy", "")).strip()
             if policy_arg:
@@ -273,6 +296,8 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
                     scanned_paths=report.scanned_paths,
                     suppressed_findings=report.suppressed_findings,
                     policy_evaluation=pe,
+                    org_profile=report.org_profile,
+                    target_type=report.target_type,
                 )
             return (report.to_dict(), False)
 

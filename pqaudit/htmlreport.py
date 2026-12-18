@@ -17,13 +17,13 @@ _GRADE_COLORS: dict[str, str] = {
 }
 
 
-def render_badge_svg(score: int, grade: str) -> str:
+def render_badge_svg(score: int | None, grade: str) -> str:
     """Render a zero-dependency Shields-style SVG badge for READMEs and dashboards."""
     color = _GRADE_COLORS.get(grade, "#475569")
     label = "PQC readiness"
-    value = f"{score}/100 ({grade})"
+    value = "N/A (Unverified)" if score is None else f"{score}/100 ({grade})"
     label_w = 96
-    value_w = 88
+    value_w = 110 if score is None else 88
     total_w = label_w + value_w
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="20" role="img" '
@@ -50,9 +50,15 @@ def render_badge_svg(score: int, grade: str) -> str:
 def render_html(report: AuditReport) -> str:
     """Render a standalone, print-to-PDF friendly interactive HTML audit report."""
     counts = report.summary_counts()
-    score, grade = report.readiness_score_and_grade()
+    assessment = report.readiness_assessment()
+    score, grade = assessment.score, assessment.grade
     agility = report.crypto_agility()
-    grade_color = _GRADE_COLORS.get(grade, "#334155")
+    cov = assessment.coverage
+    mat = assessment.maturity
+    grade_color = _GRADE_COLORS.get(grade, "#475569")
+    grade_headline = "Unverified (N/A)" if score is None else f"Grade {html.escape(grade)}"
+    readiness_sub = "N/A" if score is None else f"{score}/100"
+    agility_sub = "N/A" if agility.score is None else f"{agility.score}/100 ({html.escape(agility.grade)})"
 
     sources = sorted({entry.item.source for entry in report.plan})
     primitives = sorted({entry.item.finding.primitive for entry in report.plan})
@@ -88,8 +94,42 @@ def render_html(report: AuditReport) -> str:
     table_body = (
         "\n".join(rows_html)
         if rows_html
-        else '<tr><td colspan="6" class="empty">No cryptographic findings detected.</td></tr>'
+        else '<tr><td colspan="6" class="empty">No cryptographic findings detected (audit coverage: Unverified).</td></tr>'
     )
+
+    waterfall_section = ""
+    if assessment.waterfall:
+        wf_rows = "".join(
+            f"<tr><td><code>{f'{s.delta:+d}' if s.category != 'base' else str(s.delta)}</code></td>"
+            f"<td><strong>{html.escape(s.label)}</strong></td>"
+            f"<td>{html.escape(s.detail)}</td></tr>"
+            for s in assessment.waterfall
+        )
+        waterfall_section = (
+            '<section class="card" style="margin-bottom:20px">'
+            '<h2 style="margin:0 0 10px;font-size:1.05rem">Score Waterfall (Exact Point Ledger)</h2>'
+            '<table><thead><tr><th>Points</th><th>Component</th><th>Explanation</th></tr></thead>'
+            f'<tbody>{wf_rows}</tbody></table></section>'
+        )
+
+    quick_wins_section = ""
+    if assessment.quick_wins:
+        qw_rows = "".join(
+            f"<tr><td>{qw.rank}</td>"
+            f'<td><span class="badge p-{qw.priority.lower()}">{html.escape(qw.priority)}</span> '
+            f"<strong>{html.escape(qw.primitive)}</strong> ({qw.affected_assets} asset(s))</td>"
+            f"<td>{html.escape(qw.effort.capitalize())}</td>"
+            f"<td><strong>+{qw.score_gain} pts</strong></td>"
+            f"<td><code>{qw.projected_score}/100 ({html.escape(qw.projected_grade)})</code></td>"
+            f"<td>{html.escape(qw.caraf_treatment)}</td></tr>"
+            for qw in assessment.quick_wins
+        )
+        quick_wins_section = (
+            '<section class="card" style="margin-bottom:20px">'
+            '<h2 style="margin:0 0 10px;font-size:1.05rem">Top What-If Quick Wins (Highest ROI)</h2>'
+            '<table><thead><tr><th>#</th><th>Target</th><th>Effort</th><th>Score Gain</th><th>Projected</th><th>CARAF Treatment</th></tr></thead>'
+            f'<tbody>{qw_rows}</tbody></table></section>'
+        )
 
     policy_section = ""
     if report.policy_evaluation is not None:
@@ -225,12 +265,15 @@ def render_html(report: AuditReport) -> str:
         {html.escape(report.environment.openssl_version or "SSL unavailable")}<br>
         Data lifetime (X): <strong>{report.data_lifetime_years:g}y</strong> &bull;
         Quantum horizon (Z): <strong>{report.quantum_horizon_years:g}y</strong> &bull;
+        Profile: <code>{html.escape(report.org_profile)}</code> &bull;
+        Target: <code>{html.escape(report.target_type)}</code> &bull;
         Scope: <code>{html.escape(paths_text)}</code>
       </div>
     </div>
     <div class="score-box">
-      <div class="grade">Grade {html.escape(grade)}</div>
-      <div class="sub">Readiness: {score}/100 &bull; Agility: {agility.score}/100 ({html.escape(agility.grade)})</div>
+      <div class="grade">{grade_headline}</div>
+      <div class="sub">Readiness: {readiness_sub} &bull; Agility: {agility_sub}</div>
+      <div class="sub">Maturity: {html.escape(mat.level)} ({html.escape(mat.label)}) &bull; Coverage: {html.escape(cov.status.capitalize())} ({cov.score_pct}%)</div>
     </div>
   </header>
 
@@ -241,6 +284,9 @@ def render_html(report: AuditReport) -> str:
     <div class="tile p3"><div class="num">{counts['P3']}</div><div class="lbl">P3 Monitor</div></div>
     <div class="tile ok"><div class="num">{counts['OK']}</div><div class="lbl">OK Acceptable</div></div>
   </section>
+
+  {waterfall_section}
+  {quick_wins_section}
 
   <section class="card">
     <search class="toolbar" aria-label="Filter and search findings">
