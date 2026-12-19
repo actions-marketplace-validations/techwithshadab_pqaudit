@@ -29,7 +29,7 @@ jobs:
           print(f"PR title valid: {title}")
           EOF
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
