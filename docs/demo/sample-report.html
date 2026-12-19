@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post-Quantum Readiness Audit | pqaudit (PostQuantum Commons)</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f8fafc; --card: #ffffff; --text: #0f172a; --muted: #475569;
+    --border: #e2e8f0; --code-bg: #f1f5f9;
+    --p0: #dc2626; --p1: #ea580c; --p2: #ca8a04; --p3: #2563eb; --ok: #16a34a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1120; --card: #111827; --text: #f1f5f9; --muted: #94a3b8;
+      --border: #1e293b; --code-bg: #1e293b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); margin: 0; padding: 24px; line-height: 1.5; }
+  .container { max-width: 1150px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+            background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+            padding: 20px 24px; margin-bottom: 20px; gap: 16px; }
+  h1 { margin: 0 0 6px; font-size: 1.5rem; }
+  .meta { color: var(--muted); font-size: 0.9rem; }
+  .score-box { text-align: center; padding: 12px 20px; border-radius: 10px;
+                background: #dc2626; color: #fff; min-width: 170px; }
+  .score-box .grade { font-size: 2rem; font-weight: 800; line-height: 1.1; }
+  .score-box .sub { font-size: 0.85rem; opacity: 0.95; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+           gap: 12px; margin-bottom: 20px; }
+  .tile { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+           padding: 14px 16px; border-top: 4px solid var(--border); }
+  .tile.p0 { border-top-color: var(--p0); } .tile.p1 { border-top-color: var(--p1); }
+  .tile.p2 { border-top-color: var(--p2); } .tile.p3 { border-top-color: var(--p3); }
+  .tile.ok { border-top-color: var(--ok); }
+  .tile .num { font-size: 1.8rem; font-weight: 700; }
+  .tile .lbl { font-size: 0.85rem; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filters button, .toolbar button { border: 1px solid var(--border); background: var(--bg); color: var(--text);
+                     padding: 6px 11px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.84rem; }
+  .filters button.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .toolbar select, .toolbar input[type="search"] {
+    padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text); font-size: 0.86rem;
+  }
+  .toolbar input[type="search"] { min-width: 220px; flex: 1 1 220px; }
+  .toolbar label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; cursor: pointer; }
+  .status-line { font-size: 0.84rem; color: var(--muted); margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  code { background: var(--code-bg); padding: 2px 5px; border-radius: 4px; font-size: 0.85em; }
+  small { color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; color: #fff;
+            font-size: 0.75rem; font-weight: 700; }
+  .p-p0 { background: var(--p0); } .p-p1 { background: var(--p1); }
+  .p-p2 { background: var(--p2); } .p-p3 { background: var(--p3); }
+  .p-ok { background: var(--ok); } .hndl { background: #7c3aed; margin-left: 4px; }
+  .empty { text-align: center; color: var(--muted); padding: 24px; }
+  footer { margin-top: 20px; font-size: 0.8rem; color: var(--muted); text-align: center; }
+  @media print {
+    body { background: #fff; color: #000; padding: 0; }
+    .toolbar, .status-line { display: none; }
+    .card, header, .tile { box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Post-Quantum Readiness Audit</h1>
+      <div class="meta">
+        <strong>pqaudit</strong> v1.0.2 (PostQuantum Commons) &bull;
+        Python 3.12.8 &bull;
+        OpenSSL 3.4.0<br>
+        Data lifetime (X): <strong>15y</strong> &bull;
+        Quantum horizon (Z): <strong>10y</strong> &bull;
+        Profile: <code>healthcare</code> &bull;
+        Target: <code>ai-agent</code> &bull;
+        Scope: <code>acme-health-ai-platform</code>
+      </div>
+    </div>
+    <div class="score-box">
+      <div class="grade">Grade F</div>
+      <div class="sub">Readiness: 22/100 &bull; Agility: 85/100 (B)</div>
+      <div class="sub">Maturity: L1 (Inventoried) &bull; Coverage: Partial (40%)</div>
+    </div>
+  </header>
+
+  <section class="grid">
+    <div class="tile p0"><div class="num">4</div><div class="lbl">P0 Immediate</div></div>
+    <div class="tile p1"><div class="num">1</div><div class="lbl">P1 Near-term</div></div>
+    <div class="tile p2"><div class="num">3</div><div class="lbl">P2 Planned</div></div>
+    <div class="tile p3"><div class="num">0</div><div class="lbl">P3 Monitor</div></div>
+    <div class="tile ok"><div class="num">5</div><div class="lbl">OK Acceptable</div></div>
+  </section>
+
+  <section class="card" style="margin-bottom:20px"><h2 style="margin:0 0 10px;font-size:1.05rem">Score Waterfall (Exact Point Ledger)</h2><table><thead><tr><th>Points</th><th>Component</th><th>Explanation</th></tr></thead><tbody><tr><td><code>100</code></td><td><strong>Base score</strong></td><td>Starting baseline for verified cryptographic audit</td></tr><tr><td><code>-25</code></td><td><strong>P0: Plaintext / Unverified Transport</strong></td><td>1 asset(s), confidence=high, role=confidentiality_transit</td></tr><tr><td><code>-15</code></td><td><strong>P0: SHA-1</strong></td><td>1 asset(s), confidence=high, role=general</td></tr><tr><td><code>-9</code></td><td><strong>P0: ECDH</strong></td><td>1 asset(s), confidence=medium, role=confidentiality_transit</td></tr><tr><td><code>-6</code></td><td><strong>P0: RSA</strong></td><td>1 asset(s), confidence=high, role=confidentiality_at_rest [capped]</td></tr><tr><td><code>-12</code></td><td><strong>P1: RSA</strong></td><td>1 asset(s), confidence=high, role=confidentiality_at_rest</td></tr><tr><td><code>-3</code></td><td><strong>P2: ECDSA</strong></td><td>1 asset(s), confidence=medium, role=ephemeral_auth</td></tr><tr><td><code>-5</code></td><td><strong>P2: RSA</strong></td><td>1 asset(s), confidence=high, role=ephemeral_auth</td></tr><tr><td><code>-3</code></td><td><strong>P2: SHA-256</strong></td><td>1 asset(s), confidence=medium, role=general</td></tr><tr><td><code>+0</code></td><td><strong>Non-security hashes (INFO)</strong></td><td>1 finding(s) marked usedforsecurity=False (0 deduction)</td></tr><tr><td><code>+0</code></td><td><strong>NIST PQC credit (locked)</strong></td><td>+8 credit unlocks automatically once all P0 findings are resolved</td></tr></tbody></table></section>
+  <section class="card" style="margin-bottom:20px"><h2 style="margin:0 0 10px;font-size:1.05rem">Top What-If Quick Wins (Highest ROI)</h2><table><thead><tr><th>#</th><th>Target</th><th>Effort</th><th>Score Gain</th><th>Projected</th><th>CARAF Treatment</th></tr></thead><tbody><tr><td>1</td><td><span class="badge p-p1">P1</span> <strong>RSA</strong> (1 asset(s))</td><td>Medium</td><td><strong>+12 pts</strong></td><td><code>34/100 (F)</code></td><td>Schedule Migration</td></tr><tr><td>2</td><td><span class="badge p-p0">P0</span> <strong>Plaintext / Unverified Transport</strong> (1 asset(s))</td><td>Medium</td><td><strong>+6 pts</strong></td><td><code>28/100 (F)</code></td><td>Replace Immediately</td></tr><tr><td>3</td><td><span class="badge p-p0">P0</span> <strong>RSA</strong> (1 asset(s))</td><td>Medium</td><td><strong>+6 pts</strong></td><td><code>28/100 (F)</code></td><td>Schedule Migration</td></tr><tr><td>4</td><td><span class="badge p-p0">P0</span> <strong>SHA-1</strong> (1 asset(s))</td><td>Medium</td><td><strong>+6 pts</strong></td><td><code>28/100 (F)</code></td><td>Replace Immediately</td></tr><tr><td>5</td><td><span class="badge p-p2">P2</span> <strong>RSA</strong> (1 asset(s))</td><td>Medium</td><td><strong>+5 pts</strong></td><td><code>27/100 (F)</code></td><td>Shorten Credential TTL</td></tr></tbody></table></section>
+
+  <section class="card">
+    <search class="toolbar" aria-label="Filter and search findings">
+      <div class="filters" role="group" aria-label="Filter by priority">
+        <button type="button" class="active" data-filter="ALL" aria-pressed="true">All (13)</button>
+        <button type="button" data-filter="P0" aria-pressed="false">P0 (4)</button>
+        <button type="button" data-filter="P1" aria-pressed="false">P1 (1)</button>
+        <button type="button" data-filter="P2" aria-pressed="false">P2 (3)</button>
+        <button type="button" data-filter="P3" aria-pressed="false">P3 (0)</button>
+        <button type="button" data-filter="OK" aria-pressed="false">OK (5)</button>
+      </div>
+      <select id="sourceFilter" aria-label="Filter by source surface">
+        <option value="">All surfaces</option>
+        <option value="ai-mcp">ai-mcp</option><option value="ai-model">ai-model</option><option value="ai-nhi">ai-nhi</option><option value="ai-rag">ai-rag</option><option value="code">code</option><option value="config">config</option><option value="dependency">dependency</option><option value="iac">iac</option><option value="ssh">ssh</option><option value="tls">tls</option>
+      </select>
+      <select id="primitiveFilter" aria-label="Filter by primitive">
+        <option value="">All primitives</option>
+        <option value="AES-256">AES-256</option><option value="ECDH">ECDH</option><option value="ECDSA">ECDSA</option><option value="Hybrid X25519MLKEM768">Hybrid X25519MLKEM768</option><option value="MD5">MD5</option><option value="Plaintext / Unverified Transport">Plaintext / Unverified Transport</option><option value="RSA">RSA</option><option value="SHA-1">SHA-1</option><option value="SHA-256">SHA-256</option>
+      </select>
+      <label><input type="checkbox" id="hndlFilter"> HNDL only (3)</label>
+      <input type="search" id="searchFilter" placeholder="Search asset, primitive, detail, action..." aria-label="Search findings">
+      <button type="button" id="resetFilters">Reset</button>
+    </search>
+    <div id="filterStatus" class="status-line" aria-live="polite">Showing 13 of 13 findings</div>
+    <table>
+      <thead>
+        <tr><th>#</th><th>Priority</th><th>Asset</th><th>Primitive &amp; Detail</th><th>Effort</th><th>Recommended Action</th></tr>
+      </thead>
+      <tbody id="findingsBody">
+        <tr data-priority="P0" data-source="ai-nhi" data-primitive="RSA" data-hndl="true"><td>1</td><td><span class="badge p-p0">P0</span> <span class="badge hndl">HNDL</span></td><td><code>agents/orchestrator/auth.py:64</code><br><small>ai-nhi</small></td><td><strong>RSA</strong><br><small>Static long-lived RSA service-account key for autonomous agent A2A auth</small></td><td>Medium</td><td>Plan migration from RSA to ML-KEM (FIPS 203) / ML-DSA (FIPS 204); CNSA 2.0: ML-KEM-1024 / ML-DSA-87.</td></tr>
+<tr data-priority="P0" data-source="ai-rag" data-primitive="ECDH" data-hndl="true"><td>2</td><td><span class="badge p-p0">P0</span> <span class="badge hndl">HNDL</span></td><td><code>agents/retrieval/vector_store.py:31</code><br><small>ai-rag</small></td><td><strong>ECDH</strong><br><small>Pinecone vector index client over classical TLS (long-lived clinical embeddings)</small></td><td>Medium</td><td>Plan migration from ECDH to ML-KEM (FIPS 203) or hybrid X25519MLKEM768; CNSA 2.0: ML-KEM-1024.</td></tr>
+<tr data-priority="P0" data-source="ai-mcp" data-primitive="Plaintext / Unverified Transport" data-hndl="false"><td>3</td><td><span class="badge p-p0">P0</span> </td><td><code>.cursor/mcp.json</code><br><small>ai-mcp</small></td><td><strong>Plaintext / Unverified Transport</strong><br><small>Remote MCP server endpoint configured over unencrypted http://</small></td><td>Medium</td><td>Replace Plaintext / Unverified Transport immediately with TLS 1.3 with hybrid X25519MLKEM768. This is vulnerable to classical attacks today.</td></tr>
+<tr data-priority="P0" data-source="code" data-primitive="SHA-1" data-hndl="false"><td>4</td><td><span class="badge p-p0">P0</span> </td><td><code>services/payments/legacy_sign.py:42</code><br><small>code</small></td><td><strong>SHA-1</strong><br><small>Aliased hashlib.sha1() used for webhook HMAC signature verification</small></td><td>Medium</td><td>Replace SHA-1 immediately with SHA-384 or SHA-512. This is vulnerable to classical attacks today.</td></tr>
+<tr data-priority="P1" data-source="iac" data-primitive="RSA" data-hndl="true"><td>5</td><td><span class="badge p-p1">P1</span> <span class="badge hndl">HNDL</span></td><td><code>infra/terraform/kms.tf:14</code><br><small>iac</small></td><td><strong>RSA</strong><br><small>aws_kms_key customer_key_spec = RSA_2048 wrapping 15-year archive DEKs</small></td><td>Medium</td><td>Plan migration from RSA to ML-KEM (FIPS 203) / ML-DSA (FIPS 204); CNSA 2.0: ML-KEM-1024 / ML-DSA-87.</td></tr>
+<tr data-priority="P2" data-source="dependency" data-primitive="ECDSA" data-hndl="false"><td>6</td><td><span class="badge p-p2">P2</span> </td><td><code>pyproject.toml</code><br><small>dependency</small></td><td><strong>ECDSA</strong><br><small>pyjwt&gt;=2.9.0 using ES256 classical signatures</small></td><td>Medium</td><td>Ensure short token TTL (&lt;= 1h) for `pyproject.toml`, keep signing abstracted for crypto-agility, and schedule migration from ECDSA to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205); CNSA 2.0: ML-DSA-87.</td></tr>
+<tr data-priority="P2" data-source="code" data-primitive="RSA" data-hndl="false"><td>7</td><td><span class="badge p-p2">P2</span> </td><td><code>services/auth/jwt_issuer.py:88</code><br><small>code</small></td><td><strong>RSA</strong><br><small>RSA-2048 RS256 token signing key for partner APIs</small></td><td>Medium</td><td>Ensure short token TTL (&lt;= 1h) for `services/auth/jwt_issuer.py:88`, keep signing abstracted for crypto-agility, and schedule migration from RSA to ML-KEM (FIPS 203) / ML-DSA (FIPS 204); CNSA 2.0: ML-KEM-1024 / ML-DSA-87.</td></tr>
+<tr data-priority="P2" data-source="ai-model" data-primitive="SHA-256" data-hndl="false"><td>8</td><td><span class="badge p-p2">P2</span> </td><td><code>models/release/manifest.json</code><br><small>ai-model</small></td><td><strong>SHA-256</strong><br><small>Safetensors model weights integrity digest (SHA-256; upgrade to SHA-384/ML-DSA)</small></td><td>Medium</td><td>Plan migration from SHA-256 to SHA-384 or SHA-512 for long-lived signatures and CNSA 2.0 compliance.</td></tr>
+<tr data-priority="OK" data-source="code" data-primitive="MD5" data-hndl="false"><td>9</td><td><span class="badge p-ok">OK</span> </td><td><code>services/payments/cache.py:18</code><br><small>code</small></td><td><strong>MD5</strong><br><small>hashlib.md5(..., usedforsecurity=False) non-security cache key</small></td><td>None</td><td>Verified non-security usage (usedforsecurity=False); no cryptographic risk remediation required.</td></tr>
+<tr data-priority="OK" data-source="tls" data-primitive="Hybrid X25519MLKEM768" data-hndl="false"><td>10</td><td><span class="badge p-ok">OK</span> </td><td><code>api.acme-health.example:443</code><br><small>tls</small></td><td><strong>Hybrid X25519MLKEM768</strong><br><small>TLSv1.3 negotiated hybrid ML-KEM key exchange (X25519MLKEM768)</small></td><td>None</td><td>No immediate migration needed; keep dependencies patched.</td></tr>
+<tr data-priority="OK" data-source="ssh" data-primitive="Hybrid X25519MLKEM768" data-hndl="false"><td>11</td><td><span class="badge p-ok">OK</span> </td><td><code>bastion.acme-health.example:22</code><br><small>ssh</small></td><td><strong>Hybrid X25519MLKEM768</strong><br><small>OpenSSH 9.9 hybrid PQC KEX negotiated via RFC 4253 KEXINIT</small></td><td>None</td><td>No immediate migration needed; keep dependencies patched.</td></tr>
+<tr data-priority="OK" data-source="config" data-primitive="Hybrid X25519MLKEM768" data-hndl="false"><td>12</td><td><span class="badge p-ok">OK</span> </td><td><code>infra/nginx/edge.conf:27</code><br><small>config</small></td><td><strong>Hybrid X25519MLKEM768</strong><br><small>Nginx TLS 1.3 ssl_ecdh_curve X25519MLKEM768:X25519</small></td><td>None</td><td>No immediate migration needed; keep dependencies patched.</td></tr>
+<tr data-priority="OK" data-source="config" data-primitive="AES-256" data-hndl="false"><td>13</td><td><span class="badge p-ok">OK</span> </td><td><code>infra/postgres/postgresql.conf:51</code><br><small>config</small></td><td><strong>AES-256</strong><br><small>AES-256-GCM transparent data encryption enabled</small></td><td>None</td><td>No immediate migration needed; keep dependencies patched.</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="card" style="margin-top:18px"><h2 style="margin:0 0 8px;font-size:1.05rem">Compliance Policy: NIST IR 8547 Transition Policy <span class="badge p-p0">FAIL</span></h2><p class="meta" style="margin:0 0 12px">NIST (US) &bull; Deadline: 2030 deprecation / 2035 disallowance &bull; Violations: 5 &bull; Warnings: 3</p><table><thead><tr><th>Severity</th><th>Rule</th><th>Asset</th><th>Primitive</th><th>Detail</th></tr></thead><tbody><tr><td><span class="badge p-p0">DENY</span></td><td><code>NIST_8547_IMMEDIATE_HNDL</code></td><td><code>agents/orchestrator/auth.py:64</code></td><td>RSA</td><td>Internet-facing HNDL exposure on RSA requires immediate hybrid PQC mitigation.</td></tr><tr><td><span class="badge p-p0">DENY</span></td><td><code>NIST_8547_IMMEDIATE_HNDL</code></td><td><code>agents/retrieval/vector_store.py:31</code></td><td>ECDH</td><td>Internet-facing HNDL exposure on ECDH requires immediate hybrid PQC mitigation.</td></tr><tr><td><span class="badge p-p0">DENY</span></td><td><code>NIST-IR-8547_CLASSICAL_DISALLOWED</code></td><td><code>.cursor/mcp.json</code></td><td>Plaintext / Unverified Transport</td><td>Plaintext / Unverified Transport is classically broken or disallowed under NIST IR 8547 Transition Policy.</td></tr><tr><td><span class="badge p-p0">DENY</span></td><td><code>NIST-IR-8547_CLASSICAL_DISALLOWED</code></td><td><code>services/payments/legacy_sign.py:42</code></td><td>SHA-1</td><td>SHA-1 is classically broken or disallowed under NIST IR 8547 Transition Policy.</td></tr><tr><td><span class="badge p-p0">DENY</span></td><td><code>NIST-IR-8547_CLASSICAL_DISALLOWED</code></td><td><code>services/payments/cache.py:18</code></td><td>MD5</td><td>MD5 is classically broken or disallowed under NIST IR 8547 Transition Policy.</td></tr><tr><td><span class="badge p-p2">WARN</span></td><td><code>NIST_8547_2030_DEPRECATION</code></td><td><code>infra/terraform/kms.tf:14</code></td><td>RSA</td><td>RSA is scheduled for NIST IR 8547 deprecation by 2030 and disallowance by 2035; plan migration to ML-KEM (FIPS 203) / ML-DSA (FIPS 204); CNSA 2.0: ML-KEM-1024 / ML-DSA-87.</td></tr><tr><td><span class="badge p-p2">WARN</span></td><td><code>NIST_8547_2030_DEPRECATION</code></td><td><code>pyproject.toml</code></td><td>ECDSA</td><td>ECDSA is scheduled for NIST IR 8547 deprecation by 2030 and disallowance by 2035; plan migration to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205); CNSA 2.0: ML-DSA-87.</td></tr><tr><td><span class="badge p-p2">WARN</span></td><td><code>NIST_8547_2030_DEPRECATION</code></td><td><code>services/auth/jwt_issuer.py:88</code></td><td>RSA</td><td>RSA is scheduled for NIST IR 8547 deprecation by 2030 and disallowance by 2035; plan migration to ML-KEM (FIPS 203) / ML-DSA (FIPS 204); CNSA 2.0: ML-KEM-1024 / ML-DSA-87.</td></tr></tbody></table></section>
+  <section class="card" style="margin-top:18px"><h2 style="margin:0 0 12px;font-size:1.05rem">Suppressed Findings Audit Trail (1)</h2><table><thead><tr><th>Asset</th><th>Primitive</th><th>Reason</th><th>Detail</th></tr></thead><tbody><tr><td><code>services/payments/etag.py:12</code></td><td>md5</td><td>HTTP ETag non-cryptographic cache fingerprint</td><td>hashlib.md5(etag_bytes).hexdigest()  # pqaudit: ignore reason=&quot;HTTP ETag&quot;</td></tr></tbody></table></section>
+
+  <footer>
+    Generated by <a href="https://github.com/techwithshadab/pqaudit" style="color:#38bdf8;text-decoration:none;font-weight:600">pqaudit</a> (PostQuantum Commons, Apache-2.0) &bull; <a href="https://techwithshadab.github.io/pqaudit/" style="color:#94a3b8;text-decoration:none">Documentation</a> &bull; Classified against NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), and FIPS 205 (SLH-DSA).
+  </footer>
+</div>
+<script>
+(() => {
+  let activePriority = "ALL";
+  const buttons = Array.from(document.querySelectorAll(".filters button[data-filter]"));
+  const rows = Array.from(document.querySelectorAll("#findingsBody tr[data-priority]"));
+  const sourceSel = document.getElementById("sourceFilter");
+  const primSel = document.getElementById("primitiveFilter");
+  const hndlBox = document.getElementById("hndlFilter");
+  const searchInput = document.getElementById("searchFilter");
+  const statusEl = document.getElementById("filterStatus");
+
+  function applyFilters() {
+    const src = sourceSel.value;
+    const prim = primSel.value;
+    const hndlOnly = hndlBox.checked;
+    const query = searchInput.value.trim().toLowerCase();
+    let visible = 0;
+    for (const row of rows) {
+      const okPrio = activePriority === "ALL" || row.dataset.priority === activePriority;
+      const okSrc = !src || row.dataset.source === src;
+      const okPrim = !prim || row.dataset.primitive === prim;
+      const okHndl = !hndlOnly || row.dataset.hndl === "true";
+      const okQuery = !query || row.textContent.toLowerCase().includes(query);
+      const show = okPrio && okSrc && okPrim && okHndl && okQuery;
+      row.hidden = !show;
+      if (show) visible++;
+    }
+    statusEl.textContent = "Showing " + visible + " of " + rows.length + " findings";
+  }
+
+  buttons.forEach(btn => {
+    btn.addEventListener("click", () => {
+      activePriority = btn.dataset.filter;
+      buttons.forEach(b => {
+        const on = b === btn;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+      applyFilters();
+    });
+  });
+
+  [sourceSel, primSel, hndlBox].forEach(el => el.addEventListener("change", applyFilters));
+  searchInput.addEventListener("input", applyFilters);
+  document.getElementById("resetFilters").addEventListener("click", () => {
+    activePriority = "ALL";
+    buttons.forEach(b => {
+      const on = b.dataset.filter === "ALL";
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    sourceSel.value = "";
+    primSel.value = "";
+    hndlBox.checked = false;
+    searchInput.value = "";
+    applyFilters();
+  });
+})();
+</script>
+</body>
+</html>

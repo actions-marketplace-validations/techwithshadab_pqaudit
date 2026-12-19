@@ -8,19 +8,22 @@
 
 ---
 
-## Install in 5 Seconds
+## Try in 1 Second (Zero Install)
+
+```bash
+uvx pqaudit scan --host cloudflare.com --ssh github.com:22
+uvx pqaudit audit --path .
+```
+
+Or install via `pip`, `pipx`, `uv`, Docker (GHCR), or Homebrew:
 
 ```bash
 pip install pqaudit
+# Docker (multi-arch)
+docker run --rm -v "$PWD:/workspace:ro" ghcr.io/techwithshadab/pqaudit:latest audit --no-env --path /workspace
 ```
 
-Or run isolated via `pipx` / `uv`:
-
-```bash
-pipx install pqaudit
-# or
-uv tool install pqaudit
-```
+**Explore without installing:** [Live PQC Readiness Leaderboard](leaderboard/index.md) | [Interactive Dark-Mode HTML Report Demo](demo/index.md) | [GitHub Marketplace Action](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit)
 
 ---
 

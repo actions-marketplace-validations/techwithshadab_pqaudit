@@ -52,6 +52,8 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Live Leaderboard: leaderboard/index.md
+  - Live Demos: demo/index.md
   - Getting Started:
       - Installation & Quick Start: guides/getting-started.md
       - CLI Reference & Examples: guides/cli-reference.md
