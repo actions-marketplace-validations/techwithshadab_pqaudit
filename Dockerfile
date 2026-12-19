@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 LABEL org.opencontainers.image.title="pqaudit" \
       org.opencontainers.image.description="Zero-dependency post-quantum cryptography readiness auditor, Scoring v2 engine, compliance policy gate, config remediator, and AI/MCP security scanner." \
