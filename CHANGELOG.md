@@ -3,7 +3,15 @@
 All notable changes to **`pqaudit`** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.4] - 2026-12-20
+
+### Fixed
+- **The floating `v1` tag now follows each release.** It still pointed at the
+  1.0.2-era commit, so workflows using the documented
+  `uses: techwithshadab/pqaudit@v1` ran code affected by
+  [GHSA-3v92-jxw9-9cfw](https://github.com/techwithshadab/pqaudit/security/advisories/GHSA-3v92-jxw9-9cfw)
+  even after 1.0.3 shipped. The release workflow now moves the major tag to each
+  published release, and the pinned `rev:` in the pre-commit examples is current.
 
 ### Changed
 - **Dropped the "PostQuantum Commons" project-vehicle name.** It no longer appears

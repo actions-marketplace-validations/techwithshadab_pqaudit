@@ -2,14 +2,14 @@
 
 **Zero-dependency post-quantum cryptography readiness auditor, Scoring v2 engine, compliance policy gate, config remediator, and AI/MCP security scanner.**
 
-[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg?v=1.0.3)](https://pypi.org/project/pqaudit/)
-[![GitHub Release](https://img.shields.io/github/v/release/techwithshadab/pqaudit.svg?v=1.0.3)](https://github.com/techwithshadab/pqaudit/releases/latest)
+[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg?v=1.0.4)](https://pypi.org/project/pqaudit/)
+[![GitHub Release](https://img.shields.io/github/v/release/techwithshadab/pqaudit.svg?v=1.0.4)](https://github.com/techwithshadab/pqaudit/releases/latest)
 [![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-pqaudit-10b981.svg?logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit)
-[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg?v=1.0.3)](https://pypi.org/project/pqaudit/)
+[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg?v=1.0.4)](https://pypi.org/project/pqaudit/)
 [![CI](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-MkDocs%20Material-06b6d4.svg)](https://techwithshadab.github.io/pqaudit/)
 [![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
-[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.3)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
+[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.4)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 
 ![pqaudit Architecture Overview](docs/assets/pqaudit-architecture-overview.png)
 
@@ -187,7 +187,7 @@ pqaudit mcp
 ```yaml
 repos:
   - repo: https://github.com/techwithshadab/pqaudit
-    rev: v1.0.2
+    rev: v1.0.4
     hooks:
       - id: pqaudit
 ```
