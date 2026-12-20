@@ -815,9 +815,15 @@ def main(argv: list[str] | None = None) -> int:
         "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
     )
     s.add_argument(
+        "--scan-tests",
         "--include-tests",
+        dest="include_tests",
         action="store_true",
-        help="Include test/fixture directories and test files when scanning paths",
+        help=(
+            "DISCOVERY: walk test and fixture directories too. Off by default. "
+            "Distinct from --score-tests, which decides whether what is found there "
+            "counts against the score."
+        ),
     )
     s.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
     s.add_argument("--format", choices=("text", "json"), default="text", help="Output format")
@@ -886,12 +892,15 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     a.add_argument(
+        "--score-tests",
         "--include-test-paths",
+        dest="include_test_paths",
         action="store_true",
         help=(
-            "Score cryptography found in test, fixture, example and documentation paths. "
-            "Excluded by default, because test suites deliberately contain weak and expired "
-            "cryptography and scoring it as production debt is misleading."
+            "SCORING: count cryptography found in test, fixture, example and documentation "
+            "paths against the score. Off by default, because test suites deliberately "
+            "contain weak and expired cryptography. Distinct from --scan-tests, which "
+            "decides whether those paths are walked at all."
         ),
     )
     a.add_argument(
@@ -923,9 +932,15 @@ def main(argv: list[str] | None = None) -> int:
         "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
     )
     a.add_argument(
+        "--scan-tests",
         "--include-tests",
+        dest="include_tests",
         action="store_true",
-        help="Include test/fixture directories and test files when scanning paths",
+        help=(
+            "DISCOVERY: walk test and fixture directories too. Off by default. "
+            "Distinct from --score-tests, which decides whether what is found there "
+            "counts against the score."
+        ),
     )
     a.add_argument(
         "--no-env",

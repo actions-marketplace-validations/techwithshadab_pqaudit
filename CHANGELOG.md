@@ -5,6 +5,32 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [1.0.4] - 2026-12-20
 
+### Fixed (scanner hygiene)
+- **Generated output is no longer scanned.** A documentation build embeds the
+  prose of the docs, including the insecure examples a security project
+  documents on purpose, so scanning it reported pqaudit's own teaching material
+  as production findings. Auditing this repository scored **58/100 (D)** with a
+  P0 from `site/search/search_index.json`, against **90/100 (A)** for the same
+  tree without build output. `site`, `_site`, `_build`, `.docusaurus`, `.next`,
+  `.nuxt`, `.svelte-kit`, `.angular`, `storybook-static`, `htmlcov`, `.cache`,
+  `.parcel-cache` and `.turbo` join the skip list.
+- **Coverage now counts what was inspected, not what was broken.** Planes were
+  credited only when they produced findings, so a clean codebase reported lower
+  coverage than a careless one: this repository's own source read as
+  `Partial (20%) - 1/5 planes; not verified: code` despite the code plane being
+  scanned in full. Walking a path now marks its filesystem planes inspected, and
+  live transport still requires an actual probe.
+- **Coverage percentages no longer contradict the plane list.** The AI/agentic
+  plane could inflate a five-plane denominator, producing
+  `Partial (100%) ... 5/5 planes; not verified: live_transport`.
+- **Maturity requires an inventory.** With coverage no longer gated on findings,
+  an empty directory would otherwise have climbed to L2. Finding no cryptography
+  is not maturity, so it reports L0 with `No cryptography discovered`.
+- **`--scan-tests` and `--score-tests`** replace `--include-tests` and
+  `--include-test-paths`, which differed by one word and one meaning: one
+  decides whether test paths are walked, the other whether what is found there
+  counts against the score. The old spellings still work.
+
 ### Fixed
 - **The floating `v1` tag now follows each release.** It still pointed at the
   1.0.2-era commit, so workflows using the documented

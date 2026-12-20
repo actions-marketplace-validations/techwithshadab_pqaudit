@@ -66,6 +66,7 @@ class AuditReport:
             agility_score=agility.score,
             tls_probe_count=len(self.tls_probes),
             ssh_probe_count=len(self.ssh_probes),
+            paths_scanned=len(self.scanned_paths),
         )
 
     def readiness_score_and_grade(self) -> tuple[int | None, str]:

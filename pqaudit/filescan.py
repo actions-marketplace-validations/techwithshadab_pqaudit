@@ -33,6 +33,22 @@ _SKIP_DIRS: frozenset[str] = frozenset({
     "dist",
     "build",
     "target",
+    # Generated output. A docs build embeds the prose of the documentation,
+    # including the insecure examples a security project documents on purpose,
+    # so scanning it reports a project's own teaching material as findings.
+    "site",
+    "_site",
+    "_build",
+    ".docusaurus",
+    ".next",
+    ".nuxt",
+    ".svelte-kit",
+    ".angular",
+    "storybook-static",
+    "htmlcov",
+    ".cache",
+    ".parcel-cache",
+    ".turbo",
 })
 
 _MAX_FILE_BYTES = 1_048_576  # 1 MiB safety limit
