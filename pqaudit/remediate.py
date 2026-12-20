@@ -47,22 +47,52 @@ class RemediationPatch:
         }
 
 
+# Suffixes a server config plausibly has. Content sniffing is confined to these
+# (and to extensionless files such as `sshd_config`), because source code,
+# documentation and test fixtures routinely contain the very directives the
+# sniffers look for. Without this gate, `remediate --apply` appended an OpenSSH
+# KexAlgorithms line to the end of a Python module and broke it.
+_CONFIG_SUFFIXES = frozenset(
+    {"", ".conf", ".cnf", ".cfg", ".config", ".ini", ".caddy", ".template", ".tmpl"}
+)
+
+
+def _may_sniff_content(name: str) -> bool:
+    """True when a file's name allows guessing its config format from its text."""
+    return Path(name).suffix.lower() in _CONFIG_SUFFIXES
+
+
 def detect_config_type(path: str | Path, text: str) -> str | None:
-    """Identify which supported infrastructure config format a file uses."""
+    """Identify which supported infrastructure config format a file uses.
+
+    An unambiguous filename (``sshd_config``, ``nginx.conf``) is trusted on its
+    own. Anything else must both look like a config file by name and contain the
+    directives, so a `.py`, `.md` or `.json` file that merely mentions
+    ``Ciphers`` is never rewritten.
+    """
     name = Path(path).name.lower()
     if "sshd_config" in name or "ssh_config" in name:
         return "openssh"
-    if "nginx" in name or re.search(r"(?im)^\s*ssl_protocols\s+", text):
+    if "nginx" in name:
         return "nginx"
     if "caddyfile" in name or name.endswith(".caddy"):
         return "caddy"
-    if "haproxy" in name or re.search(r"(?im)^\s*ssl-default-bind-", text):
+    if "haproxy" in name:
         return "haproxy"
-    if "postgresql.conf" in name or re.search(r"(?im)^\s*ssl_min_protocol_version\s*=", text):
+    if "postgresql.conf" in name:
         return "postgresql"
-    if any(tok in name for tok in ("apache", "httpd", "ssl.conf")) or re.search(
-        r"(?im)^\s*(?:SSLProtocol|SSLCipherSuite)\s+", text
-    ):
+    if any(tok in name for tok in ("apache", "httpd", "ssl.conf")):
+        return "apache"
+
+    if not _may_sniff_content(name):
+        return None
+    if re.search(r"(?im)^\s*ssl_protocols\s+", text):
+        return "nginx"
+    if re.search(r"(?im)^\s*ssl-default-bind-", text):
+        return "haproxy"
+    if re.search(r"(?im)^\s*ssl_min_protocol_version\s*=", text):
+        return "postgresql"
+    if re.search(r"(?im)^\s*(?:SSLProtocol|SSLCipherSuite)\s+", text):
         return "apache"
     if re.search(r"(?im)^\s*(?:KexAlgorithms|Ciphers|MACs)\s+", text):
         return "openssh"

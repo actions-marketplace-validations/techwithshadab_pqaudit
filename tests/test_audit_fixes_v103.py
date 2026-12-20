@@ -198,3 +198,51 @@ class TestRemediateSymlinkContainment:
         patch = generate_config_patch(plain.read_text(encoding="utf-8"), str(plain))
         assert patch is not None
         assert apply_remediation_patches([patch], backup=False) == (str(plain),)
+
+
+class TestConfigDetectionDoesNotMatchSourceFiles:
+    """`--apply` rewrote any file whose text contained a config directive.
+
+    Content sniffing ran on every file, so a Python module mentioning `Ciphers`
+    was treated as an sshd_config and had a KexAlgorithms line appended to it,
+    leaving a SyntaxError. Source, docs and data files must never be rewritten.
+    """
+
+    SSH_TEXT = "KexAlgorithms curve25519-sha256\nCiphers aes128-cbc\n"
+    NGINX_TEXT = "server {\n  ssl_protocols TLSv1.1 TLSv1.2;\n  ssl_ciphers DES-CBC3-SHA;\n}\n"
+
+    @pytest.mark.parametrize(
+        "filename",
+        ["ssh.py", "module.pyi", "notes.md", "guide.rst", "app.js", "main.go", "data.json"],
+    )
+    def test_source_and_doc_files_are_never_configs(self, filename: str) -> None:
+        from pqaudit.remediate import detect_config_type, generate_config_patch
+
+        assert detect_config_type(filename, self.SSH_TEXT) is None
+        assert detect_config_type(filename, self.NGINX_TEXT) is None
+        assert generate_config_patch(self.SSH_TEXT, filename) is None
+
+    @pytest.mark.parametrize(
+        "filename",
+        ["sshd_config", "ssh_config", "nginx.conf", "custom.conf", "openssl.cnf", "server.cfg"],
+    )
+    def test_real_config_files_are_still_detected(self, filename: str) -> None:
+        from pqaudit.remediate import detect_config_type
+
+        assert detect_config_type(filename, self.SSH_TEXT) is not None
+
+    def test_apply_leaves_a_python_module_parseable(self, tmp_path: Path) -> None:
+        import ast
+
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        module = tmp_path / "ssh.py"
+        module.write_text('CIPHERS = """\nCiphers aes128-cbc\n"""\n', encoding="utf-8")
+        real = tmp_path / "sshd_config"
+        real.write_text(self.SSH_TEXT, encoding="utf-8")
+
+        apply_remediation_patches(
+            generate_remediation_patches(tmp_path), backup=False, root=tmp_path
+        )
+        ast.parse(module.read_text(encoding="utf-8"))  # must not raise
+        assert "mlkem768x25519-sha256" in real.read_text(encoding="utf-8")

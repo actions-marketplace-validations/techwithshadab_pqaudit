@@ -6,6 +6,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [1.0.3] - 2026-12-20
 
 ### Fixed (security)
+
+See [SECURITY.md](SECURITY.md#security-advisories) for the advisory covering the
+two remediation defects below, which affect 1.0.0 through 1.0.2.
+
+- **`remediate --apply` no longer rewrites source and documentation files.** The
+  config-format detector sniffed file content for directives such as `Ciphers`
+  or `ssl_protocols` without checking the file could be a config, so a Python
+  module, Markdown page or JSON file that merely mentioned one was rewritten as
+  a server config. An OpenSSH match appended a `KexAlgorithms` line to the end
+  of the file, leaving a Python module with a `SyntaxError`; `pqaudit remediate
+  . --apply` on an ordinary repository was enough to trigger it. Content
+  sniffing is now confined to names that could plausibly be configs, while
+  `sshd_config`, `nginx.conf` and friends are still detected by name.
 - **`remediate --apply` no longer writes outside the scanned tree.** Remediation
   discovery walked the tree with `rglob` instead of the symlink-skipping walker
   the other scanners use, so a symlink named `sshd_config` pointing anywhere on
