@@ -696,7 +696,11 @@ def assess_item(
             effort=Effort.NONE,
             hndl_at_risk=False,
             next_step=_suggest_next_step(item, role),
-            reason=f"{finding.primitive} explicitly marked non-security (`usedforsecurity=False`); 0 score deduction.",
+            reason=(
+                f"{finding.primitive} verified non-security "
+                f"({'Git object ID format' if 'git ' in item.detail.lower() else '`usedforsecurity=False`'}); "
+                "0 score deduction."
+            ),
             usage_role=role,
             qubit_tier=qtier,
             data_tier=dtier,

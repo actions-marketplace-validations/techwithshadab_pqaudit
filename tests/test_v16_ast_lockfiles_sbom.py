@@ -64,7 +64,9 @@ pq_sig = mldsa.MLDSA87PrivateKey.generate()
     assert any(p == "RSA" and "RSA-1024" in d and "classically weak < 2048 bits" in d for p, d, _ in by_prim_detail)
     assert any(p == "RSA" and "RSA-2048" in d for p, d, _ in by_prim_detail)
     assert any(p == "secp256k1" for p, _, _ in by_prim_detail)
-    assert any(p == "MD5" and conf == "low" and "usedforsecurity=False" in d for p, d, conf in by_prim_detail)
+    # usedforsecurity=False yields the non_security confidence tier, which is the
+    # field the risk engine keys on for a 0 deduction (not a substring of the detail).
+    assert any(p == "MD5" and conf == "non_security" and "usedforsecurity=False" in d for p, d, conf in by_prim_detail)
     assert any(p == "RSA" and "RS256" in d for p, d, _ in by_prim_detail)
     assert any(p == "AES-128" and conf == "high" for p, _, conf in by_prim_detail)
     assert any(p == "ML-KEM-1024 (FIPS 203)" for p, _, _ in by_prim_detail)
