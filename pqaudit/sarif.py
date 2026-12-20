@@ -6,7 +6,7 @@ import json
 import re
 from typing import Any
 
-from . import ORGANIZATION, __version__
+from . import __version__
 from .report import AuditReport
 from .risk import Priority, RemediationItem
 
@@ -119,7 +119,7 @@ def build_sarif(report: AuditReport) -> dict[str, Any]:
             {
                 "tool": {
                     "driver": {
-                        "name": f"pqaudit ({ORGANIZATION})",
+                        "name": "pqaudit",
                         "version": __version__,
                         "informationUri": _INFO_URI,
                         "rules": list(rules_by_id.values()),

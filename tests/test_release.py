@@ -10,7 +10,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 def test_public_api_exports_and_versions():
     assert pqaudit.__version__ == "1.0.3"
-    assert pqaudit.ORGANIZATION == "PostQuantum Commons"
+    assert pqaudit.ORGANIZATION == "Shadab Hussain"
     assert pqaudit.AUDIT_SCHEMA_VERSION == "1.0.0"
     assert pqaudit.DIFF_SCHEMA_VERSION == "1.0.0"
     assert pqaudit.CBOM_SPEC_VERSION == "1.6"
@@ -68,7 +68,7 @@ def test_versioned_schemas_match_generated_outputs():
         assert req in audit_payload, f"Audit output missing required key: {req}"
     assert audit_payload["schema_version"] == audit_schema["properties"]["schema_version"]["const"]
     assert audit_payload["tool"] == "pqaudit"
-    assert audit_payload["organization"] == "PostQuantum Commons"
+    assert audit_payload["organization"] == "Shadab Hussain"
 
     # Diff report conformance
     diff_payload = json.loads(pqaudit.render_diff_json(pqaudit.diff_reports(audit_payload, audit_payload)))

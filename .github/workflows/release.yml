@@ -70,5 +70,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/* release-artifacts/* \
-            --title "pqaudit ${GITHUB_REF_NAME} (PostQuantum Commons)" \
+            --title "pqaudit ${GITHUB_REF_NAME}" \
             --generate-notes

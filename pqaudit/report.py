@@ -223,7 +223,7 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
     mat = assessment.maturity
 
     lines: list[str] = [
-        f"pqaudit Post-Quantum Readiness Audit (v{__version__}, {ORGANIZATION})",
+        f"pqaudit Post-Quantum Readiness Audit (v{__version__})",
         "=" * 64,
         f"Python: {report.environment.python_version}",
     ]
@@ -374,8 +374,6 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
 
     lines: list[str] = [
         f"# pqaudit: Post-Quantum Readiness Audit (v{__version__})",
-        "",
-        f"> Powered by **{ORGANIZATION}**",
         "",
         "## Scope & Parameters",
         "",
