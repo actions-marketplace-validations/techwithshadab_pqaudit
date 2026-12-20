@@ -21,6 +21,8 @@ Discover what cryptography you run, score post-quantum readiness and crypto-agil
 
 ---
 
+> Maintained by [Shadab Hussain](https://shadabhussain.com/) under **PostQuantum Commons**, which is the project vehicle for this work rather than a company.
+
 ## Why pqaudit?
 
 Most post-quantum migration tooling requires heavy enterprise servers or dozens of third-party dependencies. **pqaudit** runs anywhere with **zero runtime dependencies** and answers three practical questions:
