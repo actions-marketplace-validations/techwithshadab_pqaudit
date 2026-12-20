@@ -299,6 +299,30 @@ Audited across 11 flagship organizations and core infrastructure packages in **0
 
 ---
 
+## Supply Chain
+
+You are being asked to run this against your own infrastructure, so here is what
+is actually guaranteed about a release:
+
+- **No third-party runtime dependencies.** Python 3.10+ standard library only, so
+  there is no transitive dependency tree to audit. `pyproject.toml` is the proof.
+- **PyPI Trusted Publishing.** Releases are published by
+  [`.github/workflows/release.yml`](.github/workflows/release.yml) from a tagged
+  commit via OIDC. No long-lived PyPI token exists to be stolen.
+- **Build provenance attestations** are generated with
+  `actions/attest-build-provenance`, so every artifact can be traced back to the
+  workflow run and commit that produced it.
+- **SHA-256 checksums** (`SHA256SUMS.txt`) and a **self-audit CycloneDX CBOM**
+  (`pqaudit-cbom.json`) are attached to every GitHub Release.
+- **The container** is built in CI and published to GHCR from the same tagged
+  commit.
+
+Verify an install:
+
+```bash
+gh attestation verify --owner techwithshadab $(python -c "import pqaudit,pathlib;print(pathlib.Path(pqaudit.__file__).parent)")
+```
+
 ## Community, Governance, and Security
 
 - **Contributing & CLA:** See [CONTRIBUTING.md](https://github.com/techwithshadab/pqaudit/blob/main/CONTRIBUTING.md) and [CLA.md](https://github.com/techwithshadab/pqaudit/blob/main/CLA.md) for development setup, PR conventions, and contributor licensing.
