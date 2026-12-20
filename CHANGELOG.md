@@ -5,6 +5,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [1.0.4] - 2026-12-20
 
+### Added (AWS control-plane inventory, experimental)
+- **`--aws-region` inventories AWS KMS keys and ACM certificates**, read-only.
+  Keys and certificates managed by a cloud provider never appear in source or
+  configuration, so a repository scan cannot see them. Only `List*` and
+  `Describe*` calls are made. AWS-managed KMS keys are skipped, because a
+  customer cannot rotate them. Weak ACM material is classified through the same
+  path as everything else, so an `RSA_1024` certificate or a `SHA1WITHRSA`
+  signature escalates to P0.
+- **SigV4 request signing on the standard library** (`pqaudit/awssig.py`), so
+  reaching an AWS API adds no runtime dependency. It is verified against AWS's
+  published test vectors: the documented signing-key derivation and the
+  `get-vanilla` case from the SigV4 test suite.
+- Marked **experimental**: the module is unit-tested against recorded API
+  responses, including pagination, HTTP errors, malformed responses and a test
+  asserting no mutating call is ever issued, but it has not been exercised
+  against a live AWS account.
+
 ### Added (Go and TypeScript precision)
 - **Comments and documentation strings are no longer findings.** Non-Python
   source was matched line by line, with comments recognised only at the start of

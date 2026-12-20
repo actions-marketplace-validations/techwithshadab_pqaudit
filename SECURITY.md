@@ -11,6 +11,11 @@
 
 - **Offline by default**: `pqaudit` makes **zero network calls** unless you explicitly opt in via `--host`, `--ssh`, `--targets-file`, `--discover-ct`, or `--probe-mcp`.
 - **No private key exposure**: When inspecting SSH or PKCS#8 key files, `pqaudit` reads only unencrypted headers and public algorithm OIDs; private key material is never printed, serialized into reports, or transmitted.
+- **Cloud inventory is read-only and opt-in**: `--aws-region` issues only
+  `List*` and `Describe*` calls to KMS and ACM. Credentials are read from the
+  standard environment variables, are never written to reports or logs, and are
+  never persisted. The feature is experimental: it is unit-tested against
+  recorded API responses, not yet integration-tested against a live account.
 - **Zero third-party runtime dependencies**: Minimises supply-chain attack surface.
 
 ## Security Advisories
