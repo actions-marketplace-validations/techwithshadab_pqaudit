@@ -1,69 +1,328 @@
 {
   "tls_domains": [
-    {"host": "cloudflare.com", "org": "Cloudflare", "sector": "Cloud & CDN"},
-    {"host": "google.com", "org": "Google", "sector": "Cloud & CDN"},
-    {"host": "aws.amazon.com", "org": "AWS", "sector": "Cloud & CDN"},
-    {"host": "azure.microsoft.com", "org": "Microsoft Azure", "sector": "Cloud & CDN"},
-    {"host": "fastly.com", "org": "Fastly", "sector": "Cloud & CDN"},
-    {"host": "akamai.com", "org": "Akamai", "sector": "Cloud & CDN"},
-    {"host": "vercel.com", "org": "Vercel", "sector": "Cloud & CDN"},
-    {"host": "netlify.com", "org": "Netlify", "sector": "Cloud & CDN"},
-    {"host": "github.com", "org": "GitHub", "sector": "AI & Developer"},
-    {"host": "openai.com", "org": "OpenAI", "sector": "AI & Developer"},
-    {"host": "anthropic.com", "org": "Anthropic", "sector": "AI & Developer"},
-    {"host": "huggingface.co", "org": "Hugging Face", "sector": "AI & Developer"},
-    {"host": "pypi.org", "org": "PyPI", "sector": "AI & Developer"},
-    {"host": "npmjs.com", "org": "npm", "sector": "AI & Developer"},
-    {"host": "crates.io", "org": "crates.io", "sector": "AI & Developer"},
-    {"host": "gitlab.com", "org": "GitLab", "sector": "AI & Developer"},
-    {"host": "stripe.com", "org": "Stripe", "sector": "Finance & Payments"},
-    {"host": "paypal.com", "org": "PayPal", "sector": "Finance & Payments"},
-    {"host": "visa.com", "org": "Visa", "sector": "Finance & Payments"},
-    {"host": "coinbase.com", "org": "Coinbase", "sector": "Finance & Payments"},
-    {"host": "chase.com", "org": "JPMorgan Chase", "sector": "Finance & Payments"},
-    {"host": "wise.com", "org": "Wise", "sector": "Finance & Payments"},
-    {"host": "apple.com", "org": "Apple", "sector": "Enterprise & SaaS"},
-    {"host": "meta.com", "org": "Meta", "sector": "Enterprise & SaaS"},
-    {"host": "netflix.com", "org": "Netflix", "sector": "Enterprise & SaaS"},
-    {"host": "slack.com", "org": "Slack", "sector": "Enterprise & SaaS"},
-    {"host": "notion.so", "org": "Notion", "sector": "Enterprise & SaaS"},
-    {"host": "linear.app", "org": "Linear", "sector": "Enterprise & SaaS"},
-    {"host": "shopify.com", "org": "Shopify", "sector": "Enterprise & SaaS"},
-    {"host": "salesforce.com", "org": "Salesforce", "sector": "Enterprise & SaaS"},
-    {"host": "nist.gov", "org": "NIST", "sector": "Standards & Security"},
-    {"host": "cisa.gov", "org": "CISA", "sector": "Standards & Security"},
-    {"host": "ietf.org", "org": "IETF", "sector": "Standards & Security"},
-    {"host": "mozilla.org", "org": "Mozilla", "sector": "Standards & Security"},
-    {"host": "letsencrypt.org", "org": "Let's Encrypt", "sector": "Standards & Security"},
-    {"host": "signal.org", "org": "Signal", "sector": "Standards & Security"}
+    {
+      "host": "cloudflare.com",
+      "org": "Cloudflare",
+      "sector": "Cloud & CDN"
+    },
+    {
+      "host": "google.com",
+      "org": "Google",
+      "sector": "Cloud & CDN"
+    },
+    {
+      "host": "aws.amazon.com",
+      "org": "AWS",
+      "sector": "Cloud & CDN"
+    },
+    {
+      "host": "azure.microsoft.com",
+      "org": "Microsoft Azure",
+      "sector": "Cloud & CDN"
+    },
+    {
+      "host": "fastly.com",
+      "org": "Fastly",
+      "sector": "Cloud & CDN"
+    },
+    {
+      "host": "akamai.com",
+      "org": "Akamai",
+      "sector": "Cloud & CDN"
+    },
+    {
+      "host": "vercel.com",
+      "org": "Vercel",
+      "sector": "Cloud & CDN"
+    },
+    {
+      "host": "netlify.com",
+      "org": "Netlify",
+      "sector": "Cloud & CDN"
+    },
+    {
+      "host": "github.com",
+      "org": "GitHub",
+      "sector": "AI & Developer"
+    },
+    {
+      "host": "openai.com",
+      "org": "OpenAI",
+      "sector": "AI & Developer"
+    },
+    {
+      "host": "anthropic.com",
+      "org": "Anthropic",
+      "sector": "AI & Developer"
+    },
+    {
+      "host": "huggingface.co",
+      "org": "Hugging Face",
+      "sector": "AI & Developer"
+    },
+    {
+      "host": "pypi.org",
+      "org": "PyPI",
+      "sector": "AI & Developer"
+    },
+    {
+      "host": "npmjs.com",
+      "org": "npm",
+      "sector": "AI & Developer"
+    },
+    {
+      "host": "crates.io",
+      "org": "crates.io",
+      "sector": "AI & Developer"
+    },
+    {
+      "host": "gitlab.com",
+      "org": "GitLab",
+      "sector": "AI & Developer"
+    },
+    {
+      "host": "stripe.com",
+      "org": "Stripe",
+      "sector": "Finance & Payments"
+    },
+    {
+      "host": "paypal.com",
+      "org": "PayPal",
+      "sector": "Finance & Payments"
+    },
+    {
+      "host": "visa.com",
+      "org": "Visa",
+      "sector": "Finance & Payments"
+    },
+    {
+      "host": "coinbase.com",
+      "org": "Coinbase",
+      "sector": "Finance & Payments"
+    },
+    {
+      "host": "chase.com",
+      "org": "JPMorgan Chase",
+      "sector": "Finance & Payments"
+    },
+    {
+      "host": "wise.com",
+      "org": "Wise",
+      "sector": "Finance & Payments"
+    },
+    {
+      "host": "apple.com",
+      "org": "Apple",
+      "sector": "Enterprise & SaaS"
+    },
+    {
+      "host": "meta.com",
+      "org": "Meta",
+      "sector": "Enterprise & SaaS"
+    },
+    {
+      "host": "netflix.com",
+      "org": "Netflix",
+      "sector": "Enterprise & SaaS"
+    },
+    {
+      "host": "slack.com",
+      "org": "Slack",
+      "sector": "Enterprise & SaaS"
+    },
+    {
+      "host": "notion.so",
+      "org": "Notion",
+      "sector": "Enterprise & SaaS"
+    },
+    {
+      "host": "linear.app",
+      "org": "Linear",
+      "sector": "Enterprise & SaaS"
+    },
+    {
+      "host": "shopify.com",
+      "org": "Shopify",
+      "sector": "Enterprise & SaaS"
+    },
+    {
+      "host": "salesforce.com",
+      "org": "Salesforce",
+      "sector": "Enterprise & SaaS"
+    },
+    {
+      "host": "nist.gov",
+      "org": "NIST",
+      "sector": "Standards & Security"
+    },
+    {
+      "host": "cisa.gov",
+      "org": "CISA",
+      "sector": "Standards & Security"
+    },
+    {
+      "host": "ietf.org",
+      "org": "IETF",
+      "sector": "Standards & Security"
+    },
+    {
+      "host": "mozilla.org",
+      "org": "Mozilla",
+      "sector": "Standards & Security"
+    },
+    {
+      "host": "letsencrypt.org",
+      "org": "Let's Encrypt",
+      "sector": "Standards & Security"
+    },
+    {
+      "host": "signal.org",
+      "org": "Signal",
+      "sector": "Standards & Security"
+    }
   ],
   "ssh_hosts": [
-    {"host": "github.com:22", "org": "GitHub SSH"},
-    {"host": "gitlab.com:22", "org": "GitLab SSH"},
-    {"host": "bitbucket.org:22", "org": "Bitbucket SSH"},
-    {"host": "codeberg.org:22", "org": "Codeberg SSH"},
-    {"host": "ssh.dev.azure.com:22", "org": "Azure DevOps SSH"}
+    {
+      "host": "github.com:22",
+      "org": "GitHub SSH"
+    },
+    {
+      "host": "gitlab.com:22",
+      "org": "GitLab SSH"
+    },
+    {
+      "host": "bitbucket.org:22",
+      "org": "Bitbucket SSH"
+    },
+    {
+      "host": "codeberg.org:22",
+      "org": "Codeberg SSH"
+    },
+    {
+      "host": "ssh.dev.azure.com:22",
+      "org": "Azure DevOps SSH"
+    }
   ],
   "oss_repos": [
-    {"name": "Caddy", "repo": "caddyserver/caddy", "language": "Go", "target_type": "infra"},
-    {"name": "Rustls", "repo": "rustls/rustls", "language": "Rust", "target_type": "library"},
-    {"name": "Cloudflare CIRCL", "repo": "cloudflare/circl", "language": "Go", "target_type": "library"},
-    {"name": "Requests", "repo": "psf/requests", "language": "Python", "target_type": "library"},
-    {"name": "Auth0 JWT", "repo": "auth0/node-jsonwebtoken", "language": "JavaScript", "target_type": "library"},
-    {"name": "OpenAI Python SDK", "repo": "openai/openai-python", "language": "Python", "target_type": "ai-agent"},
-    {"name": "Anthropic Python SDK", "repo": "anthropics/anthropic-sdk-python", "language": "Python", "target_type": "ai-agent"},
-    {"name": "MCP Python SDK", "repo": "modelcontextprotocol/python-sdk", "language": "Python", "target_type": "ai-agent"},
-    {"name": "MCP TypeScript SDK", "repo": "modelcontextprotocol/typescript-sdk", "language": "TypeScript", "target_type": "ai-agent"},
-    {"name": "Microsoft Semantic Kernel", "repo": "microsoft/semantic-kernel", "language": "C# / Python", "target_type": "ai-agent"},
-    {"name": "FastAPI", "repo": "fastapi/fastapi", "language": "Python", "target_type": "app"},
-    {"name": "Flask", "repo": "pallets/flask", "language": "Python", "target_type": "app"},
-    {"name": "PyCA Cryptography", "repo": "pyca/cryptography", "language": "Python / Rust", "target_type": "library"},
-    {"name": "curl", "repo": "curl/curl", "language": "C", "target_type": "library"},
-    {"name": "Nginx", "repo": "nginx/nginx", "language": "C", "target_type": "infra"},
-    {"name": "Traefik", "repo": "traefik/traefik", "language": "Go", "target_type": "infra"},
-    {"name": "Paramiko", "repo": "paramiko/paramiko", "language": "Python", "target_type": "library"},
-    {"name": "Bitcoin Core", "repo": "bitcoin/bitcoin", "language": "C++", "target_type": "protocol"},
-    {"name": "Ethereum (go-ethereum)", "repo": "ethereum/go-ethereum", "language": "Go", "target_type": "protocol"},
-    {"name": "pqaudit (self-audit)", "repo": "techwithshadab/pqaudit", "language": "Python", "target_type": "app"}
+    {
+      "name": "Caddy",
+      "repo": "caddyserver/caddy",
+      "language": "Go",
+      "target_type": "infra"
+    },
+    {
+      "name": "Rustls",
+      "repo": "rustls/rustls",
+      "language": "Rust",
+      "target_type": "crypto-library"
+    },
+    {
+      "name": "Cloudflare CIRCL",
+      "repo": "cloudflare/circl",
+      "language": "Go",
+      "target_type": "crypto-library"
+    },
+    {
+      "name": "Requests",
+      "repo": "psf/requests",
+      "language": "Python",
+      "target_type": "library"
+    },
+    {
+      "name": "Auth0 JWT",
+      "repo": "auth0/node-jsonwebtoken",
+      "language": "JavaScript",
+      "target_type": "library"
+    },
+    {
+      "name": "OpenAI Python SDK",
+      "repo": "openai/openai-python",
+      "language": "Python",
+      "target_type": "ai-agent"
+    },
+    {
+      "name": "Anthropic Python SDK",
+      "repo": "anthropics/anthropic-sdk-python",
+      "language": "Python",
+      "target_type": "ai-agent"
+    },
+    {
+      "name": "MCP Python SDK",
+      "repo": "modelcontextprotocol/python-sdk",
+      "language": "Python",
+      "target_type": "ai-agent"
+    },
+    {
+      "name": "MCP TypeScript SDK",
+      "repo": "modelcontextprotocol/typescript-sdk",
+      "language": "TypeScript",
+      "target_type": "ai-agent"
+    },
+    {
+      "name": "Microsoft Semantic Kernel",
+      "repo": "microsoft/semantic-kernel",
+      "language": "C# / Python",
+      "target_type": "ai-agent"
+    },
+    {
+      "name": "FastAPI",
+      "repo": "fastapi/fastapi",
+      "language": "Python",
+      "target_type": "app"
+    },
+    {
+      "name": "Flask",
+      "repo": "pallets/flask",
+      "language": "Python",
+      "target_type": "app"
+    },
+    {
+      "name": "PyCA Cryptography",
+      "repo": "pyca/cryptography",
+      "language": "Python / Rust",
+      "target_type": "crypto-library"
+    },
+    {
+      "name": "curl",
+      "repo": "curl/curl",
+      "language": "C",
+      "target_type": "library"
+    },
+    {
+      "name": "Nginx",
+      "repo": "nginx/nginx",
+      "language": "C",
+      "target_type": "infra"
+    },
+    {
+      "name": "Traefik",
+      "repo": "traefik/traefik",
+      "language": "Go",
+      "target_type": "infra"
+    },
+    {
+      "name": "Paramiko",
+      "repo": "paramiko/paramiko",
+      "language": "Python",
+      "target_type": "library"
+    },
+    {
+      "name": "Bitcoin Core",
+      "repo": "bitcoin/bitcoin",
+      "language": "C++",
+      "target_type": "consensus-bound"
+    },
+    {
+      "name": "Ethereum (go-ethereum)",
+      "repo": "ethereum/go-ethereum",
+      "language": "Go",
+      "target_type": "consensus-bound"
+    },
+    {
+      "name": "pqaudit (self-audit)",
+      "repo": "techwithshadab/pqaudit",
+      "language": "Python",
+      "target_type": "app"
+    }
   ]
 }

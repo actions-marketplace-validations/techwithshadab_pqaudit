@@ -165,6 +165,55 @@ def _fmt_score(score: int | None, grade: str) -> str:
     return f"**{score}/100 ({grade})**"
 
 
+# Projects are graded against the rubric for what they are. A cryptographic
+# library implements legacy algorithms for its callers, and a public chain
+# cannot change its consensus primitives unilaterally; in both cases a readiness
+# grade would not be actionable, so the inventory is reported instead.
+_CLASS_GROUPS: tuple[tuple[str, tuple[str, ...], str], None] | tuple = (
+    (
+        "Protocol Implementations & Infrastructure",
+        ("protocol", "infra"),
+        "Graded on what they negotiate on the wire. Hybrid ML-KEM support is the question.",
+    ),
+    (
+        "Applications & SDKs",
+        ("app", "ai-agent"),
+        "Graded on call-site hygiene and crypto-agility: what the project relies on.",
+    ),
+    (
+        "Cryptographic Libraries",
+        ("crypto-library",),
+        (
+            "Projects that *provide* primitives. A legacy algorithm here is inventory, not "
+            "debt: `pyca/cryptography` declares MD5 and SHA-1 OIDs so downstream callers can "
+            "read old data, and RFC 5280 mandates SHA-1 for X.509 key identifiers. "
+            "Implementation findings are inventoried; dependencies and configuration are still "
+            "scored."
+        ),
+    ),
+    (
+        "Libraries & Clients",
+        ("library",),
+        "Projects that *consume* cryptography. Graded normally on what they rely on.",
+    ),
+    (
+        "Consensus-Bound Projects",
+        ("consensus-bound",),
+        (
+            "Signature and hash choices are fixed by network consensus and cannot be migrated "
+            "by one project, so these are inventoried rather than graded."
+        ),
+    ),
+)
+
+
+def _class_of(target_type: str) -> int:
+    for idx, (_, types, _desc) in enumerate(_CLASS_GROUPS):
+        if target_type in types:
+            return idx
+    return 1
+
+
 def _render_markdown(payload: dict[str, Any]) -> str:
     updated = payload["updated_utc"]
     version = payload["pqaudit_version"]
@@ -292,22 +341,64 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             "",
             (
                 "Audited with `X = 10y` data lifetime and `Z = 10y` quantum horizon. "
-                "Shows both default `app` Readiness Score and contextual `--target-type` score, "
-                "plus Crypto-Agility and Maturity Level (`L0`-`L4`)."
+                "Projects are grouped by what they are and graded against the rubric for that "
+                "class, because the same finding means different things in a protocol "
+                "implementation, a cryptographic library and a consensus-bound chain. "
+                "Ranking is within a class, never across classes."
             ),
             "",
-            "| Rank | Project | Repository | Language | Readiness (`app`) | Contextual (`--target-type`) | Agility | Maturity | P0 | P1 | P2 | OK | Scan |",
-            "|---:|---|---|---|---:|---|---:|:---:|---:|---:|---:|---:|---:|",
         ]
     )
-    for idx, r in enumerate(oss_sorted, start=1):
-        c = r["counts"]
-        ctx = f"`{r['target_type']}`: {_fmt_score(r['contextual_score'], r['contextual_grade'])}"
-        ag = _fmt_score(r["agility_score"], r["agility_grade"])
-        lines.append(
-            f"| {idx} | **{r['name']}** | [`{r['repo']}`](https://github.com/{r['repo']}) | "
-            f"{r['language']} | {_fmt_score(r['readiness_score'], r['readiness_grade'])} | {ctx} | "
-            f"{ag} | **{r['maturity_level']}** | {c['P0']} | {c['P1']} | {c['P2']} | {c['OK']} | {r['scan_seconds']}s |"
+
+    self_rows = [r for r in oss_sorted if r["repo"] == "techwithshadab/pqaudit"]
+    ranked = [r for r in oss_sorted if r["repo"] != "techwithshadab/pqaudit"]
+
+    for gidx, (title, types, blurb) in enumerate(_CLASS_GROUPS):
+        members = [r for r in ranked if r.get("target_type", "app") in types]
+        if not members:
+            continue
+        members.sort(
+            key=lambda r: (
+                r["contextual_score"] is None,
+                -(r["contextual_score"] or 0),
+                r["name"].lower(),
+            )
+        )
+        lines.extend(
+            [
+                "",
+                f"### 3.{gidx + 1} {title}",
+                "",
+                blurb,
+                "",
+                "| # | Project | Repository | Language | Readiness | Agility | Maturity | P0 | P1 | P2 | OK | Scan |",
+                "|---:|---|---|---|---:|---:|:---:|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for idx, r in enumerate(members, start=1):
+            c = r["counts"]
+            ag = _fmt_score(r["agility_score"], r["agility_grade"])
+            readiness = _fmt_score(r["contextual_score"], r["contextual_grade"])
+            if r["contextual_score"] is None and r.get("target_type") in ("library", "consensus-bound"):
+                readiness = "N/A *(inventory)*"
+            lines.append(
+                f"| {idx} | **{r['name']}** | [`{r['repo']}`](https://github.com/{r['repo']}) | "
+                f"{r['language']} | {readiness} | "
+                f"{ag} | **{r['maturity_level']}** | {c['P0']} | {c['P1']} | {c['P2']} | {c['OK']} | {r['scan_seconds']}s |"
+            )
+
+    for r in self_rows:
+        lines.extend(
+            [
+                "",
+                (
+                    f"!!! note \"Self-audit: `{r['repo']}`\"\n"
+                    f"    pqaudit reports `N/A` (`{r['maturity_level']}`) on itself because it contains "
+                    "zero classical cryptographic calls and no third-party crypto dependencies. It is "
+                    "listed here for transparency and excluded from the ranked tables, since a tool "
+                    "should not rank itself against the projects it scores."
+                ),
+            ]
         )
 
     lines.extend(
@@ -317,7 +408,8 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             "",
             "## Methodology & Open Data",
             "",
-            "- **Scoring v2 transparency notes:** `pqaudit` itself reports `N/A` (`L0`) because it contains zero classical crypto calls or third-party crypto dependencies (demonstrating Scoring v2's rule against misleading `100/100` scores on empty findings). Cryptographic primitive libraries such as `pyca/cryptography` intentionally implement legacy compatibility algorithms (`MD5`, `SHA-1`, `3DES`, `RSA`, `DSA`) for downstream callers.",
+            "- **Class rubrics:** A primitive a project *provides* is inventory; a primitive a project *relies on* is debt. `pyca/cryptography` implements `MD5`, `SHA-1`, `3DES`, `RSA` and `DSA` so that downstream callers can read legacy data, which is the library doing its job, so it is reported as an inventory rather than graded against a migration deadline. The same applies to consensus-bound chains, where `secp256k1` and `RIPEMD-160` are network rules rather than choices one repository can change. Run any project under a different rubric with `--target-type`.",
+            "- **No false 100s:** A scan that finds nothing returns `N/A (Unverified)` rather than a perfect score, and every deduction is itemised in the Score Waterfall.",
             "- **Weekly automated updates:** Refreshed every Monday via `.github/workflows/leaderboard.yml` using `scripts/update_leaderboard.py`.",
             "- **Open dataset:** Download the full JSON payload at [data.json](data.json).",
             "- **Want your project or domain added?** Open a PR editing `scripts/leaderboard_targets.json` or add the [pqaudit GitHub Action](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit) to your CI workflow.",
@@ -332,9 +424,17 @@ def main() -> None:
     parser.add_argument("--probe-live", action="store_true", help="Probe live TLS 1.3 ML-KEM and SSHv2 endpoints.")
     parser.add_argument("--scan-repos", action="store_true", help="Shallow-clone and audit OSS repositories.")
     parser.add_argument("--timeout", type=float, default=6.0, help="Network probe timeout in seconds.")
+    parser.add_argument(
+        "--render-only",
+        action="store_true",
+        help="Re-render the Markdown page from the existing data.json without any network access.",
+    )
     args = parser.parse_args()
 
-    if not args.probe_live and not args.scan_repos:
+    if args.render_only:
+        args.probe_live = False
+        args.scan_repos = False
+    elif not args.probe_live and not args.scan_repos:
         args.probe_live = True
         args.scan_repos = True
 

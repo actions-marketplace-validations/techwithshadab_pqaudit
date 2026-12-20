@@ -376,6 +376,7 @@ def _run_audit(args: argparse.Namespace) -> int:
         asset_policy_resolver=asset_pol_resolver,
         org_profile=profile.name,
         target_type=target_type,
+        include_test_paths=bool(getattr(args, "include_test_paths", False)),
     )
     if args.min_confidence:
         try:
@@ -851,7 +852,19 @@ def main(argv: list[str] | None = None) -> int:
         "--target-type",
         choices=TARGET_TYPES,
         default=None,
-        help="Opt-in target context mode (app, library, protocol, infra, ai-agent; default: app)",
+        help=(
+            "Opt-in target context mode (app, library, protocol, infra, ai-agent, "
+            "consensus-bound; default: app)"
+        ),
+    )
+    a.add_argument(
+        "--include-test-paths",
+        action="store_true",
+        help=(
+            "Score cryptography found in test, fixture, example and documentation paths. "
+            "Excluded by default, because test suites deliberately contain weak and expired "
+            "cryptography and scoring it as production debt is misleading."
+        ),
     )
     a.add_argument(
         "--view",

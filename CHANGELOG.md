@@ -5,6 +5,41 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [1.0.3] - 2026-12-20
 
+### Fixed (scoring accuracy)
+- **Test fixtures are no longer scored as production debt.** Test suites, fixture
+  corpora and documentation deliberately contain weak and expired cryptography,
+  because that is what they exist to exercise. `codescan` already skipped `tests/`
+  directories, but certificate and SSH-key discovery did not, so a repository that
+  tests its own cryptography was penalised for its test vectors.
+  `pyca/cryptography` scored **0/100 (F)** because 320 of its 331 findings were test
+  vectors under `cryptography_vectors/`. Findings in test, fixture, example,
+  benchmark and documentation paths now carry a `test_fixture` usage role with zero
+  deduction, disclosed as a line in the Score Waterfall. `--include-test-paths`
+  restores the old behaviour.
+
+### Added (class rubrics)
+- **`crypto-library` target type.** A project that *provides* primitives is not the
+  same as one that *consumes* them. `pyca/cryptography` declares MD5 and SHA-1 OIDs
+  so downstream callers can read legacy data, and RFC 5280 mandates SHA-1 for X.509
+  key identifiers; grading that as migration debt produces a number nobody can act
+  on. Implementation findings are inventoried while dependencies and configuration
+  are still scored. Plain `library` is unchanged, so `curl` and `requests` continue
+  to be graded on what they rely on.
+- **`consensus-bound` target type** for public chains, where `secp256k1` and
+  `RIPEMD-160` are network consensus rules rather than choices a single repository
+  can change. Non-consensus cryptography in those repositories is still scored.
+- **`--include-test-paths`** flag on `pqaudit audit`.
+
+### Changed
+- The leaderboard now groups projects by class and ranks **within** a class rather
+  than pooling protocol implementations, libraries, applications and chains into one
+  ranking, and excludes pqaudit's own self-audit from the ranked tables.
+- `scripts/update_leaderboard.py` gained `--render-only` to rebuild the page from
+  the existing dataset with no network access.
+
+Net effect on the published leaderboard: `pyca/cryptography` 0/F to 88/B,
+`anthropics/anthropic-sdk-python` 60/C to 85/B, `bitcoin/bitcoin` 62/C to 75/B.
+
 ### Fixed
 - **SSH post-quantum KEX families are no longer conflated.** Any KEX name containing
   `mlkem`, `sntrup` or `kyber` was previously reported as the primitive
