@@ -121,8 +121,11 @@ pqaudit audit --path . --data-lifetime 15 --horizon 10
 # Live TLS 1.3 hybrid ML-KEM probe (works even on OpenSSL < 3.5), mail STARTTLS, and SSHv2 KEXINIT (no login)
 pqaudit scan --host cloudflare.com --host smtp://mail.example.com:587 --ssh github.com:22
 
-# Enforce hybrid PQC key exchange in CI (exits 2 if any probed TLS/SSH endpoint lacks ML-KEM/sntrup)
+# Enforce post-quantum key exchange in CI (exits 2 if a probed TLS/SSH endpoint has none)
 pqaudit scan --host cloudflare.com --ssh github.com:22 --require-pq-kex
+
+# Stricter: SSH must offer FIPS 203 ML-KEM, not only sntrup761 (CNSA 2.0, NIST IR 8547)
+pqaudit scan --ssh github.com:22 --require-mlkem
 
 # Generate a board-ready HTML report and SVG readiness badge
 pqaudit audit --path . --format html --output audit.html --badge pqc-badge.svg

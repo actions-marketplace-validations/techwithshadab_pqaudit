@@ -59,6 +59,8 @@ def _probe_ssh_entry(entry: dict[str, str], timeout: float) -> dict[str, Any]:
         "org": entry["org"],
         "server_banner": res.banner or "",
         "pq_kex_supported": res.pq_kex_supported,
+        "mlkem_kex_supported": res.mlkem_kex_supported,
+        "pq_kex_family": res.pq_kex_family,
         "pq_kex_algorithms": pq_algos,
         "kex_count": len(res.kex_algorithms),
         "error": res.error or "",
@@ -214,6 +216,28 @@ def _class_of(target_type: str) -> int:
     return 1
 
 
+def _row_mlkem(row: dict) -> bool:
+    """True when this SSH row advertises FIPS 203 ML-KEM.
+
+    Derived from the recorded algorithm names rather than read from a field, so
+    rows captured before mlkem_kex_supported existed are classified correctly
+    instead of being mislabelled as non-NIST.
+    """
+    if row.get("mlkem_kex_supported") is not None:
+        return bool(row["mlkem_kex_supported"])
+    return any(pqaudit.is_mlkem_ssh_kex(a) for a in row.get("pq_kex_algorithms") or ())
+
+
+def _row_pq_family(row: dict) -> str | None:
+    if row.get("pq_kex_family"):
+        return row["pq_kex_family"]
+    for algo in row.get("pq_kex_algorithms") or ():
+        fam = pqaudit.ssh_kex_pq_family(algo)
+        if fam:
+            return fam
+    return None
+
+
 def _render_markdown(payload: dict[str, Any]) -> str:
     updated = payload["updated_utc"]
     version = payload["pqaudit_version"]
@@ -227,6 +251,7 @@ def _render_markdown(payload: dict[str, Any]) -> str:
 
     ssh_ok = [r for r in ssh_rows if not r.get("error")]
     ssh_pq = [r for r in ssh_ok if r.get("pq_kex_supported")]
+    ssh_mlkem = [r for r in ssh_ok if _row_mlkem(r)]
 
     oss_ok = [r for r in oss_rows if not r.get("error")]
     oss_sorted = sorted(
@@ -315,22 +340,36 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             "",
             "Inspected passively via RFC 4253 `SSH_MSG_KEXINIT` (zero login or auth attempts).",
             "",
-            "| Platform | Endpoint | Status | Advertised PQC KEX Algorithms | Server Banner |",
-            "|---|---|---|---|---|",
+            "`sntrup761` is genuinely post-quantum but is not a NIST standard, so it does "
+            "not satisfy CNSA 2.0 or NIST IR 8547. Only FIPS 203 ML-KEM does.",
+            "",
+            "| Platform | Endpoint | Status | Standard | Advertised PQC KEX Algorithms | Server Banner |",
+            "|---|---|---|---|---|---|",
         ]
     )
     for r in ssh_rows:
         if r.get("error"):
             status = "Probe error"
+            standard = "-"
             algos = "-"
+        elif _row_mlkem(r):
+            status = "**ML-KEM Ready**"
+            standard = "FIPS 203"
+            algos = ", ".join(f"`{a}`" for a in r["pq_kex_algorithms"][:3])
         elif r.get("pq_kex_supported"):
-            status = "**Hybrid PQC Ready**"
+            status = "Post-Quantum, non-NIST"
+            standard = {"sntrup": "none (sntrup761)", "kyber-draft": "none (Kyber draft)"}.get(
+                _row_pq_family(r) or "", "none"
+            )
             algos = ", ".join(f"`{a}`" for a in r["pq_kex_algorithms"][:3])
         else:
             status = "Classical Only"
+            standard = "-"
             algos = "None advertised"
         banner = f"`{r['server_banner'][:42]}`" if r.get("server_banner") else "-"
-        lines.append(f"| **{r['org']}** | `{r['host']}` | {status} | {algos} | {banner} |")
+        lines.append(
+            f"| **{r['org']}** | `{r['host']}` | {status} | {standard} | {algos} | {banner} |"
+        )
 
     lines.extend(
         [
@@ -478,7 +517,13 @@ def main() -> None:
                     oss_results.append(res)
 
     payload = {
-        "updated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        # A re-render probes nothing, so keep the timestamp of the data it renders:
+        # bumping it would present stale measurements as fresh ones.
+        "updated_utc": (
+            existing.get("updated_utc")
+            if args.render_only and existing.get("updated_utc")
+            else datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        ),
         "pqaudit_version": pqaudit.__version__,
         "tls_domains": tls_results,
         "ssh_hosts": ssh_results,
@@ -489,8 +534,9 @@ def main() -> None:
 
     tls_pq = sum(1 for r in tls_results if r.get("hybrid_pqc"))
     ssh_pq = sum(1 for r in ssh_results if r.get("pq_kex_supported"))
+    ssh_mlkem = sum(1 for r in ssh_results if _row_mlkem(r))
     oss_ok = sum(1 for r in oss_results if not r.get("error"))
-    print(f"Leaderboard updated: TLS hybrid PQC={tls_pq}/{len(tls_results)}, SSH hybrid PQC={ssh_pq}/{len(ssh_results)}, OSS audited={oss_ok}/{len(oss_results)}")
+    print(f"Leaderboard updated: TLS hybrid PQC={tls_pq}/{len(tls_results)}, SSH PQ={ssh_pq}/{len(ssh_results)} (ML-KEM={ssh_mlkem}), OSS audited={oss_ok}/{len(oss_results)}")
 
 
 if __name__ == "__main__":

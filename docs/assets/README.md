@@ -24,6 +24,22 @@ any zoom. The README uses the `.png` files, because GitHub serves `.svg` from
 **GitHub social preview** is a repository setting rather than a file: upload
 `pqaudit-og-card.png` under Settings, General, Social preview.
 
+## Design rules
+
+These are not style preferences; they are why the figures look the way they do.
+
+1. **Colour is semantic, never decorative.** Red, amber and green mean risk
+   severity and nothing else. Structure is neutral slate and a single cyan
+   accent carries brand and flow. An earlier version used four different hues
+   for the four pipeline stages, which spent the risk palette on decoration and
+   taught the reader the wrong code in a tool whose entire job is risk.
+2. **Connectors live in the gutters** between panels, inset from both edges,
+   and never touch or overlap a panel border.
+3. **Panels size to their content.** Heights are computed from the wrapped text
+   rather than hardcoded, so nothing is clipped when copy changes.
+4. **One typographic scale:** eyebrow, title, item, detail.
+5. **Everything on an 8px grid.**
+
 **The terminal demo** is rendered from `terminal-demo.txt`, a real captured
 transcript, so the animation cannot drift from what the tool actually prints.
 To rebuild the animated GIF:

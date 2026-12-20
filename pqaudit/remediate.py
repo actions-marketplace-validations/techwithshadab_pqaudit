@@ -396,6 +396,17 @@ def generate_config_patch(
     )
 
 
+def _within(candidate: Path, root: Path) -> bool:
+    """True when candidate resolves to a location inside root."""
+    try:
+        resolved = candidate.resolve()
+    except OSError:
+        return False
+    if resolved == root:
+        return True
+    return root in resolved.parents
+
+
 def generate_remediation_patches(path: str | Path) -> tuple[RemediationPatch, ...]:
     """Scan a file or directory and generate dry-run hardening patches for supported configs."""
     target = Path(path)
@@ -403,9 +414,14 @@ def generate_remediation_patches(path: str | Path) -> tuple[RemediationPatch, ..
         raise FileNotFoundError(f"Path not found: {path}")
 
     files = [target] if target.is_file() else sorted(p for p in target.rglob("*") if p.is_file())
+    root = target.parent.resolve() if target.is_file() else target.resolve()
     patches: list[RemediationPatch] = []
     for fp in files:
         if any(part.startswith(".") or part in ("node_modules", "__pycache__", ".git") for part in fp.parts):
+            continue
+        # A symlink in a scanned tree points wherever its author chose. Following
+        # one would let `--apply` write outside the tree entirely.
+        if fp.is_symlink() or not _within(fp, root):
             continue
         if fp.stat().st_size > 2 * 1024 * 1024:
             continue
@@ -423,8 +439,25 @@ def apply_remediation_patches(
     patches: tuple[RemediationPatch, ...] | list[RemediationPatch],
     *,
     backup: bool = True,
+    root: str | Path | None = None,
 ) -> tuple[str, ...]:
-    """Write generated patches to disk, optionally saving `.bak` backups first."""
+    """Write generated patches to disk, optionally saving `.bak` backups first.
+
+    When ``root`` is given, every target must be a regular file inside it. A
+    symlink or an escaping path aborts the whole run before anything is
+    written, so a hostile tree cannot turn ``--apply`` into an arbitrary write.
+    """
+    resolved_root = Path(root).resolve() if root is not None else None
+    if resolved_root is not None and resolved_root.is_file():
+        resolved_root = resolved_root.parent
+    if resolved_root is not None:
+        for patch in patches:
+            fp = Path(patch.path)
+            if fp.is_symlink():
+                raise ValueError(f"refusing to write through a symlink: {fp}")
+            if not _within(fp, resolved_root):
+                raise ValueError(f"refusing to write outside {resolved_root}: {fp}")
+
     written: list[str] = []
     for patch in patches:
         fp = Path(patch.path)

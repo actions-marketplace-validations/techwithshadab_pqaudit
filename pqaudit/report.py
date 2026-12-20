@@ -123,8 +123,16 @@ def exceeds_fail_threshold(
 def fails_pq_kex_policy(
     tls_probes: tuple[TLSProbeResult, ...] = (),
     ssh_probes: tuple[SSHProbeResult, ...] = (),
+    *,
+    require_mlkem: bool = False,
 ) -> bool:
-    """Return True if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange."""
+    """Return True if any probed live TLS or SSH endpoint lacks post-quantum key exchange.
+
+    With ``require_mlkem`` the SSH check demands FIPS 203 ML-KEM specifically.
+    Without it, ``sntrup761x25519-sha512@openssh.com`` also satisfies the gate:
+    it is genuinely post-quantum but is not a NIST standard, so it does not
+    satisfy CNSA 2.0 or NIST IR 8547.
+    """
     for probe in tls_probes:
         if probe.error:
             return True
@@ -132,7 +140,12 @@ def fails_pq_kex_policy(
             continue
         return True
     for probe in ssh_probes:
-        if probe.error or not probe.pq_kex_supported:
+        if probe.error:
+            return True
+        if require_mlkem:
+            if not probe.mlkem_kex_supported:
+                return True
+        elif not probe.pq_kex_supported:
             return True
     return False
 
