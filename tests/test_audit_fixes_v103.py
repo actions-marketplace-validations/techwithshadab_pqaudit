@@ -313,3 +313,75 @@ class TestRemediateRepeatedRunsAndFileFidelity:
         cfg.write_bytes(self.WEAK.encode())
         self._apply(tmp_path)
         assert b"\r\n" not in cfg.read_bytes()
+
+
+class TestRemediateEncodingAndPortability:
+    """Encoding and case-handling defects found by probing non-UTF-8 and Windows-style names."""
+
+    LATIN1 = "# Maintained by Jos\xe9\nPort 22\nCiphers aes128-cbc\n"
+
+    def test_non_utf8_config_is_patched_not_silently_skipped(self, tmp_path: Path) -> None:
+        """`audit` reported these files as P0 while `remediate` silently skipped them."""
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        cfg = tmp_path / "sshd_config"
+        cfg.write_bytes(self.LATIN1.encode("latin-1"))
+
+        patches = generate_remediation_patches(tmp_path)
+        assert patches, "a latin-1 config must still be a remediation target"
+        apply_remediation_patches(patches, root=tmp_path)
+        assert "mlkem768x25519-sha256" in cfg.read_text(encoding="latin-1")
+
+    def test_non_utf8_bytes_survive_the_round_trip(self, tmp_path: Path) -> None:
+        """latin-1 round-trips every byte; errors='ignore' would drop them."""
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        cfg = tmp_path / "sshd_config"
+        cfg.write_bytes(self.LATIN1.encode("latin-1"))
+        apply_remediation_patches(generate_remediation_patches(tmp_path), root=tmp_path)
+
+        assert b"Jos\xe9" in cfg.read_bytes(), "the original byte was mangled or dropped"
+        assert b"Jos\xe9" in (tmp_path / "sshd_config.bak").read_bytes()
+
+    def test_utf8_bom_is_preserved(self, tmp_path: Path) -> None:
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        cfg = tmp_path / "sshd_config"
+        cfg.write_bytes(b"\xef\xbb\xbfPort 22\nCiphers aes128-cbc\n")
+        apply_remediation_patches(generate_remediation_patches(tmp_path), root=tmp_path)
+
+        raw = cfg.read_bytes()
+        assert raw.startswith(b"\xef\xbb\xbf"), "BOM lost"
+        assert b"chacha20-poly1305" in raw
+
+    @pytest.mark.parametrize(
+        "filename,expected",
+        [
+            ("SSHD_CONFIG", "openssh"),
+            ("Sshd_Config", "openssh"),
+            ("NGINX.CONF", "nginx"),
+            ("CADDYFILE", "caddy"),
+        ],
+    )
+    def test_uppercase_names_are_detected(self, filename: str, expected: str) -> None:
+        """Windows filesystems are case-insensitive; detection must not be case-bound."""
+        from pqaudit.remediate import detect_config_type
+
+        assert detect_config_type(filename, "Ciphers aes128-cbc\n") == expected
+
+    @pytest.mark.parametrize("filename", ["sshd_config.BAK", "sshd_config.Bak", "nginx.conf.ORIG"])
+    def test_uppercase_backup_suffixes_are_still_excluded(self, filename: str) -> None:
+        from pqaudit.remediate import detect_config_type
+
+        assert detect_config_type(filename, "Ciphers aes128-cbc\n") is None
+
+    def test_containment_rejects_dotdot_and_siblings(self, tmp_path: Path) -> None:
+        """Windows junctions evade is_symlink(), so resolve()-based containment is the net."""
+        from pqaudit.remediate import _within
+
+        root = (tmp_path / "root").resolve()
+        (root / "sub").mkdir(parents=True)
+        assert _within(root / "sub" / "f.conf", root) is True
+        assert _within(root, root) is True
+        assert _within(root.parent, root) is False
+        assert _within(root / "sub" / ".." / "..", root) is False

@@ -468,13 +468,32 @@ def generate_remediation_patches(path: str | Path) -> tuple[RemediationPatch, ..
         if fp.stat().st_size > 2 * 1024 * 1024:
             continue
         try:
-            text = fp.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+            text = fp.read_text(encoding=_file_encoding(fp))
+        except OSError:
             continue
         patch = generate_config_patch(text, str(fp))
         if patch is not None:
             patches.append(patch)
     return tuple(patches)
+
+
+def _file_encoding(path: Path) -> str:
+    """Pick an encoding that round-trips this file's bytes exactly.
+
+    The scanner reads with errors="ignore", which is fine when only reading but
+    would silently drop bytes on write. latin-1 maps every byte 1:1, so a config
+    that is not valid UTF-8 (an accented name in a comment, say) can still be
+    patched and written back byte-for-byte. Reading strict UTF-8 and skipping on
+    failure meant `audit` reported such a file as P0 while `remediate --apply`
+    silently left it alone.
+    """
+    try:
+        path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return "latin-1"
+    except OSError:
+        pass
+    return "utf-8"
 
 
 def _match_newlines(text: str, existing: Path) -> str:
@@ -529,12 +548,13 @@ def apply_remediation_patches(
     written: list[str] = []
     for patch in patches:
         fp = Path(patch.path)
+        encoding = _file_encoding(fp)
         if backup and fp.exists():
             backup_path = fp.with_name(fp.name + ".bak")
             backup_path.write_text(
-                _match_newlines(patch.original_text, fp), encoding="utf-8"
+                _match_newlines(patch.original_text, fp), encoding=encoding
             )
             _copy_mode(fp, backup_path)
-        fp.write_text(_match_newlines(patch.patched_text, fp), encoding="utf-8")
+        fp.write_text(_match_newlines(patch.patched_text, fp), encoding=encoding)
         written.append(str(fp))
     return tuple(written)

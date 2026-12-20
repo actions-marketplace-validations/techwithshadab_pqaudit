@@ -19,6 +19,13 @@ two remediation defects below, which affect 1.0.0 through 1.0.2.
   . --apply` on an ordinary repository was enough to trigger it. Content
   sniffing is now confined to names that could plausibly be configs, while
   `sshd_config`, `nginx.conf` and friends are still detected by name.
+- **Configs that are not valid UTF-8 are remediated instead of silently
+  skipped.** The scanner reads with `errors="ignore"` and reported such a file
+  as P0, while remediation read strict UTF-8 and skipped it without a word, so
+  `remediate --apply` left a flagged finding unfixed and said nothing.
+  Remediation now falls back to latin-1, which maps every byte 1:1, so an
+  accented comment is patched and written back byte-for-byte. A UTF-8 BOM is
+  preserved.
 - **Repeated `remediate --apply` runs no longer destroy the backup.** `.bak`
   files matched the `sshd_config` name check, so a later run patched the backup
   itself and wrote a fresh `.bak.bak`. After two runs the file a user would
