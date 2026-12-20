@@ -10,3 +10,6 @@ build/
 
 # MkDocs build output
 site/
+
+# Local working copy of the GitHub wiki (separate repo)
+.wiki/
