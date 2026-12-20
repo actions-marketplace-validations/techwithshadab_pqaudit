@@ -1009,7 +1009,16 @@ def _compute_coverage(
     *,
     tls_probe_count: int = 0,
     ssh_probe_count: int = 0,
+    paths_scanned: int = 0,
 ) -> CoverageAssessment:
+    """Assess how much of the cryptographic estate was examined.
+
+    Coverage reflects what was *inspected*, not what happened to be broken.
+    Counting only planes that produced findings made a clean codebase look
+    less audited than a careless one: walking a tree inspects its code,
+    dependencies, configuration, keys and AI surfaces whether or not any of
+    them turn out to be weak.
+    """
     planes_found: set[str] = set()
     non_sec = 0
     for entry in plan:
@@ -1032,12 +1041,29 @@ def _compute_coverage(
     if tls_probe_count > 0 or ssh_probe_count > 0:
         planes_found.add("live_transport")
 
+    # Walking a path examines every filesystem-resident plane, so they count as
+    # inspected even when they are clean.
+    planes_inspected = set(planes_found)
+    if paths_scanned > 0:
+        planes_inspected.update(
+            {"code", "dependencies", "configs_iac", "certs_keys", "ai_agentic"}
+        )
+    if tls_probe_count > 0 or ssh_probe_count > 0:
+        planes_inspected.add("live_transport")
+
     core_planes = ("code", "dependencies", "configs_iac", "certs_keys", "live_transport")
-    inspected = tuple(p for p in (*core_planes, "ai_agentic") if p in planes_found)
-    missing = tuple(p for p in core_planes if p not in planes_found)
+    inspected = tuple(p for p in (*core_planes, "ai_agentic") if p in planes_inspected)
+    missing = tuple(p for p in core_planes if p not in planes_inspected)
     total_assets = len(plan)
 
-    if total_assets == 0 and tls_probe_count == 0 and ssh_probe_count == 0:
+    # Unverified means nothing was examined, not that nothing was wrong. A tree
+    # that was walked and came back clean is a verified, covered result.
+    if (
+        total_assets == 0
+        and tls_probe_count == 0
+        and ssh_probe_count == 0
+        and paths_scanned == 0
+    ):
         return CoverageAssessment(
             status="unverified",
             verified=False,
@@ -1046,19 +1072,33 @@ def _compute_coverage(
             missing_planes=core_planes,
             total_assets=0,
             non_security_count=0,
-            summary="No cryptographic assets discovered; pass --path, --host, --ssh, or --targets-file to verify posture.",
+            summary="Nothing was inspected; pass --path, --host, --ssh, or --targets-file to verify posture.",
         )
 
-    core_hit = sum(1 for p in core_planes if p in planes_found)
-    effective_hit = max(core_hit, len(inspected))
-    pct = min(100, round((effective_hit / len(core_planes)) * 100))
-    if core_hit >= 3 and "live_transport" in planes_found:
+    # Report the core ratio honestly. AI/agentic is a bonus plane and must not
+    # inflate a denominator of five, which previously produced the contradiction
+    # "100% ... 5/5 planes; not verified: live_transport".
+    core_hit = sum(1 for p in core_planes if p in planes_inspected)
+    pct = round((core_hit / len(core_planes)) * 100)
+    bonus = " plus AI/agentic surfaces" if "ai_agentic" in planes_inspected else ""
+    if core_hit == len(core_planes):
         status = "comprehensive"
-        summary = f"Comprehensive coverage ({core_hit}/{len(core_planes)} core planes including live transport)."
+        summary = (
+            f"Comprehensive coverage (all {len(core_planes)} core planes inspected{bonus})."
+        )
+    elif core_hit >= 3 and "live_transport" in planes_inspected:
+        status = "comprehensive"
+        summary = (
+            f"Comprehensive coverage ({core_hit}/{len(core_planes)} core planes "
+            f"including live transport{bonus})."
+        )
     else:
         status = "partial"
         missing_txt = ", ".join(missing[:3])
-        summary = f"Partial coverage ({effective_hit}/{len(core_planes)} planes; not verified: {missing_txt})."
+        summary = (
+            f"Partial coverage ({core_hit}/{len(core_planes)} core planes inspected{bonus}; "
+            f"not inspected: {missing_txt})."
+        )
 
     return CoverageAssessment(
         status=status,
@@ -1084,6 +1124,17 @@ def _compute_maturity(
             label="Unassessed",
             next_level="L1",
             next_milestone_action="Run pqaudit across source code, configs, and live TLS/SSH endpoints to build a baseline CBOM.",
+        )
+
+    # Inspecting a tree thoroughly and finding no cryptography is not maturity.
+    # Without an inventory there is nothing to be mature about, so coverage
+    # alone must not advance the level.
+    if not plan:
+        return MaturityAssessment(
+            level="L0",
+            label="No cryptography discovered",
+            next_level="L1",
+            next_milestone_action="No cryptographic assets were found in the inspected scope. Widen it with --path, --host or --ssh, or confirm this component genuinely uses no cryptography.",
         )
 
     p0_count = sum(1 for e in plan if e.priority is Priority.P0)
@@ -1423,6 +1474,7 @@ def compute_readiness_assessment(
     agility_score: int | None = None,
     tls_probe_count: int = 0,
     ssh_probe_count: int = 0,
+    paths_scanned: int = 0,
 ) -> ReadinessAssessment:
     """Compute complete Scoring v2 assessment (score, waterfall, quick wins, coverage, maturity)."""
     score, grade, waterfall = _score_plan_core(plan, target_type=target_type)
@@ -1430,6 +1482,7 @@ def compute_readiness_assessment(
         plan,
         tls_probe_count=tls_probe_count,
         ssh_probe_count=ssh_probe_count,
+        paths_scanned=paths_scanned,
     )
     maturity = _compute_maturity(plan, coverage, agility_score=agility_score)
     quick_wins = compute_what_if_quick_wins(plan, target_type=target_type)

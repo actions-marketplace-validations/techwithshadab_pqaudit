@@ -11,6 +11,7 @@ from typing import Any, Sequence
 
 from . import __version__
 from .aiscan import extract_mcp_remote_hosts
+from .awsinventory import AwsInventoryError, collect_aws_inventory
 from .aggregate import (
     aggregate_report_files,
     portfolio_exceeds_fail_threshold,
@@ -377,6 +378,18 @@ def _run_audit(args: argparse.Namespace) -> int:
         print(f"audit: {exc}", file=sys.stderr)
         return 2
     discoveries.extend(net_items)
+
+    if getattr(args, "aws_region", None):
+        try:
+            discoveries.extend(
+                collect_aws_inventory(
+                    args.aws_region,
+                    services=tuple(args.aws_service) if args.aws_service else ("kms", "acm"),
+                )
+            )
+        except AwsInventoryError as exc:
+            print(f"audit: AWS inventory failed: {exc}", file=sys.stderr)
+            return 2
 
     resolver = (
         (lambda loc: cfg.resolve_data_lifetime(loc, default_override=data_lifetime))
@@ -815,9 +828,15 @@ def main(argv: list[str] | None = None) -> int:
         "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
     )
     s.add_argument(
+        "--scan-tests",
         "--include-tests",
+        dest="include_tests",
         action="store_true",
-        help="Include test/fixture directories and test files when scanning paths",
+        help=(
+            "DISCOVERY: walk test and fixture directories too. Off by default. "
+            "Distinct from --score-tests, which decides whether what is found there "
+            "counts against the score."
+        ),
     )
     s.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
     s.add_argument("--format", choices=("text", "json"), default="text", help="Output format")
@@ -886,12 +905,15 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     a.add_argument(
+        "--score-tests",
         "--include-test-paths",
+        dest="include_test_paths",
         action="store_true",
         help=(
-            "Score cryptography found in test, fixture, example and documentation paths. "
-            "Excluded by default, because test suites deliberately contain weak and expired "
-            "cryptography and scoring it as production debt is misleading."
+            "SCORING: count cryptography found in test, fixture, example and documentation "
+            "paths against the score. Off by default, because test suites deliberately "
+            "contain weak and expired cryptography. Distinct from --scan-tests, which "
+            "decides whether those paths are walked at all."
         ),
     )
     a.add_argument(
@@ -912,6 +934,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Opt-in live TLS hybrid ML-KEM probing for remote https:// MCP servers found in MCP configs",
     )
     a.add_argument(
+        "--aws-region",
+        metavar="REGION",
+        help=(
+            "EXPERIMENTAL: inventory AWS KMS keys and ACM certificates in this region, "
+            "read-only. Credentials come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY "
+            "(and AWS_SESSION_TOKEN). Only List and Describe calls are made."
+        ),
+    )
+    a.add_argument(
+        "--aws-service",
+        action="append",
+        choices=("kms", "acm"),
+        help="Limit --aws-region to one service. Repeatable. Default: both.",
+    )
+    a.add_argument(
         "--require-pq-kex",
         action="store_true",
         help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
@@ -923,9 +960,15 @@ def main(argv: list[str] | None = None) -> int:
         "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
     )
     a.add_argument(
+        "--scan-tests",
         "--include-tests",
+        dest="include_tests",
         action="store_true",
-        help="Include test/fixture directories and test files when scanning paths",
+        help=(
+            "DISCOVERY: walk test and fixture directories too. Off by default. "
+            "Distinct from --score-tests, which decides whether what is found there "
+            "counts against the score."
+        ),
     )
     a.add_argument(
         "--no-env",

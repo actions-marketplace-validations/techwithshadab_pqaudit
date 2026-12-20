@@ -65,6 +65,13 @@ jobs:
       - name: Publish to PyPI (Trusted Publishing)
         uses: pypa/gh-action-pypi-publish@release/v1
 
+      - name: Move the floating major tag to this release
+        run: |
+          MAJOR="v$(printf '%s' "${GITHUB_REF_NAME#v}" | cut -d. -f1)"
+          git tag -f "$MAJOR" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$MAJOR"
+          echo "Moved $MAJOR to $GITHUB_SHA"
+
       - name: Create GitHub Release with artifacts and CBOM
         env:
           GH_TOKEN: ${{ github.token }}

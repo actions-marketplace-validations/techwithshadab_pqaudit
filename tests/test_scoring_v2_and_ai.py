@@ -30,7 +30,13 @@ from pqaudit.risk import (
 # ---------------------------------------------------------------------------
 
 
-def test_empty_scan_reports_na_unverified_everywhere(tmp_path: Path, capsys):
+def test_empty_scan_reports_na_but_counts_as_inspected(tmp_path: Path, capsys):
+    """Nothing scanned is unverified; scanned-and-clean is verified with no score.
+
+    Coverage reflects what was inspected, so walking a directory that holds no
+    cryptography is a verified result with nothing to score, not an unverified
+    one. Maturity still requires an inventory, so it stays at L0.
+    """
     empty_dir = tmp_path / "docs_only"
     empty_dir.mkdir()
     (empty_dir / "README.md").write_text("# Just documentation\n", encoding="utf-8")
@@ -54,11 +60,13 @@ def test_empty_scan_reports_na_unverified_everywhere(tmp_path: Path, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload["readiness"]["score"] is None
     assert payload["readiness"]["grade"] == "N/A"
-    assert payload["readiness"]["verified"] is False
+    assert payload["readiness"]["verified"] is True, "the directory was inspected"
     assert payload["crypto_agility"]["score"] is None
     assert payload["crypto_agility"]["grade"] == "N/A"
-    assert payload["coverage"]["status"] == "unverified"
-    assert payload["maturity"]["level"] == "L0"
+    assert payload["coverage"]["status"] == "partial"
+    assert payload["coverage"]["score_pct"] == 80, "four of five core planes, no probes"
+    assert "code" in payload["coverage"]["inspected_planes"]
+    assert payload["maturity"]["level"] == "L0", "no inventory, so no maturity"
 
     rc2 = main(["audit", "--no-env", "--path", str(empty_dir), "--format", "html"])
     assert rc2 == 0

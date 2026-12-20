@@ -3,7 +3,74 @@
 All notable changes to **`pqaudit`** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.4] - 2026-12-20
+
+### Added (AWS control-plane inventory, experimental)
+- **`--aws-region` inventories AWS KMS keys and ACM certificates**, read-only.
+  Keys and certificates managed by a cloud provider never appear in source or
+  configuration, so a repository scan cannot see them. Only `List*` and
+  `Describe*` calls are made. AWS-managed KMS keys are skipped, because a
+  customer cannot rotate them. Weak ACM material is classified through the same
+  path as everything else, so an `RSA_1024` certificate or a `SHA1WITHRSA`
+  signature escalates to P0.
+- **SigV4 request signing on the standard library** (`pqaudit/awssig.py`), so
+  reaching an AWS API adds no runtime dependency. It is verified against AWS's
+  published test vectors: the documented signing-key derivation and the
+  `get-vanilla` case from the SigV4 test suite.
+- Marked **experimental**: the module is unit-tested against recorded API
+  responses, including pagination, HTTP errors, malformed responses and a test
+  asserting no mutating call is ever issued, but it has not been exercised
+  against a live AWS account.
+
+### Added (Go and TypeScript precision)
+- **Comments and documentation strings are no longer findings.** Non-Python
+  source was matched line by line, with comments recognised only at the start of
+  a line, so `/* we removed "crypto/md5" last year */` was reported as a real
+  import and `const note = 'never call createHash("sha1")'` as a real call. A
+  new `pqaudit/srcmask.py` blanks comments and data strings while preserving
+  every byte offset, so rules and reported line numbers are unchanged, and
+  `pqaudit: ignore` directives are still read from the original line. In
+  configuration formats (`.tf`, `.yml`) an assigned string is the configuration
+  itself and is never masked.
+- **RSA key sizes are extracted for Go and TypeScript**, including calls spanning
+  several lines, which a line-based scan could not see. `rsa.GenerateKey(rand.Reader,
+  1024)` and `{ modulusLength: 1024 }` now carry the same `classically weak < 2048
+  bits` marker the Python AST scanner emits, so they escalate to P0 while a
+  4096-bit key does not. Previously both sizes produced an identical finding.
+
+### Fixed (scanner hygiene)
+- **Generated output is no longer scanned.** A documentation build embeds the
+  prose of the docs, including the insecure examples a security project
+  documents on purpose, so scanning it reported pqaudit's own teaching material
+  as production findings. Auditing this repository scored **58/100 (D)** with a
+  P0 from `site/search/search_index.json`, against **90/100 (A)** for the same
+  tree without build output. `site`, `_site`, `_build`, `.docusaurus`, `.next`,
+  `.nuxt`, `.svelte-kit`, `.angular`, `storybook-static`, `htmlcov`, `.cache`,
+  `.parcel-cache` and `.turbo` join the skip list.
+- **Coverage now counts what was inspected, not what was broken.** Planes were
+  credited only when they produced findings, so a clean codebase reported lower
+  coverage than a careless one: this repository's own source read as
+  `Partial (20%) - 1/5 planes; not verified: code` despite the code plane being
+  scanned in full. Walking a path now marks its filesystem planes inspected, and
+  live transport still requires an actual probe.
+- **Coverage percentages no longer contradict the plane list.** The AI/agentic
+  plane could inflate a five-plane denominator, producing
+  `Partial (100%) ... 5/5 planes; not verified: live_transport`.
+- **Maturity requires an inventory.** With coverage no longer gated on findings,
+  an empty directory would otherwise have climbed to L2. Finding no cryptography
+  is not maturity, so it reports L0 with `No cryptography discovered`.
+- **`--scan-tests` and `--score-tests`** replace `--include-tests` and
+  `--include-test-paths`, which differed by one word and one meaning: one
+  decides whether test paths are walked, the other whether what is found there
+  counts against the score. The old spellings still work.
+
+### Fixed
+- **The floating `v1` tag now follows each release.** It still pointed at the
+  1.0.2-era commit, so workflows using the documented
+  `uses: techwithshadab/pqaudit@v1` ran code affected by
+  [GHSA-3v92-jxw9-9cfw](https://github.com/techwithshadab/pqaudit/security/advisories/GHSA-3v92-jxw9-9cfw)
+  even after 1.0.3 shipped. The release workflow now moves the major tag to each
+  published release, and the pinned `rev:` in the pre-commit examples is current.
 
 ### Changed
 - **Dropped the "PostQuantum Commons" project-vehicle name.** It no longer appears
