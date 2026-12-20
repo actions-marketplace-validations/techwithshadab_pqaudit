@@ -5,6 +5,43 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [1.0.3] - 2026-12-20
 
+### Fixed (security)
+- **`remediate --apply` no longer writes outside the scanned tree.** Remediation
+  discovery walked the tree with `rglob` instead of the symlink-skipping walker
+  the other scanners use, so a symlink named `sshd_config` pointing anywhere on
+  the filesystem became a remediation target, and `--apply` wrote through it
+  (along with its `.bak`). Pointing the tool at an untrusted tree, such as a
+  fork's pull request in CI or an extracted archive, therefore allowed a write
+  to an arbitrary path. Symlinks are now skipped during discovery, and
+  `apply_remediation_patches` takes a `root` and validates every target before
+  writing any of them, aborting the whole run on an escaping path. The CLI
+  passes the scanned path as that root.
+- **`aiscan` no longer follows symlinks** when collecting MCP configuration
+  files, so a scanned tree cannot pull in configuration from outside it.
+- **Packet captures are now size-capped.** `scan_pcap_file` read an entire
+  capture into memory with no limit, while every other reader had one
+  (1 MiB per file in `filescan`, 50 MiB in `archivescan`). Captures are
+  routinely multi-gigabyte, so an oversized or hostile file could exhaust
+  memory. The limit is `MAX_PCAP_BYTES` (256 MB) and the error names `editcap`
+  so the capture can be sliced.
+
+### Fixed (correctness)
+- **`--require-pq-kex` accepted hosts with no ML-KEM.** The CI gate, exposed as
+  the GitHub Action's `require-pq-kex` input, passed any post-quantum KEX,
+  so a host offering only `sntrup761x25519-sha512@openssh.com` satisfied a gate
+  teams read as FIPS readiness. sntrup761 is genuinely post-quantum but is not a
+  NIST standard, so it satisfies neither CNSA 2.0 nor NIST IR 8547. The lenient
+  behaviour is unchanged for back-compatibility; the new `--require-mlkem` flag
+  on `scan`, `audit` and `pcap` demands FIPS 203 ML-KEM specifically.
+- **Captured SSH flows separate the families too.** `PcapSSHFlow` gained
+  `mlkem_kex_supported`, `mlkem_kex_algorithms` and `pq_kex_family`, matching the
+  live prober, and `pcap --require-mlkem` gates on them.
+- **The leaderboard no longer labels sntrup761 and ML-KEM identically.** Hosts
+  are reported as **ML-KEM Ready** (FIPS 203) or *Post-Quantum, non-NIST*, with a
+  Standard column. The renderer derives the family from the recorded algorithm
+  names rather than a stored flag, so rows captured before the field existed are
+  classified correctly instead of being mislabelled.
+
 ### Fixed (scoring accuracy)
 - **Test fixtures are no longer scored as production debt.** Test suites, fixture
   corpora and documentation deliberately contain weak and expired cryptography,

@@ -67,13 +67,15 @@ Probed live using `pqaudit`'s pure-stdlib FIPS 203 `X25519MLKEM768` ClientHello 
 
 Inspected passively via RFC 4253 `SSH_MSG_KEXINIT` (zero login or auth attempts).
 
-| Platform | Endpoint | Status | Advertised PQC KEX Algorithms | Server Banner |
-|---|---|---|---|---|
-| **GitHub SSH** | `github.com:22` | **Hybrid PQC Ready** | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | `SSH-2.0-f2a366d0` |
-| **Azure DevOps SSH** | `ssh.dev.azure.com:22` | Classical Only | None advertised | `SSH-2.0-SSHBlackbox.10` |
-| **GitLab SSH** | `gitlab.com:22` | **Hybrid PQC Ready** | `mlkem768x25519-sha256` | `SSH-2.0-GitLab-SSHD` |
-| **Codeberg SSH** | `codeberg.org:22` | **Hybrid PQC Ready** | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | `SSH-2.0-OpenSSH_10.6p2 Debian-1~bpo13+1` |
-| **Bitbucket SSH** | `bitbucket.org:22` | **Hybrid PQC Ready** | `mlkem768x25519-sha256` | `SSH-2.0-conker_f9a5d549ef-17801 bfaedf9684` |
+`sntrup761` is genuinely post-quantum but is not a NIST standard, so it does not satisfy CNSA 2.0 or NIST IR 8547. Only FIPS 203 ML-KEM does.
+
+| Platform | Endpoint | Status | Standard | Advertised PQC KEX Algorithms | Server Banner |
+|---|---|---|---|---|---|
+| **GitHub SSH** | `github.com:22` | **ML-KEM Ready** | FIPS 203 | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | `SSH-2.0-f2a366d0` |
+| **Azure DevOps SSH** | `ssh.dev.azure.com:22` | Classical Only | - | None advertised | `SSH-2.0-SSHBlackbox.10` |
+| **GitLab SSH** | `gitlab.com:22` | **ML-KEM Ready** | FIPS 203 | `mlkem768x25519-sha256` | `SSH-2.0-GitLab-SSHD` |
+| **Codeberg SSH** | `codeberg.org:22` | **ML-KEM Ready** | FIPS 203 | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | `SSH-2.0-OpenSSH_10.6p2 Debian-1~bpo13+1` |
+| **Bitbucket SSH** | `bitbucket.org:22` | **ML-KEM Ready** | FIPS 203 | `mlkem768x25519-sha256` | `SSH-2.0-conker_f9a5d549ef-17801 bfaedf9684` |
 
 ---
 

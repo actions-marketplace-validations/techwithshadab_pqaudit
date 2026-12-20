@@ -1,0 +1,200 @@
+"""Regressions for the v1.0.3 audit pass.
+
+Each test pins a defect found by auditing the implementation rather than the
+behaviour anyone had reported.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import struct
+import sys
+from pathlib import Path
+
+import pytest
+
+from pqaudit.pcap import MAX_PCAP_BYTES, PcapSSHFlow, scan_pcap_file
+from pqaudit.report import fails_pq_kex_policy
+from pqaudit.ssh import SSHProbeResult
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _ssh(*kex: str) -> SSHProbeResult:
+    from pqaudit.ssh import is_mlkem_ssh_kex, ssh_kex_pq_family
+
+    pq = tuple(k for k in kex if ssh_kex_pq_family(k))
+    return SSHProbeResult(
+        host="example.test",
+        port=22,
+        banner="SSH-2.0-OpenSSH_9.6",
+        kex_algorithms=kex,
+        pq_kex_supported=bool(pq),
+        pq_kex_algorithms=pq,
+        mlkem_kex_algorithms=tuple(k for k in kex if is_mlkem_ssh_kex(k)),
+    )
+
+
+SNTRUP = "sntrup761x25519-sha512@openssh.com"
+MLKEM = "mlkem768x25519-sha256"
+
+
+class TestRequireMlkemGate:
+    """--require-pq-kex accepted sntrup761, which no NIST or CNSA 2.0 policy does."""
+
+    def test_sntrup_passes_the_lenient_gate(self) -> None:
+        assert fails_pq_kex_policy(ssh_probes=(_ssh(SNTRUP),)) is False
+
+    def test_sntrup_fails_the_strict_gate(self) -> None:
+        assert fails_pq_kex_policy(ssh_probes=(_ssh(SNTRUP),), require_mlkem=True) is True
+
+    def test_mlkem_passes_both_gates(self) -> None:
+        probe = _ssh(MLKEM)
+        assert fails_pq_kex_policy(ssh_probes=(probe,)) is False
+        assert fails_pq_kex_policy(ssh_probes=(probe,), require_mlkem=True) is False
+
+    def test_classical_fails_both_gates(self) -> None:
+        probe = _ssh("curve25519-sha256")
+        assert fails_pq_kex_policy(ssh_probes=(probe,)) is True
+        assert fails_pq_kex_policy(ssh_probes=(probe,), require_mlkem=True) is True
+
+    def test_strict_gate_is_accepted_by_each_subcommand(self, tmp_path: Path) -> None:
+        """argparse exits 2 on an unknown flag, so a clean return proves it is wired up."""
+        from pqaudit.cli import main
+
+        for sub in ("scan", "audit"):
+            assert main([sub, "--require-mlkem", "--path", str(tmp_path)]) in (0, 2)
+
+        capture = tmp_path / "tiny.pcap"
+        capture.write_bytes(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+        assert main(["pcap", "--require-mlkem", str(capture)]) in (0, 2)
+
+
+class TestPcapSizeGuard:
+    """A capture was read whole with no cap, unlike every other file reader."""
+
+    def test_limit_is_declared_and_bounded(self) -> None:
+        assert 0 < MAX_PCAP_BYTES <= 1_000_000_000
+
+    def test_oversized_capture_is_refused_with_guidance(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from pqaudit import pcap as pcap_module
+
+        big = tmp_path / "huge.pcap"
+        big.write_bytes(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+        monkeypatch.setattr(pcap_module, "MAX_PCAP_BYTES", 8)
+
+        with pytest.raises(ValueError) as excinfo:
+            scan_pcap_file(big)
+        message = str(excinfo.value)
+        assert "limit" in message
+        assert "editcap" in message, "the error should say how to slice the capture"
+
+    def test_normal_capture_is_not_refused(self, tmp_path: Path) -> None:
+        small = tmp_path / "small.pcap"
+        small.write_bytes(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+        scan_pcap_file(small)  # must not raise
+
+
+class TestPcapFlowFamilies:
+    """Captured SSH flows conflated the families the live prober separates."""
+
+    def test_sntrup_flow_is_not_reported_as_mlkem(self) -> None:
+        flow = PcapSSHFlow(endpoint="a:22", peer="b:5", pq_kex_supported=True, pq_kex_algorithms=(SNTRUP,))
+        assert flow.mlkem_kex_supported is False
+        assert flow.to_dict()["mlkem_kex_supported"] is False
+
+    def test_mlkem_flow_is_reported_as_mlkem(self) -> None:
+        flow = PcapSSHFlow(
+            endpoint="a:22",
+            peer="b:5",
+            pq_kex_supported=True,
+            pq_kex_algorithms=(MLKEM,),
+            mlkem_kex_algorithms=(MLKEM,),
+        )
+        assert flow.mlkem_kex_supported is True
+
+
+class TestLeaderboardFamilyDerivation:
+    """Rows captured before the field existed must not be mislabelled non-NIST."""
+
+    @staticmethod
+    def _module():
+        path = ROOT / "scripts" / "update_leaderboard.py"
+        spec = importlib.util.spec_from_file_location("_leaderboard", path)
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["_leaderboard"] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_legacy_row_without_the_field_is_classified_from_algorithms(self) -> None:
+        mod = self._module()
+        legacy = {"pq_kex_algorithms": [MLKEM, SNTRUP]}  # no mlkem_kex_supported key
+        assert mod._row_mlkem(legacy) is True
+        assert mod._row_pq_family(legacy) == "ml-kem"
+
+    def test_legacy_sntrup_only_row_is_not_mlkem(self) -> None:
+        mod = self._module()
+        legacy = {"pq_kex_algorithms": [SNTRUP]}
+        assert mod._row_mlkem(legacy) is False
+        assert mod._row_pq_family(legacy) == "sntrup"
+
+    def test_explicit_field_wins_when_present(self) -> None:
+        mod = self._module()
+        assert mod._row_mlkem({"mlkem_kex_supported": False, "pq_kex_algorithms": []}) is False
+
+
+class TestRemediateSymlinkContainment:
+    """`remediate --apply` followed symlinks, writing outside the scanned tree."""
+
+    @staticmethod
+    def _tree(tmp_path: Path) -> tuple[Path, Path, Path]:
+        repo = tmp_path / "repo"
+        outside = tmp_path / "outside"
+        repo.mkdir()
+        outside.mkdir()
+        victim = outside / "sshd_config"
+        victim.write_text("KexAlgorithms curve25519-sha256\nCiphers aes128-cbc\n", encoding="utf-8")
+        (repo / "sshd_config").symlink_to(victim)
+        legit = repo / "real_sshd_config"
+        legit.write_text("KexAlgorithms curve25519-sha256\nCiphers aes128-cbc\n", encoding="utf-8")
+        return repo, victim, legit
+
+    def test_symlinked_config_is_not_offered_as_a_patch(self, tmp_path: Path) -> None:
+        from pqaudit.remediate import generate_remediation_patches
+
+        repo, victim, _ = self._tree(tmp_path)
+        targets = {Path(p.path).name for p in generate_remediation_patches(repo)}
+        assert "sshd_config" not in targets, "a symlink must not be a remediation target"
+        assert "real_sshd_config" in targets, "real files in the tree must still be patched"
+
+    def test_apply_leaves_the_file_outside_the_tree_untouched(self, tmp_path: Path) -> None:
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        repo, victim, legit = self._tree(tmp_path)
+        before = victim.read_text(encoding="utf-8")
+        apply_remediation_patches(generate_remediation_patches(repo), backup=False, root=repo)
+        assert victim.read_text(encoding="utf-8") == before
+        assert "mlkem768x25519-sha256" in legit.read_text(encoding="utf-8")
+
+    def test_apply_refuses_a_patch_aimed_outside_the_root(self, tmp_path: Path) -> None:
+        from pqaudit.remediate import apply_remediation_patches, generate_config_patch
+
+        repo, victim, _ = self._tree(tmp_path)
+        rogue = generate_config_patch(victim.read_text(encoding="utf-8"), str(victim))
+        assert rogue is not None
+        with pytest.raises(ValueError, match="outside"):
+            apply_remediation_patches([rogue], backup=False, root=repo)
+        assert "mlkem" not in victim.read_text(encoding="utf-8")
+
+    def test_apply_without_a_root_keeps_the_old_behaviour(self, tmp_path: Path) -> None:
+        """Library callers that pass no root are not silently restricted."""
+        from pqaudit.remediate import apply_remediation_patches, generate_config_patch
+
+        plain = tmp_path / "sshd_config"
+        plain.write_text("Ciphers aes128-cbc\n", encoding="utf-8")
+        patch = generate_config_patch(plain.read_text(encoding="utf-8"), str(plain))
+        assert patch is not None
+        assert apply_remediation_patches([patch], backup=False) == (str(plain),)

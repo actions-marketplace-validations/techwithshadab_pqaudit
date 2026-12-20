@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import sys
+from typing import Any, Sequence
 
 from . import __version__
 from .aiscan import extract_mcp_remote_hosts
@@ -66,6 +67,21 @@ from .scan import discover_environment, scan_environment
 from .ssh import SSHProbeResult, discover_ssh_endpoint, parse_ssh_target
 from .standards import render_standards_json, render_standards_text
 from .tls import TLSProbeResult, discover_tls_endpoint, parse_endpoint_target
+
+
+def _pq_kex_gate_fails(
+    args: argparse.Namespace,
+    tls_probes: Sequence[Any],
+    ssh_probes: Sequence[Any],
+) -> bool:
+    """Evaluate the --require-pq-kex / --require-mlkem CI gate.
+
+    --require-mlkem implies the gate and tightens the SSH side to FIPS 203 ML-KEM.
+    """
+    strict = bool(getattr(args, "require_mlkem", False))
+    if not (strict or getattr(args, "require_pq_kex", False)):
+        return False
+    return fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes), require_mlkem=strict)
 
 
 def _probe_endpoints_parallel(
@@ -205,7 +221,7 @@ def _run_scan(args: argparse.Namespace) -> int:
             "ssh_probes": [probe.to_dict() for probe in ssh_probes],
         }
         print(json.dumps(payload, indent=2))
-        if args.require_pq_kex and fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes)):
+        if _pq_kex_gate_fails(args, tls_probes, ssh_probes):
             return 2
         return 0
 
@@ -258,7 +274,7 @@ def _run_scan(args: argparse.Namespace) -> int:
                 f"at {item.location}: {item.detail}"
             )
 
-    if args.require_pq_kex and fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes)):
+    if _pq_kex_gate_fails(args, tls_probes, ssh_probes):
         return 2
     return 0
 
@@ -449,7 +465,7 @@ def _run_audit(args: argparse.Namespace) -> int:
 
     if exceeds_fail_threshold(plan, fail_on):
         return 2
-    if args.require_pq_kex and fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes)):
+    if _pq_kex_gate_fails(args, tls_probes, ssh_probes):
         return 2
     if report.policy_evaluation is not None and not report.policy_evaluation.passed:
         return 2
@@ -626,11 +642,15 @@ def _run_pcap(args: argparse.Namespace) -> int:
 
     if exceeds_fail_threshold(report.plan, args.fail_on):
         return 2
-    if args.require_pq_kex:
+    strict_mlkem = bool(getattr(args, "require_mlkem", False))
+    if args.require_pq_kex or strict_mlkem:
         has_classical_tls = any(
             not f.hybrid_pqc_selected and not f.hybrid_pqc_offered for f in analysis.tls_flows
         )
-        has_classical_ssh = any(not f.pq_kex_supported for f in analysis.ssh_flows)
+        has_classical_ssh = any(
+            not (f.mlkem_kex_supported if strict_mlkem else f.pq_kex_supported)
+            for f in analysis.ssh_flows
+        )
         if has_classical_tls or has_classical_ssh:
             return 2
     if report.policy_evaluation is not None and not report.policy_evaluation.passed:
@@ -691,7 +711,9 @@ def _run_remediate(args: argparse.Namespace) -> int:
 
     applied: tuple[str, ...] = ()
     if args.apply and patches:
-        applied = apply_remediation_patches(patches, backup=not args.no_backup)
+        applied = apply_remediation_patches(
+            patches, backup=not args.no_backup, root=args.path
+        )
 
     if args.format == "json":
         payload = {
@@ -785,6 +807,12 @@ def main(argv: list[str] | None = None) -> int:
         "--require-pq-kex",
         action="store_true",
         help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
+    )
+    s.add_argument(
+        "--require-mlkem",
+        action="store_true",
+        help="Stricter form of --require-pq-kex: SSH must offer FIPS 203 ML-KEM, "
+        "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
     )
     s.add_argument(
         "--include-tests",
@@ -887,6 +915,12 @@ def main(argv: list[str] | None = None) -> int:
         "--require-pq-kex",
         action="store_true",
         help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
+    )
+    a.add_argument(
+        "--require-mlkem",
+        action="store_true",
+        help="Stricter form of --require-pq-kex: SSH must offer FIPS 203 ML-KEM, "
+        "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
     )
     a.add_argument(
         "--include-tests",
@@ -1047,6 +1081,11 @@ def main(argv: list[str] | None = None) -> int:
         "--require-pq-kex",
         action="store_true",
         help="Exit with code 2 if any captured TLS or SSH flow lacks hybrid/pure PQC KEX",
+    )
+    pc.add_argument(
+        "--require-mlkem",
+        action="store_true",
+        help="Stricter form of --require-pq-kex: captured SSH flows must offer FIPS 203 ML-KEM",
     )
 
     pol = sub.add_parser(

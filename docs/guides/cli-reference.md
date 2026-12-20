@@ -43,6 +43,9 @@ Key flags:
 - `--output FILE` / `--badge FILE`: Save rendered report and/or SVG badge
 - `--fail-on LEVEL`: CI exit code `2` on findings at or above `p0`, `p1`, `p2`, or `p3`
 - `--require-pq-kex`: CI exit code `2` if any live TLS/SSH probe lacks hybrid or pure PQC KEX
+- `--require-mlkem`: stricter form of the above. The SSH side must advertise FIPS 203
+  ML-KEM; `sntrup761x25519-sha512@openssh.com` alone fails the gate, because it is
+  post-quantum but not a NIST standard and satisfies neither CNSA 2.0 nor NIST IR 8547
 - `--no-env`: Skip local Python/OpenSSL environment inspection
 - `--include-tests`: Include test and fixture directories
 
