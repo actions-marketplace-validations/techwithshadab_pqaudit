@@ -19,6 +19,17 @@ two remediation defects below, which affect 1.0.0 through 1.0.2.
   . --apply` on an ordinary repository was enough to trigger it. Content
   sniffing is now confined to names that could plausibly be configs, while
   `sshd_config`, `nginx.conf` and friends are still detected by name.
+- **Repeated `remediate --apply` runs no longer destroy the backup.** `.bak`
+  files matched the `sshd_config` name check, so a later run patched the backup
+  itself and wrote a fresh `.bak.bak`. After two runs the file a user would
+  restore from held patched content, and the untouched original survived only
+  in a deeper `.bak.bak.bak`. Backups and patch leftovers (`.bak`, `.orig`,
+  `.rej`, `.swp`) are now excluded from remediation entirely.
+- **Backups no longer widen file permissions.** A `0600` config produced a
+  world-readable `0644` backup. The backup now takes the source file's mode.
+- **CRLF line endings are preserved.** Patching a config edited on Windows
+  rewrote every line in the file to LF. The newline convention already on disk
+  is now matched, for both the patched file and its backup.
 - **`remediate --apply` no longer writes outside the scanned tree.** Remediation
   discovery walked the tree with `rglob` instead of the symlink-skipping walker
   the other scanners use, so a symlink named `sshd_config` pointing anywhere on

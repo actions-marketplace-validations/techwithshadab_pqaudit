@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import difflib
 from pathlib import Path
 import re
+import stat
 from typing import Any
 
 
@@ -57,6 +58,13 @@ _CONFIG_SUFFIXES = frozenset(
 )
 
 
+# Backups and patch leftovers are never remediation targets. `sshd_config.bak`
+# matches the name check for `sshd_config`, so without this it was patched like
+# any other config and backed up again as `.bak.bak`, leaving the file a user
+# would restore from holding patched content rather than their original.
+_GENERATED_SUFFIXES = frozenset({".bak", ".orig", ".rej", ".swp"})
+
+
 def _may_sniff_content(name: str) -> bool:
     """True when a file's name allows guessing its config format from its text."""
     return Path(name).suffix.lower() in _CONFIG_SUFFIXES
@@ -71,6 +79,8 @@ def detect_config_type(path: str | Path, text: str) -> str | None:
     ``Ciphers`` is never rewritten.
     """
     name = Path(path).name.lower()
+    if Path(name).suffix in _GENERATED_SUFFIXES:
+        return None
     if "sshd_config" in name or "ssh_config" in name:
         return "openssh"
     if "nginx" in name:
@@ -453,6 +463,8 @@ def generate_remediation_patches(path: str | Path) -> tuple[RemediationPatch, ..
         # one would let `--apply` write outside the tree entirely.
         if fp.is_symlink() or not _within(fp, root):
             continue
+        if fp.suffix.lower() in _GENERATED_SUFFIXES:
+            continue
         if fp.stat().st_size > 2 * 1024 * 1024:
             continue
         try:
@@ -463,6 +475,32 @@ def generate_remediation_patches(path: str | Path) -> tuple[RemediationPatch, ..
         if patch is not None:
             patches.append(patch)
     return tuple(patches)
+
+
+def _match_newlines(text: str, existing: Path) -> str:
+    """Rewrite `text` with the newline convention the file on disk already uses.
+
+    Configs edited on Windows use CRLF. Writing LF back would rewrite every
+    line of the file, not just the ones being hardened.
+    """
+    try:
+        raw = existing.read_bytes()
+    except OSError:
+        return text
+    if b"\r\n" not in raw:
+        return text
+    return text.replace("\r\n", "\n").replace("\n", "\r\n")
+
+
+def _copy_mode(source: Path, target: Path) -> None:
+    """Give `target` the permissions of `source`.
+
+    A backup of a 0600 config must not be created world-readable.
+    """
+    try:
+        target.chmod(stat.S_IMODE(source.stat().st_mode))
+    except OSError:
+        pass
 
 
 def apply_remediation_patches(
@@ -493,7 +531,10 @@ def apply_remediation_patches(
         fp = Path(patch.path)
         if backup and fp.exists():
             backup_path = fp.with_name(fp.name + ".bak")
-            backup_path.write_text(patch.original_text, encoding="utf-8")
-        fp.write_text(patch.patched_text, encoding="utf-8")
+            backup_path.write_text(
+                _match_newlines(patch.original_text, fp), encoding="utf-8"
+            )
+            _copy_mode(fp, backup_path)
+        fp.write_text(_match_newlines(patch.patched_text, fp), encoding="utf-8")
         written.append(str(fp))
     return tuple(written)

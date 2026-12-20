@@ -246,3 +246,70 @@ class TestConfigDetectionDoesNotMatchSourceFiles:
         )
         ast.parse(module.read_text(encoding="utf-8"))  # must not raise
         assert "mlkem768x25519-sha256" in real.read_text(encoding="utf-8")
+
+
+class TestRemediateRepeatedRunsAndFileFidelity:
+    """Defects found by running `--apply` more than once and on real-world files."""
+
+    WEAK = "Port 22\nKexAlgorithms curve25519-sha256\nCiphers aes128-cbc\n"
+
+    @staticmethod
+    def _apply(tree: Path) -> None:
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        apply_remediation_patches(generate_remediation_patches(tree), root=tree)
+
+    def test_backup_is_not_itself_patched_on_a_later_run(self, tmp_path: Path) -> None:
+        """`.bak` matched the sshd_config name check, so re-runs patched the backup."""
+        cfg = tmp_path / "sshd_config"
+        cfg.write_text(self.WEAK, encoding="utf-8")
+
+        for _ in range(3):
+            self._apply(tmp_path)
+
+        backups = sorted(p.name for p in tmp_path.iterdir() if ".bak" in p.name)
+        assert backups == ["sshd_config.bak"], f"backups compounded: {backups}"
+        assert (tmp_path / "sshd_config.bak").read_text(encoding="utf-8") == self.WEAK
+        assert "mlkem768x25519-sha256" in cfg.read_text(encoding="utf-8")
+
+    def test_backup_suffixes_are_never_config_targets(self) -> None:
+        from pqaudit.remediate import detect_config_type
+
+        for name in ("sshd_config.bak", "nginx.conf.orig", "nginx.conf.rej", "sshd_config.swp"):
+            assert detect_config_type(name, self.WEAK) is None, name
+
+    def test_patching_is_idempotent(self, tmp_path: Path) -> None:
+        cfg = tmp_path / "sshd_config"
+        cfg.write_text(self.WEAK, encoding="utf-8")
+        self._apply(tmp_path)
+        once = cfg.read_text(encoding="utf-8")
+        self._apply(tmp_path)
+        assert cfg.read_text(encoding="utf-8") == once
+        assert once.count("KexAlgorithms") == 1
+        assert once.count("Ciphers") == 1
+
+    def test_backup_does_not_widen_permissions(self, tmp_path: Path) -> None:
+        """A 0600 config must not get a world-readable backup."""
+        import stat as stat_module
+
+        cfg = tmp_path / "sshd_config"
+        cfg.write_text(self.WEAK, encoding="utf-8")
+        cfg.chmod(0o600)
+        self._apply(tmp_path)
+        mode = stat_module.S_IMODE((tmp_path / "sshd_config.bak").stat().st_mode)
+        assert mode == 0o600, f"backup mode widened to {oct(mode)}"
+
+    def test_crlf_line_endings_survive(self, tmp_path: Path) -> None:
+        cfg = tmp_path / "sshd_config"
+        cfg.write_bytes(self.WEAK.replace("\n", "\r\n").encode())
+        self._apply(tmp_path)
+        raw = cfg.read_bytes()
+        assert b"\r\n" in raw
+        assert b"\n" not in raw.replace(b"\r\n", b""), "mixed endings introduced"
+        assert b"\r\n" in (tmp_path / "sshd_config.bak").read_bytes()
+
+    def test_lf_line_endings_are_not_converted(self, tmp_path: Path) -> None:
+        cfg = tmp_path / "sshd_config"
+        cfg.write_bytes(self.WEAK.encode())
+        self._apply(tmp_path)
+        assert b"\r\n" not in cfg.read_bytes()
