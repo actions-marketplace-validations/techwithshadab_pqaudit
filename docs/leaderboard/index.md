@@ -110,5 +110,5 @@ Audited with `X = 10y` data lifetime and `Z = 10y` quantum horizon. Shows both d
 
 - **Scoring v2 transparency notes:** `pqaudit` itself reports `N/A` (`L0`) because it contains zero classical crypto calls or third-party crypto dependencies (demonstrating Scoring v2's rule against misleading `100/100` scores on empty findings). Cryptographic primitive libraries such as `pyca/cryptography` intentionally implement legacy compatibility algorithms (`MD5`, `SHA-1`, `3DES`, `RSA`, `DSA`) for downstream callers.
 - **Weekly automated updates:** Refreshed every Monday via `.github/workflows/leaderboard.yml` using `scripts/update_leaderboard.py`.
-- **Open dataset:** Download the full JSON payload at [docs/leaderboard/data.json](data.json).
+- **Open dataset:** Download the full JSON payload at [data.json](data.json).
 - **Want your project or domain added?** Open a PR editing `scripts/leaderboard_targets.json` or add the [pqaudit GitHub Action](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit) to your CI workflow.

@@ -24,7 +24,7 @@ Discover what cryptography you run, score post-quantum readiness and crypto-agil
 Most post-quantum migration tooling requires heavy enterprise servers or dozens of third-party dependencies. **pqaudit** runs anywhere with **zero runtime dependencies** and answers three practical questions:
 
 1. **What cryptography am I actually using?** Scans 11 languages + Python AST, 9 manifests + 7 transitive lockfiles + SBOMs, Cloud KMS/CloudFormation/K8s `cert-manager`, 6 server/DB configs, `.jar`/`.whl`/OCI `.tar` archives, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS and SSHv2 `KEXINIT`, bulk CT fleet discovery, offline `.pcap`/`.pcapng`, and AI/Agentic MCP/RAG/NHI stacks.
-2. **How exposed is it?** Classifies 65+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 6 built-in compliance policy packs.
+2. **How exposed is it?** Classifies 65+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 8 built-in compliance policy packs.
 3. **What should I fix first?** Outputs an itemized **Score Waterfall**, **What-If Highest-ROI Quick Wins Simulator**, dry-run/apply config hardening patches (`pqaudit remediate`), org-wide portfolio dashboards (`pqaudit aggregate`), CycloneDX 1.6 CBOM, SARIF 2.1.0, interactive HTML, official GitHub Action, and a built-in MCP server.
 
 ### How It Works
@@ -32,11 +32,29 @@ Most post-quantum migration tooling requires heavy enterprise servers or dozens 
 | Stage | Capability |
 |---|---|
 | **1. Discover** | 11 languages + Python AST, 9 manifests + 7 lockfiles + SBOMs, Cloud KMS/K8s/Archives, 6 server/DB configs, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS & SSHv2, fleet CT discovery, offline PCAP/PCAPNG, and AI/MCP/RAG/NHI stacks |
-| **2. Classify** | 65+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 6 built-in compliance policy packs (`--policy`) |
+| **2. Classify** | 65+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 8 built-in compliance policy packs (`--policy`) |
 | **3. Score v2** | Four orthogonal metrics (`Readiness 0-100 / N/A`, `Crypto-Agility`, `Coverage`, `Maturity L0-L4`), confidence weighting (`usedforsecurity=False` -> `0` pts), usage roles, qubit tiers (`T0`-`T4`), CARAF tiers, Score Waterfall, and What-If Quick Wins |
 | **4. Act & Gate** | Interactive dark-mode HTML, Markdown, CycloneDX 1.6 CBOM, SARIF 2.1.0, SVG badge, `pqaudit remediate` config patches, `pqaudit aggregate` org dashboards, `pqaudit diff` score/maturity deltas, reusable GitHub Action, and MCP server |
 
 ---
+
+## How pqaudit Compares
+
+Post-quantum tooling splits into two camps: things that probe the wire, and things that read your
+code. pqaudit does both from one command with nothing installed.
+
+| | Live TLS / SSH probe | Source + dependency scan | CBOM / SARIF | Install footprint | Works when local OpenSSL < 3.5 |
+|---|---|---|---|---|---|
+| **pqaudit** | TLS, SSH, plus offline PCAP | 11 languages, lockfiles, IaC, certs | CycloneDX 1.6 CBOM + SARIF 2.1.0 | None (stdlib only, `uvx`) | **Yes**, builds its own ClientHello |
+| [pqcscan](https://github.com/anvilsecure/pqcscan) | TLS + SSH, single purpose by design | No | JSON + HTML | Rust binary | N/A (own TLS stack) |
+| [PQCA CBOMkit](https://github.com/PQCA/cbomkit) | No | Yes, deepest Java coverage | CycloneDX CBOM (reference impl.) | docker-compose/Helm + SonarQube + DB | N/A |
+| [testssl.sh](https://testssl.sh) / [sslyze](https://github.com/nabla-c0d3/sslyze) | General TLS posture | No | No | Shell / pip | No, inherits local OpenSSL limits |
+| Cloudflare Radar PQ | Single-host check + macro stats | No | No | Hosted | Hosted |
+
+If you only need the network half, pqcscan is a smaller tool and that is a real advantage. If you
+only need CBOM generation and live on the JVM, CBOMkit is the reference implementation. pqaudit
+exists for the case where you want one command, no install, and one report covering the handshake
+and the codebase together.
 
 ## Installation & Zero-Install Trial
 
