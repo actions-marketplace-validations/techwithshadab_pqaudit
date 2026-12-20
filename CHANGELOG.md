@@ -3,9 +3,25 @@
 All notable changes to **`pqaudit`** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.5] - 2026-12-20
 
 ### Fixed
+- **`pyproject.toml` dependencies were parsed differently on Python 3.10.**
+  `tomllib` arrived in 3.11; the 3.10 fallback matched every quoted string in the
+  file, so keywords, trove classifiers, URLs, the licence, the README filename and
+  the author's name were all read as declared dependencies. pqaudit's own manifest
+  produced 41 of them, one being `cryptography` -- so the zero-dependency tool
+  reported itself as depending on a crypto library, and the same repository scored
+  differently depending on which interpreter audited it. CI runs the self-audit on
+  3.12, where the real parser is used, which is why this survived. The fallback now
+  reads only `[project] dependencies`, the arrays under
+  `[project.optional-dependencies]`, and the Poetry dependency tables including
+  groups. A parity test asserts the two paths agree wherever `tomllib` exists.
+
+  One consequence is worth stating plainly: that false positive was the only
+  finding left in this repository, so pqaudit's own default-scope audit now
+  reports no cryptographic assets rather than a score. With test fixtures
+  included (`--scan-tests`) it is 100/100 (A) over 14 verified-clean assets.
 - **`--fail-on` now accepts the casing the tool itself prints.** Severities are
   reported as `P0` everywhere (`Summary: P0=3`, `[P0 (Immediate)]`), but the gate
   accepted only lowercase, so `--fail-on P0` -- copied straight off the screen --
