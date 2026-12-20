@@ -6,6 +6,37 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [1.0.3] - 2026-12-20
 
 ### Fixed (security)
+
+See [SECURITY.md](SECURITY.md#security-advisories) for the advisory covering the
+two remediation defects below, which affect 1.0.0 through 1.0.2.
+
+- **`remediate --apply` no longer rewrites source and documentation files.** The
+  config-format detector sniffed file content for directives such as `Ciphers`
+  or `ssl_protocols` without checking the file could be a config, so a Python
+  module, Markdown page or JSON file that merely mentioned one was rewritten as
+  a server config. An OpenSSH match appended a `KexAlgorithms` line to the end
+  of the file, leaving a Python module with a `SyntaxError`; `pqaudit remediate
+  . --apply` on an ordinary repository was enough to trigger it. Content
+  sniffing is now confined to names that could plausibly be configs, while
+  `sshd_config`, `nginx.conf` and friends are still detected by name.
+- **Configs that are not valid UTF-8 are remediated instead of silently
+  skipped.** The scanner reads with `errors="ignore"` and reported such a file
+  as P0, while remediation read strict UTF-8 and skipped it without a word, so
+  `remediate --apply` left a flagged finding unfixed and said nothing.
+  Remediation now falls back to latin-1, which maps every byte 1:1, so an
+  accented comment is patched and written back byte-for-byte. A UTF-8 BOM is
+  preserved.
+- **Repeated `remediate --apply` runs no longer destroy the backup.** `.bak`
+  files matched the `sshd_config` name check, so a later run patched the backup
+  itself and wrote a fresh `.bak.bak`. After two runs the file a user would
+  restore from held patched content, and the untouched original survived only
+  in a deeper `.bak.bak.bak`. Backups and patch leftovers (`.bak`, `.orig`,
+  `.rej`, `.swp`) are now excluded from remediation entirely.
+- **Backups no longer widen file permissions.** A `0600` config produced a
+  world-readable `0644` backup. The backup now takes the source file's mode.
+- **CRLF line endings are preserved.** Patching a config edited on Windows
+  rewrote every line in the file to LF. The newline convention already on disk
+  is now matched, for both the patched file and its backup.
 - **`remediate --apply` no longer writes outside the scanned tree.** Remediation
   discovery walked the tree with `rglob` instead of the symlink-skipping walker
   the other scanners use, so a symlink named `sshd_config` pointing anywhere on

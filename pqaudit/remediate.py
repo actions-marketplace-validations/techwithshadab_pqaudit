@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import difflib
 from pathlib import Path
 import re
+import stat
 from typing import Any
 
 
@@ -47,22 +48,61 @@ class RemediationPatch:
         }
 
 
+# Suffixes a server config plausibly has. Content sniffing is confined to these
+# (and to extensionless files such as `sshd_config`), because source code,
+# documentation and test fixtures routinely contain the very directives the
+# sniffers look for. Without this gate, `remediate --apply` appended an OpenSSH
+# KexAlgorithms line to the end of a Python module and broke it.
+_CONFIG_SUFFIXES = frozenset(
+    {"", ".conf", ".cnf", ".cfg", ".config", ".ini", ".caddy", ".template", ".tmpl"}
+)
+
+
+# Backups and patch leftovers are never remediation targets. `sshd_config.bak`
+# matches the name check for `sshd_config`, so without this it was patched like
+# any other config and backed up again as `.bak.bak`, leaving the file a user
+# would restore from holding patched content rather than their original.
+_GENERATED_SUFFIXES = frozenset({".bak", ".orig", ".rej", ".swp"})
+
+
+def _may_sniff_content(name: str) -> bool:
+    """True when a file's name allows guessing its config format from its text."""
+    return Path(name).suffix.lower() in _CONFIG_SUFFIXES
+
+
 def detect_config_type(path: str | Path, text: str) -> str | None:
-    """Identify which supported infrastructure config format a file uses."""
+    """Identify which supported infrastructure config format a file uses.
+
+    An unambiguous filename (``sshd_config``, ``nginx.conf``) is trusted on its
+    own. Anything else must both look like a config file by name and contain the
+    directives, so a `.py`, `.md` or `.json` file that merely mentions
+    ``Ciphers`` is never rewritten.
+    """
     name = Path(path).name.lower()
+    if Path(name).suffix in _GENERATED_SUFFIXES:
+        return None
     if "sshd_config" in name or "ssh_config" in name:
         return "openssh"
-    if "nginx" in name or re.search(r"(?im)^\s*ssl_protocols\s+", text):
+    if "nginx" in name:
         return "nginx"
     if "caddyfile" in name or name.endswith(".caddy"):
         return "caddy"
-    if "haproxy" in name or re.search(r"(?im)^\s*ssl-default-bind-", text):
+    if "haproxy" in name:
         return "haproxy"
-    if "postgresql.conf" in name or re.search(r"(?im)^\s*ssl_min_protocol_version\s*=", text):
+    if "postgresql.conf" in name:
         return "postgresql"
-    if any(tok in name for tok in ("apache", "httpd", "ssl.conf")) or re.search(
-        r"(?im)^\s*(?:SSLProtocol|SSLCipherSuite)\s+", text
-    ):
+    if any(tok in name for tok in ("apache", "httpd", "ssl.conf")):
+        return "apache"
+
+    if not _may_sniff_content(name):
+        return None
+    if re.search(r"(?im)^\s*ssl_protocols\s+", text):
+        return "nginx"
+    if re.search(r"(?im)^\s*ssl-default-bind-", text):
+        return "haproxy"
+    if re.search(r"(?im)^\s*ssl_min_protocol_version\s*=", text):
+        return "postgresql"
+    if re.search(r"(?im)^\s*(?:SSLProtocol|SSLCipherSuite)\s+", text):
         return "apache"
     if re.search(r"(?im)^\s*(?:KexAlgorithms|Ciphers|MACs)\s+", text):
         return "openssh"
@@ -423,16 +463,63 @@ def generate_remediation_patches(path: str | Path) -> tuple[RemediationPatch, ..
         # one would let `--apply` write outside the tree entirely.
         if fp.is_symlink() or not _within(fp, root):
             continue
+        if fp.suffix.lower() in _GENERATED_SUFFIXES:
+            continue
         if fp.stat().st_size > 2 * 1024 * 1024:
             continue
         try:
-            text = fp.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+            text = fp.read_text(encoding=_file_encoding(fp))
+        except OSError:
             continue
         patch = generate_config_patch(text, str(fp))
         if patch is not None:
             patches.append(patch)
     return tuple(patches)
+
+
+def _file_encoding(path: Path) -> str:
+    """Pick an encoding that round-trips this file's bytes exactly.
+
+    The scanner reads with errors="ignore", which is fine when only reading but
+    would silently drop bytes on write. latin-1 maps every byte 1:1, so a config
+    that is not valid UTF-8 (an accented name in a comment, say) can still be
+    patched and written back byte-for-byte. Reading strict UTF-8 and skipping on
+    failure meant `audit` reported such a file as P0 while `remediate --apply`
+    silently left it alone.
+    """
+    try:
+        path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return "latin-1"
+    except OSError:
+        pass
+    return "utf-8"
+
+
+def _match_newlines(text: str, existing: Path) -> str:
+    """Rewrite `text` with the newline convention the file on disk already uses.
+
+    Configs edited on Windows use CRLF. Writing LF back would rewrite every
+    line of the file, not just the ones being hardened.
+    """
+    try:
+        raw = existing.read_bytes()
+    except OSError:
+        return text
+    if b"\r\n" not in raw:
+        return text
+    return text.replace("\r\n", "\n").replace("\n", "\r\n")
+
+
+def _copy_mode(source: Path, target: Path) -> None:
+    """Give `target` the permissions of `source`.
+
+    A backup of a 0600 config must not be created world-readable.
+    """
+    try:
+        target.chmod(stat.S_IMODE(source.stat().st_mode))
+    except OSError:
+        pass
 
 
 def apply_remediation_patches(
@@ -461,9 +548,13 @@ def apply_remediation_patches(
     written: list[str] = []
     for patch in patches:
         fp = Path(patch.path)
+        encoding = _file_encoding(fp)
         if backup and fp.exists():
             backup_path = fp.with_name(fp.name + ".bak")
-            backup_path.write_text(patch.original_text, encoding="utf-8")
-        fp.write_text(patch.patched_text, encoding="utf-8")
+            backup_path.write_text(
+                _match_newlines(patch.original_text, fp), encoding=encoding
+            )
+            _copy_mode(fp, backup_path)
+        fp.write_text(_match_newlines(patch.patched_text, fp), encoding=encoding)
         written.append(str(fp))
     return tuple(written)

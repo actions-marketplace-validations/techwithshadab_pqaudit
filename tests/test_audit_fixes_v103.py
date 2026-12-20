@@ -198,3 +198,190 @@ class TestRemediateSymlinkContainment:
         patch = generate_config_patch(plain.read_text(encoding="utf-8"), str(plain))
         assert patch is not None
         assert apply_remediation_patches([patch], backup=False) == (str(plain),)
+
+
+class TestConfigDetectionDoesNotMatchSourceFiles:
+    """`--apply` rewrote any file whose text contained a config directive.
+
+    Content sniffing ran on every file, so a Python module mentioning `Ciphers`
+    was treated as an sshd_config and had a KexAlgorithms line appended to it,
+    leaving a SyntaxError. Source, docs and data files must never be rewritten.
+    """
+
+    SSH_TEXT = "KexAlgorithms curve25519-sha256\nCiphers aes128-cbc\n"
+    NGINX_TEXT = "server {\n  ssl_protocols TLSv1.1 TLSv1.2;\n  ssl_ciphers DES-CBC3-SHA;\n}\n"
+
+    @pytest.mark.parametrize(
+        "filename",
+        ["ssh.py", "module.pyi", "notes.md", "guide.rst", "app.js", "main.go", "data.json"],
+    )
+    def test_source_and_doc_files_are_never_configs(self, filename: str) -> None:
+        from pqaudit.remediate import detect_config_type, generate_config_patch
+
+        assert detect_config_type(filename, self.SSH_TEXT) is None
+        assert detect_config_type(filename, self.NGINX_TEXT) is None
+        assert generate_config_patch(self.SSH_TEXT, filename) is None
+
+    @pytest.mark.parametrize(
+        "filename",
+        ["sshd_config", "ssh_config", "nginx.conf", "custom.conf", "openssl.cnf", "server.cfg"],
+    )
+    def test_real_config_files_are_still_detected(self, filename: str) -> None:
+        from pqaudit.remediate import detect_config_type
+
+        assert detect_config_type(filename, self.SSH_TEXT) is not None
+
+    def test_apply_leaves_a_python_module_parseable(self, tmp_path: Path) -> None:
+        import ast
+
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        module = tmp_path / "ssh.py"
+        module.write_text('CIPHERS = """\nCiphers aes128-cbc\n"""\n', encoding="utf-8")
+        real = tmp_path / "sshd_config"
+        real.write_text(self.SSH_TEXT, encoding="utf-8")
+
+        apply_remediation_patches(
+            generate_remediation_patches(tmp_path), backup=False, root=tmp_path
+        )
+        ast.parse(module.read_text(encoding="utf-8"))  # must not raise
+        assert "mlkem768x25519-sha256" in real.read_text(encoding="utf-8")
+
+
+class TestRemediateRepeatedRunsAndFileFidelity:
+    """Defects found by running `--apply` more than once and on real-world files."""
+
+    WEAK = "Port 22\nKexAlgorithms curve25519-sha256\nCiphers aes128-cbc\n"
+
+    @staticmethod
+    def _apply(tree: Path) -> None:
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        apply_remediation_patches(generate_remediation_patches(tree), root=tree)
+
+    def test_backup_is_not_itself_patched_on_a_later_run(self, tmp_path: Path) -> None:
+        """`.bak` matched the sshd_config name check, so re-runs patched the backup."""
+        cfg = tmp_path / "sshd_config"
+        cfg.write_text(self.WEAK, encoding="utf-8")
+
+        for _ in range(3):
+            self._apply(tmp_path)
+
+        backups = sorted(p.name for p in tmp_path.iterdir() if ".bak" in p.name)
+        assert backups == ["sshd_config.bak"], f"backups compounded: {backups}"
+        assert (tmp_path / "sshd_config.bak").read_text(encoding="utf-8") == self.WEAK
+        assert "mlkem768x25519-sha256" in cfg.read_text(encoding="utf-8")
+
+    def test_backup_suffixes_are_never_config_targets(self) -> None:
+        from pqaudit.remediate import detect_config_type
+
+        for name in ("sshd_config.bak", "nginx.conf.orig", "nginx.conf.rej", "sshd_config.swp"):
+            assert detect_config_type(name, self.WEAK) is None, name
+
+    def test_patching_is_idempotent(self, tmp_path: Path) -> None:
+        cfg = tmp_path / "sshd_config"
+        cfg.write_text(self.WEAK, encoding="utf-8")
+        self._apply(tmp_path)
+        once = cfg.read_text(encoding="utf-8")
+        self._apply(tmp_path)
+        assert cfg.read_text(encoding="utf-8") == once
+        assert once.count("KexAlgorithms") == 1
+        assert once.count("Ciphers") == 1
+
+    def test_backup_does_not_widen_permissions(self, tmp_path: Path) -> None:
+        """A 0600 config must not get a world-readable backup."""
+        import stat as stat_module
+
+        cfg = tmp_path / "sshd_config"
+        cfg.write_text(self.WEAK, encoding="utf-8")
+        cfg.chmod(0o600)
+        self._apply(tmp_path)
+        mode = stat_module.S_IMODE((tmp_path / "sshd_config.bak").stat().st_mode)
+        assert mode == 0o600, f"backup mode widened to {oct(mode)}"
+
+    def test_crlf_line_endings_survive(self, tmp_path: Path) -> None:
+        cfg = tmp_path / "sshd_config"
+        cfg.write_bytes(self.WEAK.replace("\n", "\r\n").encode())
+        self._apply(tmp_path)
+        raw = cfg.read_bytes()
+        assert b"\r\n" in raw
+        assert b"\n" not in raw.replace(b"\r\n", b""), "mixed endings introduced"
+        assert b"\r\n" in (tmp_path / "sshd_config.bak").read_bytes()
+
+    def test_lf_line_endings_are_not_converted(self, tmp_path: Path) -> None:
+        cfg = tmp_path / "sshd_config"
+        cfg.write_bytes(self.WEAK.encode())
+        self._apply(tmp_path)
+        assert b"\r\n" not in cfg.read_bytes()
+
+
+class TestRemediateEncodingAndPortability:
+    """Encoding and case-handling defects found by probing non-UTF-8 and Windows-style names."""
+
+    LATIN1 = "# Maintained by Jos\xe9\nPort 22\nCiphers aes128-cbc\n"
+
+    def test_non_utf8_config_is_patched_not_silently_skipped(self, tmp_path: Path) -> None:
+        """`audit` reported these files as P0 while `remediate` silently skipped them."""
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        cfg = tmp_path / "sshd_config"
+        cfg.write_bytes(self.LATIN1.encode("latin-1"))
+
+        patches = generate_remediation_patches(tmp_path)
+        assert patches, "a latin-1 config must still be a remediation target"
+        apply_remediation_patches(patches, root=tmp_path)
+        assert "mlkem768x25519-sha256" in cfg.read_text(encoding="latin-1")
+
+    def test_non_utf8_bytes_survive_the_round_trip(self, tmp_path: Path) -> None:
+        """latin-1 round-trips every byte; errors='ignore' would drop them."""
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        cfg = tmp_path / "sshd_config"
+        cfg.write_bytes(self.LATIN1.encode("latin-1"))
+        apply_remediation_patches(generate_remediation_patches(tmp_path), root=tmp_path)
+
+        assert b"Jos\xe9" in cfg.read_bytes(), "the original byte was mangled or dropped"
+        assert b"Jos\xe9" in (tmp_path / "sshd_config.bak").read_bytes()
+
+    def test_utf8_bom_is_preserved(self, tmp_path: Path) -> None:
+        from pqaudit.remediate import apply_remediation_patches, generate_remediation_patches
+
+        cfg = tmp_path / "sshd_config"
+        cfg.write_bytes(b"\xef\xbb\xbfPort 22\nCiphers aes128-cbc\n")
+        apply_remediation_patches(generate_remediation_patches(tmp_path), root=tmp_path)
+
+        raw = cfg.read_bytes()
+        assert raw.startswith(b"\xef\xbb\xbf"), "BOM lost"
+        assert b"chacha20-poly1305" in raw
+
+    @pytest.mark.parametrize(
+        "filename,expected",
+        [
+            ("SSHD_CONFIG", "openssh"),
+            ("Sshd_Config", "openssh"),
+            ("NGINX.CONF", "nginx"),
+            ("CADDYFILE", "caddy"),
+        ],
+    )
+    def test_uppercase_names_are_detected(self, filename: str, expected: str) -> None:
+        """Windows filesystems are case-insensitive; detection must not be case-bound."""
+        from pqaudit.remediate import detect_config_type
+
+        assert detect_config_type(filename, "Ciphers aes128-cbc\n") == expected
+
+    @pytest.mark.parametrize("filename", ["sshd_config.BAK", "sshd_config.Bak", "nginx.conf.ORIG"])
+    def test_uppercase_backup_suffixes_are_still_excluded(self, filename: str) -> None:
+        from pqaudit.remediate import detect_config_type
+
+        assert detect_config_type(filename, "Ciphers aes128-cbc\n") is None
+
+    def test_containment_rejects_dotdot_and_siblings(self, tmp_path: Path) -> None:
+        """Windows junctions evade is_symlink(), so resolve()-based containment is the net."""
+        from pqaudit.remediate import _within
+
+        root = (tmp_path / "root").resolve()
+        (root / "sub").mkdir(parents=True)
+        assert _within(root / "sub" / "f.conf", root) is True
+        assert _within(root, root) is True
+        assert _within(root.parent, root) is False
+        assert _within(root / "sub" / ".." / "..", root) is False
