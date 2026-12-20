@@ -3,10 +3,14 @@ site_description: Zero-dependency post-quantum cryptography readiness auditor, S
 site_url: https://techwithshadab.github.io/pqaudit/
 repo_url: https://github.com/techwithshadab/pqaudit
 repo_name: techwithshadab/pqaudit
+not_in_nav: |
+  assets/README.md
+
 copyright: Copyright &copy; 2026 PostQuantum Commons (Apache-2.0)
 
 theme:
   name: material
+  custom_dir: overrides
   palette:
     - media: "(prefers-color-scheme: dark)"
       scheme: slate

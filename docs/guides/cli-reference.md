@@ -8,7 +8,7 @@
 | `scan` | Fast cryptographic inventory across local paths, fleet files, CT logs, TLS, and SSH |
 | `classify` | Look up any primitive against 65+ NIST FIPS 203/204/205 and NSA CNSA 2.0 rules |
 | `standards` | Display the living registry of authoritative PQC standards and deadlines |
-| `policies` | List all 6 built-in compliance policy packs |
+| `policies` | List all 8 built-in compliance policy packs |
 | `pcap` | Passively inspect `.pcap` and `.pcapng` captures offline for TLS & SSH handshakes |
 | `remediate` | Generate dry-run (or `--apply`) hardening patches for 6 server/DB configs |
 | `aggregate` | Merge JSON audit reports & CBOMs into an org-wide portfolio dashboard |
@@ -33,7 +33,8 @@ Key flags:
 - `--discover-ct DOMAIN`: Opt-in Certificate Transparency subdomain discovery (`--ct-max-hosts 50`)
 - `--probe-mcp`: Opt-in live TLS hybrid ML-KEM probing for remote `https://` MCP servers in `mcp.json`
 - `--org-profile PROFILE`: Calibrate Mosca's `X`, `Y`, `Z` (`startup`, `smb`, `enterprise`, `regulated-fin-health`, `gov-defense`)
-- `--target-type TYPE`: Opt-in target context (`app`, `library`, `protocol`, `infra`, `ai-agent`; default `app`)
+- `--target-type TYPE`: Opt-in target context (`app`, `library`, `crypto-library`, `protocol`, `infra`, `ai-agent`, `consensus-bound`; default `app`)
+- `--include-test-paths`: Score cryptography in test, fixture, example and documentation paths. Excluded by default
 - `--data-lifetime YEARS` / `--horizon YEARS`: Override Mosca's `X` and `Z`
 - `--policy PACK`: Enforce a compliance pack (`nist-ir-8547`, `cnsa-2.0`, `omb-m-23-02`, `eu-pqc`, `uk-ncsc`, `hyperscaler-2029`)
 - `--min-confidence LEVEL`: Minimum discovery confidence (`high`, `medium`, `low`)

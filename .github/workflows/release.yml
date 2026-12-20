@@ -28,6 +28,23 @@ jobs:
       - name: Run full test suite
         run: pytest -v
 
+      - name: Absolutise README image paths for PyPI
+        # The repo uses relative image paths so they render on every branch and
+        # in pull requests. PyPI does not resolve relative paths, so rewrite them
+        # to raw URLs pinned to this tag before building the distribution. Only
+        # the build tree is touched; the committed README keeps relative paths.
+        run: |
+          python - <<'PY'
+          import os, re, pathlib
+          ref = os.environ["GITHUB_REF_NAME"]
+          base = f"https://raw.githubusercontent.com/${{ github.repository }}/{ref}/"
+          p = pathlib.Path("README.md")
+          s = p.read_text(encoding="utf-8")
+          s2 = re.sub(r"\]\((docs/assets/)", lambda m: "](" + base + m.group(1), s)
+          p.write_text(s2, encoding="utf-8")
+          print(f"rewrote {len(re.findall(re.escape(base), s2))} asset paths to {base}")
+          PY
+
       - name: Build sdist and wheel
         run: python -m build
 

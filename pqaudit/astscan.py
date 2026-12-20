@@ -52,6 +52,76 @@ def _const_int(node: ast.AST | None) -> int | None:
     return None
 
 
+# Git addresses every object by the SHA-1 of a header of the form
+# b"<type> <size>\0" followed by the content. The hash is a property of the
+# Git object format itself, not a security control, so a SHA-1 call whose input
+# demonstrably contains that header is a format requirement rather than a
+# finding. The evidence must be explicit: a literal prefix in the hashed
+# expression. Nothing is inferred from variable names alone, because a false
+# negative in a security scanner is worse than a false positive.
+_GIT_OBJECT_PREFIXES: tuple[str, ...] = ("blob ", "commit ", "tree ", "tag ")
+
+
+def _literal_strings(node: ast.AST) -> list[str]:
+    """Collect str/bytes literals anywhere inside an expression, f-strings included."""
+    found: list[str] = []
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Constant):
+            if isinstance(sub.value, str):
+                found.append(sub.value)
+            elif isinstance(sub.value, bytes):
+                try:
+                    found.append(sub.value.decode("utf-8", "ignore"))
+                except Exception:  # pragma: no cover - defensive
+                    continue
+    return found
+
+
+def _match_git_prefix(texts: list[str]) -> str | None:
+    for text in texts:
+        low = text.lstrip().lower()
+        for prefix in _GIT_OBJECT_PREFIXES:
+            if low.startswith(prefix):
+                return prefix.strip()
+    return None
+
+
+def _git_object_scopes(tree: ast.AST) -> list[tuple[int, int, str]]:
+    """Line ranges of functions that build a Git object header, innermost last.
+
+    Real Git code usually assembles the header in a statement before the hash
+    call, so the evidence is scoped to the enclosing function rather than to the
+    call arguments alone. The literal must still be present: a function is never
+    matched on its name.
+    """
+    scopes: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        obj = _match_git_prefix(_literal_strings(node))
+        if obj:
+            start = getattr(node, "lineno", 0)
+            end = getattr(node, "end_lineno", start)
+            scopes.append((start, end, obj))
+    return scopes
+
+
+def _git_object_type(call: ast.Call, scopes: list[tuple[int, int, str]]) -> str | None:
+    """Return the Git object type when a hash call demonstrably computes an object ID."""
+    args = list(call.args) + [kw.value for kw in call.keywords if kw.arg != "usedforsecurity"]
+    direct = _match_git_prefix([t for a in args for t in _literal_strings(a)])
+    if direct:
+        return direct
+    line = getattr(call, "lineno", None)
+    if line is None:
+        return None
+    match: str | None = None
+    for start, end, obj in scopes:
+        if start <= line <= end:
+            match = obj
+    return match
+
+
 def _const_bool(node: ast.AST | None) -> bool | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, bool):
         return node.value
@@ -112,6 +182,7 @@ def scan_python_ast(
 
     items: list[DiscoveryItem] = []
     seen: set[tuple[int, str]] = set()
+    git_scopes = _git_object_scopes(tree)
 
     def _emit(
         node: ast.AST,
@@ -176,12 +247,21 @@ def scan_python_ast(
         if target in ("hashlib.md5", "hashlib.sha1"):
             alg = "md5" if target.endswith(".md5") else "sha-1"
             ufs = _const_bool(_get_kw(node, "usedforsecurity"))
+            git_obj = _git_object_type(node, git_scopes) if alg == "sha-1" else None
             if ufs is False:
                 _emit(
                     node,
                     alg,
                     f"Python hashlib {alg.upper()} call (usedforsecurity=False; non-security checksum)",
-                    confidence="low",
+                    confidence="non_security",
+                )
+            elif git_obj:
+                _emit(
+                    node,
+                    alg,
+                    f"Python hashlib SHA-1 call over a Git `{git_obj}` object header "
+                    "(Git object ID format, not a security control; 0 score deduction)",
+                    confidence="non_security",
                 )
             else:
                 _emit(node, alg, f"Python hashlib {alg.upper()} call", confidence="high")
@@ -193,12 +273,21 @@ def scan_python_ast(
             if alg_raw in ("md5", "sha1", "sha-1", "md4", "ripemd160", "ripemd-160"):
                 norm = {"sha1": "sha-1", "ripemd160": "ripemd-160"}.get(alg_raw, alg_raw)
                 ufs = _const_bool(_get_kw(node, "usedforsecurity"))
+                git_obj = _git_object_type(node, git_scopes) if norm == "sha-1" else None
                 if ufs is False:
                     _emit(
                         node,
                         norm,
                         f"Python hashlib.new('{alg_raw}') call (usedforsecurity=False; non-security checksum)",
-                        confidence="low",
+                        confidence="non_security",
+                    )
+                elif git_obj:
+                    _emit(
+                        node,
+                        norm,
+                        f"Python hashlib.new('{alg_raw}') call over a Git `{git_obj}` object header "
+                        "(Git object ID format, not a security control; 0 score deduction)",
+                        confidence="non_security",
                     )
                 else:
                     _emit(node, norm, f"Python hashlib.new('{alg_raw}') call", confidence="high")

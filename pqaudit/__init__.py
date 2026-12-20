@@ -1,6 +1,6 @@
 """pqaudit: post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
 
-__version__ = "1.0.2"
+__version__ = "1.0.3"
 ORGANIZATION = "PostQuantum Commons"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
@@ -127,10 +127,12 @@ from .ssh import (
     SSHProbeResult,
     discover_ssh_endpoint,
     discoveries_from_ssh_probe,
+    is_mlkem_ssh_kex,
     is_pq_ssh_kex,
     parse_ssh_kexinit_payload,
     parse_ssh_target,
     probe_ssh_endpoint,
+    ssh_kex_pq_family,
 )
 from .standards import (
     AUTHORITATIVE_STANDARDS,
@@ -234,6 +236,8 @@ __all__ = [
     "discover_tls_endpoint",
     "SSHProbeResult",
     "is_pq_ssh_kex",
+    "is_mlkem_ssh_kex",
+    "ssh_kex_pq_family",
     "parse_ssh_target",
     "parse_ssh_kexinit_payload",
     "probe_ssh_endpoint",

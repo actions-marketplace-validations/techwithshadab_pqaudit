@@ -26,7 +26,7 @@ fail_on = "p0"
 
 [scoring]
 org_profile = "regulated-fin-health"   # startup | smb | enterprise | regulated-fin-health | gov-defense
-target_type = "app"                    # app | library | protocol | infra | ai-agent
+target_type = "app"                    # app | library | crypto-library | protocol | infra | ai-agent | consensus-bound
 
 [policy]
 pack = "nist-ir-8547"                  # nist-ir-8547 | cnsa-2.0 | omb-m-23-02 | eu-pqc | uk-ncsc | hyperscaler-2029

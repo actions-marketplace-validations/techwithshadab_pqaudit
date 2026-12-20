@@ -7,3 +7,9 @@ dist/
 build/
 *.egg-info/
 .DS_Store
+
+# MkDocs build output
+site/
+
+# Local working copy of the GitHub wiki (separate repo)
+.wiki/

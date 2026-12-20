@@ -2,7 +2,10 @@ name: Weekly PQC Leaderboard Refresh
 
 on:
   schedule:
-    - cron: "0 6 * * 1"
+    # Daily during the launch window: the published figures name specific hosts,
+    # and a host can enable hybrid ML-KEM overnight. Revert to weekly ("0 6 * * 1")
+    # once the launch fortnight is over.
+    - cron: "0 6 * * *"
   workflow_dispatch:
 
 permissions:

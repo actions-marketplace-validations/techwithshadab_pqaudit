@@ -30,7 +30,7 @@ Every audit answers three practical questions:
 ### 3. Scoring v2, Compliance Policies & Active Remediation
 - [x] Scoring v2 engine (`pqaudit/risk.py`): `N/A (Unverified)` on empty scans, confidence weighting (`usedforsecurity=False` -> `0` pts), usage-role separation (HNDL transit/at-rest vs. long-term signing vs. ephemeral auth), cryptanalytic qubit tiers (`T0`-`T4`), Dan Boneh migration-safety guardrails, CARAF `data_tier`/`usage_role`/`migration_years` in `pqaudit.toml`, `L0`-`L4` Maturity, Audit Coverage, exact **Score Waterfall**, and **What-If Quick Wins Simulator**
 - [x] Crypto-Agility Score (`0-100 / A-F` or `N/A`, `pqaudit/agility.py`) flagging hardcoded crypto, pinning, primitive sprawl, long-lived certs, classical transport, middlebox drops, and static/long-lived NHI credentials
-- [x] `--org-profile` (`startup`, `smb`, `enterprise`, `regulated-fin-health`, `gov-defense`), opt-in `--target-type` (`app`, `library`, `protocol`, `infra`, `ai-agent`), `--min-confidence`, and persona views (`--view developer|executive|auditor|agent`)
+- [x] `--org-profile` (`startup`, `smb`, `enterprise`, `regulated-fin-health`, `gov-defense`), opt-in `--target-type` (`app`, `library`, `crypto-library`, `protocol`, `infra`, `ai-agent`, `consensus-bound`), `--min-confidence`, and persona views (`--view developer|executive|auditor|agent`)
 - [x] Built-in compliance policy packs (`--policy`, `pqaudit policies`: `nist-ir-8547`, `cnsa-2.0`, `omb-m-23-02`, `eu-pqc`, `uk-ncsc`, `hyperscaler-2029`) + custom `[policy]` allow/warn/deny rules
 - [x] Guided dry-run/apply config remediation patch generator (`pqaudit remediate`, `pqaudit/remediate.py`) for Nginx, Caddy, Apache, HAProxy, OpenSSH, and PostgreSQL
 

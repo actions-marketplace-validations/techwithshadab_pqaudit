@@ -1,9 +1,10 @@
 """Built-in post-quantum compliance policy packs and custom rule evaluation.
 
 Maps discovered cryptographic assets and live probes against authoritative
-migration policies (NIST IR 8547, NSA CNSA 2.0, US OMB M-23-02, EU Coordinated
-PQC Roadmap, UK NCSC, and 2029 Hyperscaler Readiness) plus custom allow/warn/deny
-primitive lists configured in pqaudit.toml.
+migration policies (NIST IR 8547, NSA CNSA 2.0, US Executive Order 14412,
+US OMB M-26-15, US OMB M-23-02, EU Coordinated PQC Roadmap, UK NCSC, and 2029
+Hyperscaler Readiness) plus custom allow/warn/deny primitive lists configured in
+pqaudit.toml.
 """
 
 from __future__ import annotations
@@ -123,6 +124,32 @@ COMPLIANCE_POLICIES: dict[str, _PolicySpec] = {
             "inventory remediation."
         ),
     ),
+    "eo-14412": _PolicySpec(
+        policy_id="eo-14412",
+        name="US Executive Order 14412 Accelerated Federal PQC Migration",
+        authority="US Executive Office of the President",
+        deadline="HVA key establishment 2030-12-31 / signatures 2031-12-31",
+        summary=(
+            "Enforces the accelerated federal posture set by EO 14412 (2026-06-22) and "
+            "scheduled by NIST IR 8547: denies classically broken or expired assets, active "
+            "internet-facing HNDL exposures, and any probed live TLS/SSH endpoint that does "
+            "not offer FIPS 203 ML-KEM key establishment; warns on remaining Shor-broken "
+            "signatures ahead of the 2031 signature deadline."
+        ),
+    ),
+    "omb-m-26-15": _PolicySpec(
+        policy_id="omb-m-26-15",
+        name="US OMB M-26-15 PQC Migration Execution",
+        authority="US Office of Management and Budget",
+        deadline="Agency migration plan + prioritised HVA remediation",
+        summary=(
+            "Implements OMB M-26-15 (2026-06-24), which operationalises EO 14412: denies "
+            "classically broken or expired assets and active internet-facing HNDL exposures, "
+            "and treats unknown or unclassified cryptography as an inventory gap, because a "
+            "complete cryptographic inventory is a required element of the agency migration "
+            "plan. Supersedes the 2022 inventory-only posture of OMB M-23-02."
+        ),
+    ),
     "eu-pqc": _PolicySpec(
         policy_id="eu-pqc",
         name="EU Coordinated PQC Roadmap",
@@ -164,8 +191,14 @@ _POLICY_ALIASES: dict[str, str] = {
     "cnsa": "cnsa-2.0",
     "cnsa2": "cnsa-2.0",
     "cnsa-2": "cnsa-2.0",
-    "omb": "omb-m-23-02",
+    "omb": "omb-m-26-15",
     "m-23-02": "omb-m-23-02",
+    "m-26-15": "omb-m-26-15",
+    "omb-2026": "omb-m-26-15",
+    "eo": "eo-14412",
+    "eo-14412": "eo-14412",
+    "14412": "eo-14412",
+    "federal": "eo-14412",
     "eu": "eu-pqc",
     "eu-nis2": "eu-pqc",
     "ncsc": "uk-ncsc",
@@ -386,6 +419,73 @@ def evaluate_policy(
                         message=f"{prim} must be tracked in the federal cryptographic inventory for PQC transition.",
                     )
                 )
+        elif pid == "eo-14412":
+            if entry.priority is Priority.P0:
+                violations.append(
+                    PolicyViolation(
+                        rule="EO_14412_PRIORITY_HNDL",
+                        severity="deny",
+                        primitive=prim,
+                        location=item.location,
+                        message=(
+                            f"Active internet-facing HNDL exposure on {prim} must be remediated "
+                            "under the EO 14412 accelerated federal migration schedule."
+                        ),
+                    )
+                )
+            elif finding.exposure is Exposure.BROKEN:
+                warnings.append(
+                    PolicyViolation(
+                        rule="EO_14412_SHOR_BROKEN",
+                        severity="warn",
+                        primitive=prim,
+                        location=item.location,
+                        message=(
+                            f"{prim} is quantum-vulnerable; migrate to {finding.replacement} "
+                            "before the 2030 key-establishment and 2031 signature deadlines."
+                        ),
+                    )
+                )
+        elif pid == "omb-m-26-15":
+            if entry.priority is Priority.P0:
+                violations.append(
+                    PolicyViolation(
+                        rule="OMB_M2615_PRIORITY_HNDL",
+                        severity="deny",
+                        primitive=prim,
+                        location=item.location,
+                        message=(
+                            f"Active internet-facing HNDL exposure on {prim} is a prioritised "
+                            "remediation item in the agency PQC migration plan (OMB M-26-15)."
+                        ),
+                    )
+                )
+            elif finding.exposure is Exposure.UNKNOWN:
+                warnings.append(
+                    PolicyViolation(
+                        rule="OMB_M2615_INVENTORY_GAP",
+                        severity="warn",
+                        primitive=prim,
+                        location=item.location,
+                        message=(
+                            f"Unclassified cryptography '{prim}' is an inventory gap; OMB M-26-15 "
+                            "requires a complete cryptographic inventory in the migration plan."
+                        ),
+                    )
+                )
+            elif finding.exposure is Exposure.BROKEN:
+                warnings.append(
+                    PolicyViolation(
+                        rule="OMB_M2615_MIGRATION_ITEM",
+                        severity="warn",
+                        primitive=prim,
+                        location=item.location,
+                        message=(
+                            f"{prim} must appear as a scheduled migration item with a named owner "
+                            "under OMB M-26-15."
+                        ),
+                    )
+                )
         elif pid == "eu-pqc":
             if entry.priority is Priority.P0:
                 violations.append(
@@ -462,7 +562,10 @@ def evaluate_policy(
 
     # Probe-level and agility-level policy checks
     if spec is not None:
-        if spec.policy_id in ("hyperscaler-2029", "cnsa-2.0"):
+        # CNSA 2.0 and EO 14412 both route through NIST standards, so only FIPS 203
+        # ML-KEM counts. hyperscaler-2029 accepts any hybrid PQ key agreement.
+        mlkem_only = spec.policy_id in ("cnsa-2.0", "eo-14412")
+        if spec.policy_id in ("hyperscaler-2029", "cnsa-2.0", "eo-14412"):
             for probe in report.tls_probes:
                 if probe.error:
                     continue
@@ -482,17 +585,30 @@ def evaluate_policy(
             for probe in report.ssh_probes:
                 if probe.error:
                     continue
-                if not probe.pq_kex_supported:
+                compliant = probe.mlkem_kex_supported if mlkem_only else probe.pq_kex_supported
+                if not compliant:
+                    if mlkem_only and probe.pq_kex_supported:
+                        # Post-quantum, but via sntrup761 or a Kyber draft, which no
+                        # NIST-derived policy accepts. Report it accurately.
+                        detail = (
+                            f"advertises only non-NIST post-quantum KEX "
+                            f"`{', '.join(probe.pq_kex_algorithms)}`; {spec.name} requires "
+                            "FIPS 203 ML-KEM (mlkem768x25519-sha256)"
+                        )
+                    elif mlkem_only:
+                        detail = (
+                            f"lacks FIPS 203 ML-KEM key exchange required by {spec.name} "
+                            "(mlkem768x25519-sha256)"
+                        )
+                    else:
+                        detail = "lacks hybrid post-quantum KEX (mlkem768x25519-sha256)"
                     violations.append(
                         PolicyViolation(
                             rule=f"{spec.policy_id.upper()}_SSH_PQ_KEX_REQUIRED",
                             severity="deny",
-                            primitive="X25519",
+                            primitive=(probe.pq_kex_algorithms[0] if probe.pq_kex_supported else "X25519"),
                             location=f"ssh://{probe.host}:{probe.port}",
-                            message=(
-                                f"Live SSH endpoint ssh://{probe.host}:{probe.port} lacks hybrid "
-                                "post-quantum KEX (mlkem768x25519-sha256)."
-                            ),
+                            message=f"Live SSH endpoint ssh://{probe.host}:{probe.port} {detail}.",
                         )
                     )
         elif spec.policy_id in ("eu-pqc", "uk-ncsc"):

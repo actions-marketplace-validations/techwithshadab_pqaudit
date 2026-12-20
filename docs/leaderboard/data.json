@@ -1,6 +1,6 @@
 {
-  "updated_utc": "2026-12-18 23:47 UTC",
-  "pqaudit_version": "1.0.2",
+  "updated_utc": "2026-12-20 17:24 UTC",
+  "pqaudit_version": "1.0.3",
   "tls_domains": [
     {
       "host": "akamai.com",
@@ -532,6 +532,30 @@
   ],
   "oss_repos": [
     {
+      "name": "Caddy",
+      "repo": "caddyserver/caddy",
+      "language": "Go",
+      "target_type": "infra",
+      "readiness_score": 96,
+      "readiness_grade": "A",
+      "contextual_score": 96,
+      "contextual_grade": "A",
+      "agility_score": 100,
+      "agility_grade": "A",
+      "maturity_level": "L3",
+      "maturity_label": "Hybrid Transit PQC",
+      "counts": {
+        "P0": 0,
+        "P1": 2,
+        "P2": 0,
+        "P3": 0,
+        "OK": 2
+      },
+      "top_primitives": "ECDH (2), Hybrid X25519MLKEM768 (2)",
+      "scan_seconds": 0.31,
+      "error": ""
+    },
+    {
       "name": "Requests",
       "repo": "psf/requests",
       "language": "Python",
@@ -546,20 +570,20 @@
       "maturity_label": "Classically Clean & Agile",
       "counts": {
         "P0": 0,
-        "P1": 1,
+        "P1": 3,
         "P2": 0,
         "P3": 0,
         "OK": 3
       },
-      "top_primitives": "SHA-1 (2), ECDH (1), MD5 (1)",
-      "scan_seconds": 0.07,
+      "top_primitives": "ECDH (3), SHA-1 (2), MD5 (1)",
+      "scan_seconds": 0.11,
       "error": ""
     },
     {
       "name": "Rustls",
       "repo": "rustls/rustls",
       "language": "Rust",
-      "target_type": "library",
+      "target_type": "crypto-library",
       "readiness_score": 96,
       "readiness_grade": "A",
       "contextual_score": 96,
@@ -576,7 +600,7 @@
         "OK": 4
       },
       "top_primitives": "ECDH (5), Hybrid X25519MLKEM768 (4)",
-      "scan_seconds": 0.17,
+      "scan_seconds": 0.44,
       "error": ""
     },
     {
@@ -604,34 +628,10 @@
       "error": ""
     },
     {
-      "name": "Caddy",
-      "repo": "caddyserver/caddy",
-      "language": "Go",
-      "target_type": "infra",
-      "readiness_score": 96,
-      "readiness_grade": "A",
-      "contextual_score": 96,
-      "contextual_grade": "A",
-      "agility_score": 100,
-      "agility_grade": "A",
-      "maturity_level": "L3",
-      "maturity_label": "Hybrid Transit PQC",
-      "counts": {
-        "P0": 0,
-        "P1": 2,
-        "P2": 0,
-        "P3": 0,
-        "OK": 2
-      },
-      "top_primitives": "ECDH (2), Hybrid X25519MLKEM768 (2)",
-      "scan_seconds": 0.17,
-      "error": ""
-    },
-    {
       "name": "Cloudflare CIRCL",
       "repo": "cloudflare/circl",
       "language": "Go",
-      "target_type": "library",
+      "target_type": "crypto-library",
       "readiness_score": 93,
       "readiness_grade": "A",
       "contextual_score": 96,
@@ -656,9 +656,9 @@
       "repo": "openai/openai-python",
       "language": "Python",
       "target_type": "ai-agent",
-      "readiness_score": 85,
+      "readiness_score": 83,
       "readiness_grade": "B",
-      "contextual_score": 85,
+      "contextual_score": 83,
       "contextual_grade": "B",
       "agility_score": 100,
       "agility_grade": "A",
@@ -666,13 +666,13 @@
       "maturity_label": "Classically Clean & Agile",
       "counts": {
         "P0": 0,
-        "P1": 7,
-        "P2": 1,
+        "P1": 8,
+        "P2": 2,
         "P3": 0,
         "OK": 0
       },
-      "top_primitives": "ECDH (7), RSA (1)",
-      "scan_seconds": 2.85,
+      "top_primitives": "ECDH (8), RSA (2)",
+      "scan_seconds": 3.38,
       "error": ""
     },
     {
@@ -696,6 +696,54 @@
         "OK": 0
       },
       "top_primitives": "RSA (4)",
+      "scan_seconds": 1.02,
+      "error": ""
+    },
+    {
+      "name": "MCP Python SDK",
+      "repo": "modelcontextprotocol/python-sdk",
+      "language": "Python",
+      "target_type": "ai-agent",
+      "readiness_score": 83,
+      "readiness_grade": "B",
+      "contextual_score": 83,
+      "contextual_grade": "B",
+      "agility_score": 100,
+      "agility_grade": "A",
+      "maturity_level": "L2",
+      "maturity_label": "Classically Clean & Agile",
+      "counts": {
+        "P0": 0,
+        "P1": 5,
+        "P2": 2,
+        "P3": 0,
+        "OK": 0
+      },
+      "top_primitives": "ECDH (5), RSA (2)",
+      "scan_seconds": 1.22,
+      "error": ""
+    },
+    {
+      "name": "Flask",
+      "repo": "pallets/flask",
+      "language": "Python",
+      "target_type": "app",
+      "readiness_score": 63,
+      "readiness_grade": "C",
+      "contextual_score": 63,
+      "contextual_grade": "C",
+      "agility_score": 90,
+      "agility_grade": "A",
+      "maturity_level": "L1",
+      "maturity_label": "Inventoried",
+      "counts": {
+        "P0": 1,
+        "P1": 4,
+        "P2": 0,
+        "P3": 0,
+        "OK": 0
+      },
+      "top_primitives": "ECDH (4), SHA-1 (1)",
       "scan_seconds": 1.09,
       "error": ""
     },
@@ -704,71 +752,23 @@
       "repo": "anthropics/anthropic-sdk-python",
       "language": "Python",
       "target_type": "ai-agent",
-      "readiness_score": 60,
-      "readiness_grade": "C",
-      "contextual_score": 60,
-      "contextual_grade": "C",
-      "agility_score": 90,
-      "agility_grade": "A",
-      "maturity_level": "L1",
-      "maturity_label": "Inventoried",
-      "counts": {
-        "P0": 1,
-        "P1": 7,
-        "P2": 1,
-        "P3": 0,
-        "OK": 0
-      },
-      "top_primitives": "ECDH (7), RSA (1), SHA-1 (1)",
-      "scan_seconds": 3.71,
-      "error": ""
-    },
-    {
-      "name": "MCP Python SDK",
-      "repo": "modelcontextprotocol/python-sdk",
-      "language": "Python",
-      "target_type": "ai-agent",
-      "readiness_score": 90,
-      "readiness_grade": "A",
-      "contextual_score": 90,
-      "contextual_grade": "A",
+      "readiness_score": 85,
+      "readiness_grade": "B",
+      "contextual_score": 85,
+      "contextual_grade": "B",
       "agility_score": 100,
       "agility_grade": "A",
       "maturity_level": "L2",
       "maturity_label": "Classically Clean & Agile",
       "counts": {
         "P0": 0,
-        "P1": 4,
+        "P1": 7,
         "P2": 1,
         "P3": 0,
-        "OK": 0
+        "OK": 1
       },
-      "top_primitives": "ECDH (4), RSA (1)",
-      "scan_seconds": 1.02,
-      "error": ""
-    },
-    {
-      "name": "Flask",
-      "repo": "pallets/flask",
-      "language": "Python",
-      "target_type": "app",
-      "readiness_score": 68,
-      "readiness_grade": "C",
-      "contextual_score": 68,
-      "contextual_grade": "C",
-      "agility_score": 90,
-      "agility_grade": "A",
-      "maturity_level": "L1",
-      "maturity_label": "Inventoried",
-      "counts": {
-        "P0": 1,
-        "P1": 3,
-        "P2": 0,
-        "P3": 0,
-        "OK": 0
-      },
-      "top_primitives": "ECDH (3), SHA-1 (1)",
-      "scan_seconds": 0.1,
+      "top_primitives": "ECDH (7), RSA (1), SHA-1 (1)",
+      "scan_seconds": 3.76,
       "error": ""
     },
     {
@@ -776,9 +776,9 @@
       "repo": "fastapi/fastapi",
       "language": "Python",
       "target_type": "app",
-      "readiness_score": 80,
+      "readiness_score": 78,
       "readiness_grade": "B",
-      "contextual_score": 80,
+      "contextual_score": 78,
       "contextual_grade": "B",
       "agility_score": 100,
       "agility_grade": "A",
@@ -787,12 +787,12 @@
       "counts": {
         "P0": 0,
         "P1": 7,
-        "P2": 1,
+        "P2": 2,
         "P3": 0,
         "OK": 0
       },
-      "top_primitives": "ECDH (6), Ed25519 (1), RSA (1)",
-      "scan_seconds": 0.7,
+      "top_primitives": "ECDH (6), RSA (2), Ed25519 (1)",
+      "scan_seconds": 0.75,
       "error": ""
     },
     {
@@ -800,9 +800,9 @@
       "repo": "microsoft/semantic-kernel",
       "language": "C# / Python",
       "target_type": "ai-agent",
-      "readiness_score": 75,
+      "readiness_score": 77,
       "readiness_grade": "B",
-      "contextual_score": 75,
+      "contextual_score": 77,
       "contextual_grade": "B",
       "agility_score": 100,
       "agility_grade": "A",
@@ -810,13 +810,13 @@
       "maturity_label": "Classically Clean & Agile",
       "counts": {
         "P0": 0,
-        "P1": 10,
-        "P2": 3,
+        "P1": 8,
+        "P2": 2,
         "P3": 0,
-        "OK": 0
+        "OK": 3
       },
       "top_primitives": "ECDH (8), RSA (5)",
-      "scan_seconds": 3.11,
+      "scan_seconds": 3.75,
       "error": ""
     },
     {
@@ -840,7 +840,7 @@
         "OK": 0
       },
       "top_primitives": "SHA-1 (7), ECDSA (2)",
-      "scan_seconds": 0.58,
+      "scan_seconds": 0.77,
       "error": ""
     },
     {
@@ -864,7 +864,7 @@
         "OK": 0
       },
       "top_primitives": "MD5 (1), SHA-1 (1)",
-      "scan_seconds": 0.77,
+      "scan_seconds": 0.97,
       "error": ""
     },
     {
@@ -882,61 +882,13 @@
       "maturity_label": "Inventoried",
       "counts": {
         "P0": 4,
-        "P1": 9,
+        "P1": 10,
         "P2": 0,
         "P3": 0,
         "OK": 2
       },
-      "top_primitives": "X25519 (4), SHA-1 (3), ECDSA (2)",
-      "scan_seconds": 0.18,
-      "error": ""
-    },
-    {
-      "name": "PyCA Cryptography",
-      "repo": "pyca/cryptography",
-      "language": "Python / Rust",
-      "target_type": "library",
-      "readiness_score": 0,
-      "readiness_grade": "F",
-      "contextual_score": 0,
-      "contextual_grade": "F",
-      "agility_score": 50,
-      "agility_grade": "D",
-      "maturity_level": "L1",
-      "maturity_label": "Inventoried",
-      "counts": {
-        "P0": 156,
-        "P1": 126,
-        "P2": 44,
-        "P3": 0,
-        "OK": 0
-      },
-      "top_primitives": "RSA (133), SHA-1 (55), ECDSA (53)",
-      "scan_seconds": 0.61,
-      "error": ""
-    },
-    {
-      "name": "pqaudit (self-audit)",
-      "repo": "techwithshadab/pqaudit",
-      "language": "Python",
-      "target_type": "app",
-      "readiness_score": null,
-      "readiness_grade": "N/A",
-      "contextual_score": null,
-      "contextual_grade": "N/A",
-      "agility_score": null,
-      "agility_grade": "N/A",
-      "maturity_level": "L0",
-      "maturity_label": "Unassessed",
-      "counts": {
-        "P0": 0,
-        "P1": 0,
-        "P2": 0,
-        "P3": 0,
-        "OK": 0
-      },
-      "top_primitives": "none",
-      "scan_seconds": 0.19,
+      "top_primitives": "X25519 (4), SHA-1 (3), ECDH (2)",
+      "scan_seconds": 0.23,
       "error": ""
     },
     {
@@ -960,41 +912,89 @@
         "OK": 0
       },
       "top_primitives": "RSA (6), ECDH (2), SHA-1 (2)",
-      "scan_seconds": 1.41,
+      "scan_seconds": 0.64,
+      "error": ""
+    },
+    {
+      "name": "pqaudit (self-audit)",
+      "repo": "techwithshadab/pqaudit",
+      "language": "Python",
+      "target_type": "app",
+      "readiness_score": null,
+      "readiness_grade": "N/A",
+      "contextual_score": null,
+      "contextual_grade": "N/A",
+      "agility_score": null,
+      "agility_grade": "N/A",
+      "maturity_level": "L0",
+      "maturity_label": "Unassessed",
+      "counts": {
+        "P0": 0,
+        "P1": 0,
+        "P2": 0,
+        "P3": 0,
+        "OK": 0
+      },
+      "top_primitives": "none",
+      "scan_seconds": 0.28,
+      "error": ""
+    },
+    {
+      "name": "PyCA Cryptography",
+      "repo": "pyca/cryptography",
+      "language": "Python / Rust",
+      "target_type": "crypto-library",
+      "readiness_score": 40,
+      "readiness_grade": "D",
+      "contextual_score": 88,
+      "contextual_grade": "B",
+      "agility_score": 55,
+      "agility_grade": "D",
+      "maturity_level": "L1",
+      "maturity_label": "Inventoried",
+      "counts": {
+        "P0": 7,
+        "P1": 4,
+        "P2": 0,
+        "P3": 0,
+        "OK": 320
+      },
+      "top_primitives": "RSA (133), SHA-1 (55), ECDSA (53)",
+      "scan_seconds": 0.6,
       "error": ""
     },
     {
       "name": "Bitcoin Core",
       "repo": "bitcoin/bitcoin",
       "language": "C++",
-      "target_type": "protocol",
-      "readiness_score": 62,
+      "target_type": "consensus-bound",
+      "readiness_score": 63,
       "readiness_grade": "C",
-      "contextual_score": 62,
-      "contextual_grade": "C",
+      "contextual_score": 75,
+      "contextual_grade": "B",
       "agility_score": 70,
       "agility_grade": "C",
       "maturity_level": "L1",
       "maturity_label": "Inventoried",
       "counts": {
         "P0": 9,
-        "P1": 194,
+        "P1": 185,
         "P2": 14,
         "P3": 0,
-        "OK": 0
+        "OK": 9
       },
       "top_primitives": "secp256k1 (112), Schnorr (classical ECC/DL) (82), RIPEMD-160 (14)",
-      "scan_seconds": 3.53,
+      "scan_seconds": 3.86,
       "error": ""
     },
     {
       "name": "Ethereum (go-ethereum)",
       "repo": "ethereum/go-ethereum",
       "language": "Go",
-      "target_type": "protocol",
-      "readiness_score": 52,
+      "target_type": "consensus-bound",
+      "readiness_score": 53,
       "readiness_grade": "D",
-      "contextual_score": 52,
+      "contextual_score": 58,
       "contextual_grade": "D",
       "agility_score": 70,
       "agility_grade": "C",
@@ -1002,13 +1002,13 @@
       "maturity_label": "Inventoried",
       "counts": {
         "P0": 0,
-        "P1": 208,
+        "P1": 204,
         "P2": 0,
         "P3": 0,
-        "OK": 0
+        "OK": 4
       },
       "top_primitives": "secp256k1 (112), Schnorr (classical ECC/DL) (77), BLS12-381 (8)",
-      "scan_seconds": 1.04,
+      "scan_seconds": 1.06,
       "error": ""
     }
   ]
