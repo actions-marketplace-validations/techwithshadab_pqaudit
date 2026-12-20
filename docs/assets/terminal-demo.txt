@@ -1,5 +1,5 @@
 $ uvx pqaudit audit --no-env --path . --data-lifetime 10 --horizon 10
-pqaudit Post-Quantum Readiness Audit (v1.0.3, PostQuantum Commons)
+pqaudit Post-Quantum Readiness Audit (v1.0.3)
 Python: 3.10.12
 SSL library: OpenSSL 3.0.2 15 Mar 2022
 Risk model: data lifetime 10y | quantum horizon 10y | profile=smb | target=app

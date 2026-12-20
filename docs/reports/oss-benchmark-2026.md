@@ -1,6 +1,6 @@
 # `pqaudit` 2026 Open-Source Post-Quantum Benchmark Report
 
-> Published by **PostQuantum Commons** using **`pqaudit v1.0.0` (Scoring v2)**  
+> Published by **Shadab Hussain** using **`pqaudit v1.0.0` (Scoring v2)**  
 > Methodology: `pqaudit audit --no-env --path <repo> --data-lifetime 10 --horizon 10 --format json` (plus opt-in `--target-type` comparison)  
 > Audit date: **December 18, 2026**
 

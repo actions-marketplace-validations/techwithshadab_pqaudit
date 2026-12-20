@@ -194,7 +194,7 @@ def render_diff_json(result: DiffResult) -> str:
 
 def render_diff_text(result: DiffResult) -> str:
     lines = [
-        "pqaudit: Remediation Burn-Down Diff (PostQuantum Commons)",
+        "pqaudit: Remediation Burn-Down Diff",
         "=" * 58,
         (
             f"Resolved: {len(result.resolved)}  |  Improved: {len(result.improved)}  |  "

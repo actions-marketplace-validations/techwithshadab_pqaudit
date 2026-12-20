@@ -1,7 +1,7 @@
-"""pqaudit: post-quantum readiness auditing for small organisations, by PostQuantum Commons."""
+"""pqaudit: post-quantum readiness auditing for small organisations, by Shadab Hussain."""
 
 __version__ = "1.0.3"
-ORGANIZATION = "PostQuantum Commons"
+ORGANIZATION = "Shadab Hussain"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
 CBOM_SPEC_VERSION = "1.6"

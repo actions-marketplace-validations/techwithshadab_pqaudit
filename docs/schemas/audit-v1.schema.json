@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/techwithshadab/pqaudit/docs/schemas/audit-v1.schema.json",
-  "title": "pqaudit Audit Report (v1.0.0, PostQuantum Commons)",
+  "title": "pqaudit Audit Report (v1.0.0)",
   "type": "object",
   "required": [
     "schema_version",
@@ -17,7 +17,7 @@
   "properties": {
     "schema_version": { "type": "string", "const": "1.0.0" },
     "tool": { "type": "string", "const": "pqaudit" },
-    "organization": { "type": "string", "const": "PostQuantum Commons" },
+    "organization": { "type": "string", "const": "Shadab Hussain" },
     "version": { "type": "string" },
     "readiness": {
       "type": "object",

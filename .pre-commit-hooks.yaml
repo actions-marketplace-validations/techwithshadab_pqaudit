@@ -1,5 +1,5 @@
 - id: pqaudit
-  name: pqaudit Post-Quantum Readiness Audit (PostQuantum Commons)
+  name: pqaudit Post-Quantum Readiness Audit
   description: Audit repository crypto usage and block P0 classically broken or active HNDL findings
   entry: pqaudit audit --no-env --path . --fail-on p0
   language: python

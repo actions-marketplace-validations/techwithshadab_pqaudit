@@ -1,6 +1,6 @@
 # Post-Quantum Cryptography (PQC) Standards & Guidance Log
 
-> Maintained by **PostQuantum Commons**  
+> Maintained by **Shadab Hussain**  
 > **Last reviewed:** `2026-12-17`  
 > **Companion CLI command:** `pqaudit standards` (`--format json` supported)
 
@@ -44,6 +44,6 @@ entry in this log.
 
 | Date | Reviewer | Summary of Updates |
 |---|---|---|
-| `2026-12-17` | PostQuantum Commons | Initial comprehensive baseline covering NIST FIPS 203/204/205, SP 800-208 (`LMS`/`XMSS`), NIST IR 8547 (2030/2035), March 2025 `HQC` selection, `FIPS 206` (`FN-DSA`) draft, NSA CNSA 2.0 (`ML-KEM-1024`, `ML-DSA-87`, `AES-256`, `SHA-384/512`), IETF hybrid TLS/SSH, UK NCSC (2028/2031/2035), and BSI/ANSSI (`FrodoKEM`, `Classic McEliece`). |
+| `2026-12-17` | Shadab Hussain | Initial comprehensive baseline covering NIST FIPS 203/204/205, SP 800-208 (`LMS`/`XMSS`), NIST IR 8547 (2030/2035), March 2025 `HQC` selection, `FIPS 206` (`FN-DSA`) draft, NSA CNSA 2.0 (`ML-KEM-1024`, `ML-DSA-87`, `AES-256`, `SHA-384/512`), IETF hybrid TLS/SSH, UK NCSC (2028/2031/2035), and BSI/ANSSI (`FrodoKEM`, `Classic McEliece`). |
 
 > **Keeping this log current:** A scheduled GitHub Actions workflow ([`.github/workflows/standards-watch.yml`](https://github.com/techwithshadab/pqaudit/blob/main/.github/workflows/standards-watch.yml)) opens/updates a monthly standards-review checklist issue so maintainers verify NIST CSRC, NSA CNSA 2.0, and IETF updates regularly. Community updates can be proposed using the **Crypto Rule / PQC Standard Update** issue template.

@@ -6,7 +6,7 @@ LABEL org.opencontainers.image.title="pqaudit" \
       org.opencontainers.image.source="https://github.com/techwithshadab/pqaudit" \
       org.opencontainers.image.documentation="https://techwithshadab.github.io/pqaudit/" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.vendor="PostQuantum Commons"
+      org.opencontainers.image.vendor="Shadab Hussain"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

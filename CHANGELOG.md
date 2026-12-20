@@ -1,7 +1,18 @@
 # Changelog
 
-All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
+All notable changes to **`pqaudit`** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Changed
+- **Dropped the "PostQuantum Commons" project-vehicle name.** It no longer appears
+  in CLI output, reports, documentation, the Docker label, the GitHub Action
+  manifest or the Code of Conduct. Human-readable output now carries the tool and
+  version only; the machine-readable `organization` field in JSON reports, the CBOM
+  `publisher` and the `pqaudit.ORGANIZATION` constant are set to `Shadab Hussain`,
+  and the published JSON schema's `const` is updated to match. The SARIF tool name
+  is now plain `pqaudit`.
 
 ## [1.0.3] - 2026-12-20
 

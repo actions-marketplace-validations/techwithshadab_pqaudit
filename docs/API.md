@@ -1,4 +1,4 @@
-# pqaudit: Public Python API (`v1.0.2`, PostQuantum Commons)
+# pqaudit: Public Python API (`v1.0.2`)
 
 All symbols listed in `pqaudit.__all__` follow **Semantic Versioning (SemVer 2.0.0)**:
 - Breaking changes to function signatures, dataclasses, or JSON schema required fields bump the **major** version.

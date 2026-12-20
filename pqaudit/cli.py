@@ -756,7 +756,7 @@ def _run_remediate(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="pqaudit",
-        description="Post-quantum readiness auditing for small organisations (PostQuantum Commons).",
+        description="Post-quantum readiness auditing for small organisations.",
     )
     parser.add_argument("--version", action="version", version=f"pqaudit {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)

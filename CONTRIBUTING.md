@@ -1,4 +1,4 @@
-# Contributing to `pqaudit` (PostQuantum Commons)
+# Contributing to `pqaudit`
 
 Thank you for helping make post-quantum readiness accessible to small organisations!
 

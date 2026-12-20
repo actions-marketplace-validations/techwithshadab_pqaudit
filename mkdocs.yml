@@ -6,7 +6,7 @@ repo_name: techwithshadab/pqaudit
 not_in_nav: |
   assets/README.md
 
-copyright: Copyright &copy; 2026 PostQuantum Commons (Apache-2.0)
+copyright: Copyright &copy; 2026 Shadab Hussain (Apache-2.0)
 
 theme:
   name: material
