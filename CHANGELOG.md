@@ -5,6 +5,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [1.0.4] - 2026-12-20
 
+### Added (Go and TypeScript precision)
+- **Comments and documentation strings are no longer findings.** Non-Python
+  source was matched line by line, with comments recognised only at the start of
+  a line, so `/* we removed "crypto/md5" last year */` was reported as a real
+  import and `const note = 'never call createHash("sha1")'` as a real call. A
+  new `pqaudit/srcmask.py` blanks comments and data strings while preserving
+  every byte offset, so rules and reported line numbers are unchanged, and
+  `pqaudit: ignore` directives are still read from the original line. In
+  configuration formats (`.tf`, `.yml`) an assigned string is the configuration
+  itself and is never masked.
+- **RSA key sizes are extracted for Go and TypeScript**, including calls spanning
+  several lines, which a line-based scan could not see. `rsa.GenerateKey(rand.Reader,
+  1024)` and `{ modulusLength: 1024 }` now carry the same `classically weak < 2048
+  bits` marker the Python AST scanner emits, so they escalate to P0 while a
+  4096-bit key does not. Previously both sizes produced an identical finding.
+
 ### Fixed (scanner hygiene)
 - **Generated output is no longer scanned.** A documentation build embeds the
   prose of the docs, including the insecure examples a security project
