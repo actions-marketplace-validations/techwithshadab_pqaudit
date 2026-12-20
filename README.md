@@ -11,7 +11,7 @@
 [![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
 [![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.2)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 
-![pqaudit Architecture Overview](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-architecture-overview.jpg)
+![pqaudit Architecture Overview](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-architecture-overview.png)
 
 Discover what cryptography you run, score post-quantum readiness and crypto-agility against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, enforce compliance policies, and generate config hardening patches in under a second with **Python 3.10+ standard library only**.
 
@@ -217,7 +217,7 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 
 ## How Scoring v2 Works
 
-![pqaudit Scoring v2 Model](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-scoring-v2-model.jpg)
+![pqaudit Scoring v2 Model](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-scoring-v2-model.png)
 
 `pqaudit` produces four orthogonal, deterministic metrics (never an opaque black-box score):
 1. **Post-Quantum Readiness Score (`0-100` / `Grade A-F`, or `N/A (Unverified)` when 0 assets are discovered)**: weighted by Mosca's Theorem (`X + Y >= Z`), discovery confidence (`usedforsecurity=False` incurs `0` points), usage role (HNDL confidentiality transit/at-rest vs. long-term signing vs. ephemeral auth), cryptanalytic qubit tier (`T0`-`T4`), and optional CARAF data impact tiers (`pqaudit.toml`).
@@ -225,7 +225,7 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 3. **Audit Coverage (`unverified` / `partial` / `comprehensive`)**: tracks which security planes were verified (code, dependencies, configs/IaC, certs/keys, live transport, AI/agentic).
 4. **PQC Maturity Level (`L0`-`L4`)**: executive milestone ladder from `L0 Unassessed` to `L4 Full Post-Quantum Ready`.
 
-Every report includes a point-by-point **Score Waterfall** and a **"What-If" Highest-ROI Quick Wins Simulator**, plus `--org-profile`, opt-in `--target-type` (`app`, `library`, `protocol`, `infra`, `ai-agent`), `--min-confidence`, and persona views (`--view developer|executive|auditor|agent`).
+Every report includes a point-by-point **Score Waterfall** and a **"What-If" Highest-ROI Quick Wins Simulator**, plus `--org-profile`, opt-in `--target-type` (`app`, `library`, `crypto-library`, `protocol`, `infra`, `ai-agent`, `consensus-bound`), `--min-confidence`, and persona views (`--view developer|executive|auditor|agent`).
 
 ### Step 1: Prioritize Each Finding via Mosca's Theorem (X + Y >= Z)
 
@@ -262,7 +262,7 @@ Full cryptographic assumptions and review notes live in [docs/CRYPTO_METHODOLOGY
 
 ## AI & Agentic Post-Quantum Threat Auditing
 
-![AI & Agentic Post-Quantum Threat Surface](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-ai-agentic-pqc.jpg)
+![AI & Agentic Post-Quantum Threat Surface](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-ai-agentic-pqc.png)
 
 Run `pqaudit audit --path . --target-type ai-agent --probe-mcp --view agent` to audit remote MCP configs (`mcp.json`), RAG/vector DB clients (Pinecone, Qdrant, Weaviate, Milvus, Chroma, pgvector), model weights/training pipelines, and Non-Human Identities (static service accounts & long-lived RS256/ES256 agent JWTs).
 

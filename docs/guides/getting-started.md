@@ -74,7 +74,7 @@ pqaudit scan \
 pqaudit audit --no-env --path . --policy nist-ir-8547
 ```
 
-List all 6 built-in policy packs:
+List all 8 built-in policy packs:
 
 ```bash
 pqaudit policies
