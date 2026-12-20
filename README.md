@@ -11,17 +11,15 @@
 [![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
 [![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.3)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 
-![pqaudit Architecture Overview](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-architecture-overview.png)
+![pqaudit Architecture Overview](docs/assets/pqaudit-architecture-overview.png)
 
-![pqaudit in action](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-terminal-demo.gif)
+![pqaudit in action](docs/assets/pqaudit-terminal-demo.gif)
 
 Discover what cryptography you run, score post-quantum readiness and crypto-agility against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, enforce compliance policies, and generate config hardening patches in under a second with **Python 3.10+ standard library only**.
 
 **[Documentation](https://techwithshadab.github.io/pqaudit/)** | **[Live PQC Leaderboard](https://techwithshadab.github.io/pqaudit/leaderboard/)** | **[Interactive HTML Demo](https://techwithshadab.github.io/pqaudit/demo/sample-report.html)** | **[GitHub Marketplace Action](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit)** | **[GitHub Wiki](https://github.com/techwithshadab/pqaudit/wiki)** | **[PyPI](https://pypi.org/project/pqaudit/)**
 
 ---
-
-> Maintained by [Shadab Hussain](https://shadabhussain.com/) under **PostQuantum Commons**, which is the project vehicle for this work rather than a company.
 
 ## Why pqaudit?
 
@@ -221,7 +219,7 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 
 ## How Scoring v2 Works
 
-![pqaudit Scoring v2 Model](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-scoring-v2-model.png)
+![pqaudit Scoring v2 Model](docs/assets/pqaudit-scoring-v2-model.png)
 
 `pqaudit` produces four orthogonal, deterministic metrics (never an opaque black-box score):
 1. **Post-Quantum Readiness Score (`0-100` / `Grade A-F`, or `N/A (Unverified)` when 0 assets are discovered)**: weighted by Mosca's Theorem (`X + Y >= Z`), discovery confidence (`usedforsecurity=False` incurs `0` points), usage role (HNDL confidentiality transit/at-rest vs. long-term signing vs. ephemeral auth), cryptanalytic qubit tier (`T0`-`T4`), and optional CARAF data impact tiers (`pqaudit.toml`).
@@ -266,7 +264,7 @@ Full cryptographic assumptions and review notes live in [docs/CRYPTO_METHODOLOGY
 
 ## AI & Agentic Post-Quantum Threat Auditing
 
-![AI & Agentic Post-Quantum Threat Surface](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-ai-agentic-pqc.png)
+![AI & Agentic Post-Quantum Threat Surface](docs/assets/pqaudit-ai-agentic-pqc.png)
 
 Run `pqaudit audit --path . --target-type ai-agent --probe-mcp --view agent` to audit remote MCP configs (`mcp.json`), RAG/vector DB clients (Pinecone, Qdrant, Weaviate, Milvus, Chroma, pgvector), model weights/training pipelines, and Non-Human Identities (static service accounts & long-lived RS256/ES256 agent JWTs).
 
