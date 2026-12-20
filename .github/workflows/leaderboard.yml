@@ -1,4 +1,4 @@
-name: Weekly PQC Leaderboard Refresh
+name: PQC Leaderboard Refresh
 
 on:
   schedule:
@@ -26,7 +26,7 @@ jobs:
       - name: Run live TLS, SSHv2, and OSS Leaderboard update
         run: python scripts/update_leaderboard.py --probe-live --scan-repos
 
-      - name: Open or update weekly Leaderboard PR
+      - name: Open or update the Leaderboard PR
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -39,13 +39,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
           git add docs/leaderboard/index.md docs/leaderboard/data.json
-          git commit -m "docs: refresh weekly Post-Quantum Readiness Leaderboard"
+          git commit -m "docs: refresh the Post-Quantum Readiness Leaderboard"
           git push --force-with-lease origin "$BRANCH"
           if ! gh pr list --head "$BRANCH" --state open --json number --jq 'length' | grep -q '^1$'; then
             gh pr create \
               --base main \
               --head "$BRANCH" \
-              --title "docs: refresh weekly Post-Quantum Readiness Leaderboard" \
+              --title "docs: refresh the Post-Quantum Readiness Leaderboard" \
               --label documentation \
-              --body "Automated weekly refresh of live TLS 1.3 ML-KEM adoption, SSHv2 PQC KEX, and Top 20 Open-Source Scoring v2 leaderboard."
+              --body "Automated refresh of live TLS 1.3 ML-KEM adoption, SSHv2 PQC KEX, and Top 20 Open-Source Scoring v2 leaderboard. Merge this before quoting the published figures."
           fi

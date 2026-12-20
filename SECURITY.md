@@ -62,6 +62,49 @@ prints diffs, or restrict `--apply` to trees you control. Check any tree you
 previously ran `--apply` over for unintended edits, including stray `.bak`
 files and appended `KexAlgorithms` lines at the end of source files.
 
+## Supply Chain
+
+You are being asked to run this against your own infrastructure, so here is
+exactly how a release is produced and what you can check independently.
+
+**Releases are built and published by CI from a tag, never from a laptop.**
+`.github/workflows/release.yml` runs on a `v*.*.*` tag push and performs the
+full test suite before it builds anything.
+
+- **PyPI Trusted Publishing.** Publication uses OIDC (`id-token: write`) against
+  a named `pypi` environment. There is no long-lived API token stored in the
+  repository to steal or leak.
+- **Build provenance attestations.** Both the distributions and the container
+  image are attested with `actions/attest-build-provenance`, binding each
+  artifact to the workflow, repository and commit that produced it. Verify with:
+
+  ```bash
+  gh attestation verify --owner techwithshadab pqaudit-1.0.4-py3-none-any.whl
+  ```
+
+- **SHA-256 checksums** for every distribution are published as a release asset
+  (`SHA256SUMS.txt`).
+- **pqaudit's own CBOM** is generated during the release and attached as
+  `pqaudit-cbom.json`, so the tool's cryptographic inventory ships with it.
+- **The container image** is built in CI from the same tag and pushed to
+  `ghcr.io/techwithshadab/pqaudit`, attested the same way. It is not built or
+  pushed from a developer machine.
+
+**Zero third-party runtime dependencies** is a supply-chain property, not a
+convenience claim: there is no transitive dependency tree to compromise. Verify
+it yourself in a clean environment:
+
+```bash
+python -m venv /tmp/v && /tmp/v/bin/pip install pqaudit && /tmp/v/bin/pip list
+```
+
+Nothing but `pqaudit` itself should appear alongside `pip` and `setuptools`.
+
+**What this does not cover.** These controls protect the path from tagged
+commit to published artifact. They say nothing about whether the code is
+correct, which is what the advisories above are for, and they do not apply to
+anything installed from a fork or a branch.
+
 ## Reporting a Vulnerability
 
 **Please do not report security vulnerabilities through public GitHub issues.**

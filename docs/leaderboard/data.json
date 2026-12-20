@@ -1,6 +1,6 @@
 {
   "updated_utc": "2026-12-20 17:24 UTC",
-  "pqaudit_version": "1.0.3",
+  "pqaudit_version": "1.0.4",
   "tls_domains": [
     {
       "host": "akamai.com",

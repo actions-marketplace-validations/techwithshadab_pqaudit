@@ -3,6 +3,42 @@
 All notable changes to **`pqaudit`** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **`--fail-on` now accepts the casing the tool itself prints.** Severities are
+  reported as `P0` everywhere (`Summary: P0=3`, `[P0 (Immediate)]`), but the gate
+  accepted only lowercase, so `--fail-on P0` -- copied straight off the screen --
+  exited with an argparse error. In CI that reads as a broken pipeline rather than
+  a failed gate. All four subcommands carrying the flag are fixed: `audit`,
+  `diff`, `pcap` and `aggregate`. Invalid levels are still rejected.
+- **The leaderboard page credited `pqaudit v1.0.3`** after 1.0.4 shipped, because
+  the committed page is generated and was not regenerated at release.
+- **Indentation was dropped from the rendered terminal demo.** The SVG relied on
+  `xml:space="preserve"`, which several rasterisers ignore, flattening the score
+  waterfall and the nested `Detail:`/`Action:` lines to the left margin. Leading
+  whitespace is now an explicit `x` offset, so the asset renders correctly
+  everywhere rather than only in renderers that honour the attribute.
+
+### Changed
+- **The README demo is a real captured run and no longer names a version.** It
+  had silently fallen behind twice; omitting the banner line makes it correct at
+  every release instead of needing regeneration at each one.
+- **The leaderboard no longer describes itself as refreshed every Monday.** The
+  schedule moved to daily for the launch window; the page, the workflow name and
+  its pull-request text said otherwise.
+
+### Added
+- **A staleness guard for generated artifacts** (`tests/test_generated_assets_not_stale.py`).
+  Three shipped artifacts went stale at a release boundary -- the terminal demo,
+  the leaderboard page and the floating `v1` tag -- and each was caught by eye
+  after merge. The leaderboard page is now checked against `pqaudit.__version__`
+  in CI, with the regeneration command in the failure message.
+- **A supply-chain section in `SECURITY.md`** covering Trusted Publishing, build
+  provenance attestations with the `gh attestation verify` command, SHA-256
+  checksums, the self-audit CBOM shipped with each release, and how to confirm
+  the zero-dependency claim from a clean environment rather than from the repo.
+
 ## [1.0.4] - 2026-12-20
 
 ### Added (AWS control-plane inventory, experimental)
