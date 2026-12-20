@@ -1002,6 +1002,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--badge", help="Optional path to write a Shields-style readiness SVG badge")
     a.add_argument(
         "--fail-on",
+        type=str.lower,
         choices=("p0", "p1", "p2", "p3"),
         help="Exit with code 2 if any finding meets or exceeds this priority (for CI)",
     )
@@ -1083,6 +1084,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     es.add_argument(
         "--fail-on",
+        type=str.lower,
         choices=("p0", "p1", "p2", "p3"),
         help="Exit with code 2 if any finding meets or exceeds this priority (for CI)",
     )
@@ -1117,6 +1119,7 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("--output", help="Optional path to write the PCAP audit report")
     pc.add_argument(
         "--fail-on",
+        type=str.lower,
         choices=("p0", "p1", "p2", "p3"),
         help="Exit with code 2 if any finding meets or exceeds this priority (for CI)",
     )
@@ -1159,6 +1162,7 @@ def main(argv: list[str] | None = None) -> int:
     agg.add_argument("--output", help="Optional path to write the portfolio report")
     agg.add_argument(
         "--fail-on",
+        type=str.lower,
         choices=("p0", "p1", "p2", "p3"),
         help="Exit with code 2 if any aggregated finding meets or exceeds this priority",
     )

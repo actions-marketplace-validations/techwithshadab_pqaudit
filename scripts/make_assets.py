@@ -399,6 +399,7 @@ def terminal_demo(src=None):
     src = _pl.Path(src) if src else (OUT / "terminal-demo.txt")
     lines = src.read_text(encoding="utf-8").rstrip("\n").split("\n")
     LH, PADX, TOP, W = 23, 28, 58, 1000
+    ADVANCE = 14.5 * 0.602  # DejaVu Sans Mono advance width at 14.5px
     H = TOP + PADX + len(lines) * LH + 18
 
     def colour(ln):
@@ -428,8 +429,13 @@ def terminal_demo(src=None):
             if not ln.strip():
                 continue
             fill, weight = colour(ln)
-            o.append(f'<text x="{PADX}" y="{TOP + i*LH}" xml:space="preserve" font-family="{MONO}" '
-                     f'font-size="14.5" fill="{fill}" font-weight="{weight}">{e(ln)}</text>')
+            # Indent via an explicit x offset rather than leading spaces: several
+            # SVG rasterisers ignore xml:space, which silently flattens the
+            # waterfall and the nested Detail/Action lines to the left margin.
+            stripped = ln.lstrip(" ")
+            x = PADX + round((len(ln) - len(stripped)) * ADVANCE, 2)
+            o.append(f'<text x="{x}" y="{TOP + i*LH}" xml:space="preserve" font-family="{MONO}" '
+                     f'font-size="14.5" fill="{fill}" font-weight="{weight}">{e(stripped)}</text>')
         if k < len(lines):
             o.append(f'<rect x="{PADX}" y="{TOP + k*LH - 12}" width="9" height="16" fill="{ACCENT2}"/>')
         return "".join(o)

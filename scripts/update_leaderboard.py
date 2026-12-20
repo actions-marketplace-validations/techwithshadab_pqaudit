@@ -449,7 +449,7 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             "",
             "- **Class rubrics:** A primitive a project *provides* is inventory; a primitive a project *relies on* is debt. `pyca/cryptography` implements `MD5`, `SHA-1`, `3DES`, `RSA` and `DSA` so that downstream callers can read legacy data, which is the library doing its job, so it is reported as an inventory rather than graded against a migration deadline. The same applies to consensus-bound chains, where `secp256k1` and `RIPEMD-160` are network rules rather than choices one repository can change. Run any project under a different rubric with `--target-type`.",
             "- **No false 100s:** A scan that finds nothing returns `N/A (Unverified)` rather than a perfect score, and every deduction is itemised in the Score Waterfall.",
-            "- **Weekly automated updates:** Refreshed every Monday via `.github/workflows/leaderboard.yml` using `scripts/update_leaderboard.py`.",
+            "- **Automated updates:** Refreshed daily at 06:00 UTC during the launch window (weekly otherwise) via `.github/workflows/leaderboard.yml` using `scripts/update_leaderboard.py`.",
             "- **Open dataset:** Download the full JSON payload at [data.json](data.json).",
             "- **Want your project or domain added?** Open a PR editing `scripts/leaderboard_targets.json` or add the [pqaudit GitHub Action](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit) to your CI workflow.",
             "",
