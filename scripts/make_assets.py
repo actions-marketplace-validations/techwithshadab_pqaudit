@@ -301,3 +301,68 @@ def ai_agentic():
 
 for fn in (og_card, architecture, scoring, ai_agentic):
     fn()
+
+
+# ============================================================ 5. Terminal demo
+# Rendered from a real captured transcript in terminal-demo.txt so the README
+# demo cannot drift from what the tool actually prints.
+def terminal_demo(src=None):
+    import os, pathlib as _pl
+    src = _pl.Path(src) if src else (OUT / "terminal-demo.txt")
+    lines = src.read_text(encoding="utf-8").rstrip("\n").split("\n")
+    LH, PAD, TOP = 23, 28, 58
+    W = 1000
+    H = TOP + PAD + len(lines) * LH + 18
+
+    def colour(ln):
+        s = ln.strip()
+        if ln.startswith("$ "): return TEXT, 600
+        if s.startswith("-"): return ROSE, 400
+        if s.startswith("+0") or s.startswith("+"): return GREEN, 400
+        if s.startswith("100"): return MUTED, 400
+        if "Grade A" in ln: return GREEN, 600
+        if "Grade C" in ln or "[P0]" in ln or "P0:" in ln: return AMBER, 400
+        if s.endswith(":"): return CYAN, 600
+        if s.startswith("Zero dependencies"): return TEAL, 600
+        return "#C7D5EA", 400
+
+    def chrome():
+        b = [f'<rect width="{W}" height="{H}" rx="14" fill="#0B1220" stroke="{STROKE}"/>',
+             f'<rect width="{W}" height="42" rx="14" fill="#101A2C"/>',
+             f'<rect y="28" width="{W}" height="14" fill="#101A2C"/>',
+             f'<line x1="0" y1="42" x2="{W}" y2="42" stroke="{STROKE}"/>']
+        for i, c in enumerate(("#FF5F57", "#FEBC2E", "#28C840")):
+            b.append(f'<circle cx="{26+i*20}" cy="21" r="6" fill="{c}"/>')
+        b.append(txt(W // 2, 26, "pqaudit", 13, DIM, 500, MONO, anchor="middle"))
+        return "".join(b)
+
+    def body(n):
+        out = []
+        for i, ln in enumerate(lines[:n]):
+            if not ln.strip():
+                continue
+            fill, weight = colour(ln)
+            # xml:space keeps the transcript's own indentation, which SVG would collapse.
+            out.append(
+                f'<text x="{PAD}" y="{TOP + i * LH}" xml:space="preserve" font-family="{MONO}" '
+                f'font-size="14.5" fill="{fill}" font-weight="{weight}">{e(ln)}</text>'
+            )
+        if n < len(lines):
+            out.append(f'<rect x="{PAD}" y="{TOP + n*LH - 12}" width="9" height="16" fill="{TEAL}"/>')
+        return "".join(out)
+
+    def doc(n):
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
+                f'viewBox="0 0 {W} {H}">{defs()}{chrome()}{body(n)}</svg>')
+
+    write("pqaudit-terminal-demo.svg", doc(len(lines)))
+    # Per-frame SVGs are only needed when rebuilding the animated GIF; they are
+    # written to PQAUDIT_FRAME_DIR so they never land in docs/assets.
+    frame_dir = os.environ.get("PQAUDIT_FRAME_DIR")
+    if frame_dir:
+        fd = _pl.Path(frame_dir); fd.mkdir(parents=True, exist_ok=True)
+        for n in range(len(lines) + 1):
+            (fd / f"f{n:03d}.svg").write_text(doc(n), encoding="utf-8")
+        print("frames:", len(lines) + 1, "->", fd)
+
+terminal_demo()

@@ -4,6 +4,8 @@
 
 ![pqaudit Architecture Overview](assets/pqaudit-architecture-overview.svg)
 
+![pqaudit in action](assets/pqaudit-terminal-demo.svg)
+
 `pqaudit` runs anywhere **Python 3.10+** is installed with **zero external runtime dependencies** (pure Python standard library only) under **Apache License 2.0**.
 
 ---

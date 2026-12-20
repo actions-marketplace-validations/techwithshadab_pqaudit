@@ -1,0 +1,29 @@
+$ uvx pqaudit audit --no-env --path . --data-lifetime 10 --horizon 10
+pqaudit Post-Quantum Readiness Audit (v1.0.3, PostQuantum Commons)
+Python: 3.10.12
+SSL library: OpenSSL 3.0.2 15 Mar 2022
+Risk model: data lifetime 10y | quantum horizon 10y | profile=smb | target=app
+
+Readiness Score:      60/100 (Grade C)
+Crypto-Agility Score: 90/100 (Grade A)
+Coverage:             Partial (20%)
+PQC Maturity Level:   L1 (Inventoried)
+Summary: P0=2  P1=0  P2=0  P3=0  OK=1
+
+Score Waterfall:
+   100  Base score
+   -25  P0: MD5 (1 asset, confidence=high)
+   -15  P0: SHA-1 (1 asset, confidence=high)
+    +0  Non-security hashes (usedforsecurity=False, 0 deduction)
+
+Top What-If Quick Wins:
+  1. Fix P0 MD5    -> +15 pts (projected 75/100, Grade B)
+  2. Fix P0 SHA-1  -> +15 pts (projected 75/100, Grade B)
+
+Prioritised Remediation Plan:
+  1. [P0] MD5 at app.py:3
+     Action: Replace MD5 immediately with SHA-384 or SHA-512.
+  2. [P0] SHA-1 at app.py:6
+     Action: Replace SHA-1 immediately with SHA-384 or SHA-512.
+
+  Zero dependencies. 0.04s.

@@ -13,6 +13,8 @@
 
 ![pqaudit Architecture Overview](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-architecture-overview.png)
 
+![pqaudit in action](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-terminal-demo.gif)
+
 Discover what cryptography you run, score post-quantum readiness and crypto-agility against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, enforce compliance policies, and generate config hardening patches in under a second with **Python 3.10+ standard library only**.
 
 **[Documentation](https://techwithshadab.github.io/pqaudit/)** | **[Live PQC Leaderboard](https://techwithshadab.github.io/pqaudit/leaderboard/)** | **[Interactive HTML Demo](https://techwithshadab.github.io/pqaudit/demo/sample-report.html)** | **[GitHub Marketplace Action](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit)** | **[GitHub Wiki](https://github.com/techwithshadab/pqaudit/wiki)** | **[PyPI](https://pypi.org/project/pqaudit/)**

@@ -14,6 +14,7 @@ python3 scripts/make_assets.py docs/assets
 | `pqaudit-architecture-overview.*` | 1600x900 | README hero and docs home |
 | `pqaudit-scoring-v2-model.*` | 1600x940 | Scoring v2 guide |
 | `pqaudit-ai-agentic-pqc.*` | 1600x900 | AI and agentic guide |
+| `pqaudit-terminal-demo.*` | 1000x771 | README and docs home |
 
 **SVG or PNG?** The documentation site uses the `.svg` files, which stay crisp at
 any zoom. The README uses the `.png` files, because GitHub serves `.svg` from
@@ -22,3 +23,14 @@ any zoom. The README uses the `.png` files, because GitHub serves `.svg` from
 
 **GitHub social preview** is a repository setting rather than a file: upload
 `pqaudit-og-card.png` under Settings, General, Social preview.
+
+**The terminal demo** is rendered from `terminal-demo.txt`, a real captured
+transcript, so the animation cannot drift from what the tool actually prints.
+To rebuild the animated GIF:
+
+```bash
+PQAUDIT_FRAME_DIR=/tmp/frames python3 scripts/make_assets.py docs/assets
+cd /tmp/frames && for f in f*.svg; do rsvg-convert -w 1000 "$f" -o "${f%.svg}.png"; done
+convert -delay 14 -loop 0 f0*.png -layers OptimizeTransparency -colors 64 \
+  docs/assets/pqaudit-terminal-demo.gif
+```
