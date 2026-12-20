@@ -272,10 +272,16 @@ def test_pcapng_and_cli_pcap_subcommand(tmp_path: Path, capsys):
 
 
 def test_compliance_policy_packs_and_custom_toml_rules(tmp_path: Path, capsys):
-    assert len(list_policies()) == 6
+    assert len(list_policies()) == 8
     assert resolve_policy_id("cnsa2") == "cnsa-2.0"
     assert resolve_policy_id("nist") == "nist-ir-8547"
     assert resolve_policy_id("2029") == "hyperscaler-2029"
+    # 2026 US federal mandate: EO 14412 and its implementing OMB memo.
+    assert resolve_policy_id("eo") == "eo-14412"
+    assert resolve_policy_id("m-26-15") == "omb-m-26-15"
+    # Bare "omb" now resolves to the current memo, not the superseded 2022 one.
+    assert resolve_policy_id("omb") == "omb-m-26-15"
+    assert resolve_policy_id("m-23-02") == "omb-m-23-02"
 
     # Build a report with AES-128 + RSA-2048 + Hybrid ML-KEM
     items = [
