@@ -41,7 +41,7 @@ Key flags:
 - `--view VIEW`: Persona output (`developer`, `executive`, `auditor`, `agent`)
 - `--format FORMAT`: `text`, `markdown`, `json`, `cbom`, `sarif`, `html`
 - `--output FILE` / `--badge FILE`: Save rendered report and/or SVG badge
-- `--fail-on LEVEL`: CI exit code `2` on findings at or above `p0`, `p1`, `p2`, or `p3`
+- `--fail-on LEVEL`: CI exit code `2` on findings at or above `p0`, `p1`, `p2`, or `p3`. Case-insensitive, so the `P0` form printed in the report is accepted too
 - `--require-pq-kex`: CI exit code `2` if any live TLS/SSH probe lacks hybrid or pure PQC KEX
 - `--aws-region REGION`: **experimental.** Inventory AWS KMS keys and ACM
   certificates in that region, read-only. Only `List*` and `Describe*` calls are
