@@ -275,7 +275,7 @@ Run `pqaudit audit --path . --target-type ai-agent --probe-mcp --view agent` to 
 
 ## Real-World OSS Benchmark (11 Repositories, Scoring v2)
 
-Audited across 11 flagship organizations and core infrastructure packages in **0.09-14.83 seconds each** on an Apple M2 Max (`X = 10y`, `Z = 10y`, `pqaudit v1.0.5`). Full Score Waterfalls, contextual `--target-type` comparisons, and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)**.
+Audited across 11 flagship organizations and core infrastructure packages in **0.09-14.83 seconds each** (`X = 10y`, `Z = 10y`, `pqaudit v1.0.5`). Full Score Waterfalls, contextual `--target-type` comparisons, and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)**.
 
 | Project | Repository | Readiness (`app`) | Contextual (`--target-type`) | Agility | Maturity | P0 | P1 | P2 | OK | Key Scoring v2 Signal |
 |---|---|---:|---|---:|:---:|---:|---:|---:|---:|---|
