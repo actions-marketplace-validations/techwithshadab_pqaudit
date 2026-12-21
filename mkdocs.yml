@@ -73,6 +73,7 @@ nav:
       - MCP Server (AI Coding Agents): guides/mcp-server.md
       - Public Python API: API.md
   - Standards & Benchmarks:
+      - Probing X25519MLKEM768: writeups/probing-x25519mlkem768.md
       - 2026 OSS Benchmark (11 Repos): reports/oss-benchmark-2026.md
       - PQC Standards Log: PQC_STANDARDS_LOG.md
       - Cryptographic Methodology: CRYPTO_METHODOLOGY.md
