@@ -86,7 +86,7 @@ def test_report_renderers_and_fail_threshold():
 
     md = render_markdown(report)
     assert "# pqaudit: Post-Quantum Readiness Audit" in md
-    assert "PostQuantum Commons" in md
+    assert "## Scope & Parameters" in md
     assert "| # | Priority |" in md
 
     parsed = json.loads(render_json(report))

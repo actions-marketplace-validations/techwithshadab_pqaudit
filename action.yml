@@ -1,6 +1,6 @@
 name: "pqaudit Post-Quantum Readiness Audit"
 description: "Audit post-quantum cryptography readiness, enforce NIST/CNSA 2.0 policies, upload SARIF, and comment on PRs"
-author: "PostQuantum Commons"
+author: "Shadab Hussain"
 branding:
   icon: "shield"
   color: "green"

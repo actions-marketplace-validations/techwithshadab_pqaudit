@@ -25,8 +25,10 @@ from .ssh import (
     _map_ssh_hostkey_primitive,
     _map_ssh_kex_primitive,
     _map_ssh_mac_primitive,
+    is_mlkem_ssh_kex,
     is_pq_ssh_kex,
     parse_ssh_kexinit_payload,
+    ssh_kex_pq_family,
 )
 from .tls import TLS_NAMED_GROUPS, is_hybrid_pqc_group
 
@@ -143,6 +145,13 @@ class PcapSSHFlow:
     macs: tuple[str, ...] = ()
     pq_kex_supported: bool = False
     pq_kex_algorithms: tuple[str, ...] = ()
+    mlkem_kex_algorithms: tuple[str, ...] = ()
+    pq_kex_family: str | None = None
+
+    @property
+    def mlkem_kex_supported(self) -> bool:
+        """True only for FIPS 203 ML-KEM, as with the live SSH prober."""
+        return bool(self.mlkem_kex_algorithms)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -155,6 +164,9 @@ class PcapSSHFlow:
             "macs": list(self.macs),
             "pq_kex_supported": self.pq_kex_supported,
             "pq_kex_algorithms": list(self.pq_kex_algorithms),
+            "mlkem_kex_supported": self.mlkem_kex_supported,
+            "mlkem_kex_algorithms": list(self.mlkem_kex_algorithms),
+            "pq_kex_family": self.pq_kex_family,
         }
 
 
@@ -755,6 +767,10 @@ def _discoveries_from_ssh_flow(flow: PcapSSHFlow, capture_location: str) -> list
     return items
 
 
+MAX_PCAP_BYTES = 256_000_000  # 256 MiB; slice larger captures with editcap or tcpdump -c
+MAX_PCAP_PACKETS = 2_000_000
+
+
 def parse_pcap_bytes(data: bytes, location: str = "<capture>") -> PcapAnalysisResult:
     """Analyze raw PCAP or PCAPNG bytes offline for TLS and SSH cryptographic handshakes."""
     capture_format, packets = _iter_pcap_packets(data)
@@ -811,6 +827,12 @@ def parse_pcap_bytes(data: bytes, location: str = "<capture>") -> PcapAnalysisRe
                         macs=tuple(ssh_parsed["macs"]),
                         pq_kex_supported=bool(pq_kex),
                         pq_kex_algorithms=pq_kex,
+                        mlkem_kex_algorithms=tuple(a for a in kex if is_mlkem_ssh_kex(a)),
+                        pq_kex_family=next(
+                            (f for f in ("ml-kem", "sntrup", "kyber-draft")
+                             if f in {ssh_kex_pq_family(a) for a in pq_kex}),
+                            None,
+                        ),
                     )
                     ssh_flows.append(sflow)
                     discoveries.extend(_discoveries_from_ssh_flow(sflow, location))
@@ -873,6 +895,13 @@ def scan_pcap_file(path: str | Path) -> PcapAnalysisResult:
     pcap_path = Path(path)
     if not pcap_path.is_file():
         raise FileNotFoundError(f"PCAP file not found: {path}")
+    size = pcap_path.stat().st_size
+    if size > MAX_PCAP_BYTES:
+        raise ValueError(
+            f"capture is {size / 1_000_000:.0f} MB, above the {MAX_PCAP_BYTES // 1_000_000} MB limit. "
+            "Slice it first, for example: "
+            f"editcap -c 200000 {pcap_path} slice.pcap"
+        )
     return parse_pcap_bytes(pcap_path.read_bytes(), location=str(pcap_path))
 
 

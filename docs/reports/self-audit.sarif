@@ -5,13 +5,59 @@
     {
       "tool": {
         "driver": {
-          "name": "pqaudit (PostQuantum Commons)",
-          "version": "1.5.0",
+          "name": "pqaudit",
+          "version": "1.0.3",
           "informationUri": "https://github.com/techwithshadab/pqaudit",
-          "rules": []
+          "rules": [
+            {
+              "id": "PQAUDIT-P2-ECDH",
+              "name": "ECDH",
+              "shortDescription": {
+                "text": "P2 (Planned): ECDH (broken_by_shor)"
+              },
+              "fullDescription": {
+                "text": "Shor's algorithm breaks elliptic-curve discrete log; recorded handshakes face harvest-now-decrypt-later. Replace with: ML-KEM (FIPS 203) or hybrid X25519MLKEM768; CNSA 2.0: ML-KEM-1024."
+              },
+              "help": {
+                "text": "Recommended action: Audit how `pyproject.toml (cryptography)` uses ECDH; replace direct RSA/ECC encryption with ML-KEM (FIPS 203) or hybrid X25519MLKEM768; CNSA 2.0: ML-KEM-1024 or delegate TLS to a PQC-capable proxy.\nEffort: High (1-4 weeks: dependency or code migration)"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "post-quantum",
+                  "cryptography",
+                  "broken_by_shor"
+                ],
+                "pqaudit:priority": "P2"
+              }
+            }
+          ]
         }
       },
-      "results": []
+      "results": [
+        {
+          "ruleId": "PQAUDIT-P2-ECDH",
+          "level": "warning",
+          "message": {
+            "text": "[P2 (Planned)] Python dependency `cryptography`: Core crypto/X.509 library; audit RSA/EC usage and upgrade OpenSSL for PQC. ECDH (T1_shor_ecc_rsa2048) is broken by Shor's algorithm; schedule migration ahead of horizon. Action: Audit how `pyproject.toml (cryptography)` uses ECDH; replace direct RSA/ECC encryption with ML-KEM (FIPS 203) or hybrid X25519MLKEM768; CNSA 2.0: ML-KEM-1024 or delegate TLS to a PQC-capable proxy."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "pyproject.toml"
+                }
+              }
+            }
+          ],
+          "properties": {
+            "pqaudit:priority": "P2",
+            "pqaudit:effort": "high",
+            "pqaudit:hndl_at_risk": false,
+            "pqaudit:source": "manifest"
+          }
+        }
+      ]
     }
   ]
 }

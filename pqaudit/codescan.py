@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 from .astscan import scan_python_ast
+from .srcmask import comment_style_for, mask_source
 from .inventory import (
     DiscoveryItem,
     SuppressedFinding,
@@ -244,6 +245,59 @@ def is_supported_code_file(path: Path) -> bool:
     return _effective_code_extension(path) in SUPPORTED_CODE_EXTENSIONS
 
 
+def _balanced_args(text: str, open_paren: int) -> str:
+    """Return the argument text of a call, across newlines, or '' if unbalanced."""
+    depth = 0
+    for i in range(open_paren, min(len(text), open_paren + 4000)):
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return text[open_paren + 1 : i]
+    return ""
+
+
+_GO_RSA_CALL = re.compile(r"\brsa\.GenerateKey\s*\(")
+_JS_RSA_CALL = re.compile(r"\bgenerateKeyPair(?:Sync)?\s*\(")
+_MODULUS_LENGTH = re.compile(r"\bmodulusLength\s*:\s*(\d{3,5})\b")
+_TRAILING_INT = re.compile(r",\s*(\d{3,5})\s*,?\s*$")
+
+
+def _rsa_key_bits(ext: str, masked: str, match_start: int) -> int | None:
+    """Extract an RSA modulus size from a call that may span several lines.
+
+    A line-based scan could not see a key size written on its own line, so
+    `rsa.GenerateKey(rand.Reader, 1024)` and a 4096-bit call were reported
+    identically despite one being classically weak.
+    """
+    if ext == ".go":
+        call = _GO_RSA_CALL.search(masked, max(0, match_start - 2))
+    else:
+        call = _JS_RSA_CALL.search(masked, max(0, match_start - 2))
+    if call is None or call.start() > match_start + 2:
+        return None
+    args = _balanced_args(masked, call.end() - 1)
+    if not args:
+        return None
+    found = _MODULUS_LENGTH.search(args)
+    if found:
+        return int(found.group(1))
+    tail = _TRAILING_INT.search(args.strip())
+    if tail:
+        return int(tail.group(1))
+    return None
+
+
+def _with_key_bits(detail: str, bits: int | None) -> str:
+    """Annotate a detail string the way the Python AST scanner does."""
+    if bits is None:
+        return detail
+    if bits < 2048:
+        return f"{detail} (RSA-{bits}; classically weak < 2048 bits)"
+    return f"{detail} (RSA-{bits})"
+
+
 def scan_source_text(
     path: Path,
     text: str,
@@ -261,17 +315,31 @@ def scan_source_text(
     if not active_rules:
         return []
 
+    # Match against text with comments and data strings blanked, so a primitive
+    # named in a changelog comment or a documentation string is not a finding.
+    # Offsets and line numbers are preserved, and suppression directives are
+    # read from the original line because they live inside comments.
+    masked = mask_source(text, comment_style_for(path))
+    masked_lines = masked.splitlines()
+    line_offsets: list[int] = []
+    pos = 0
+    for ml in masked_lines:
+        line_offsets.append(pos)
+        pos += len(ml) + 1
+
     items: list[DiscoveryItem] = []
     seen_per_line: set[tuple[int, str]] = set()
     for line_no, raw_line in enumerate(text.splitlines(), start=1):
-        stripped = raw_line.strip()
+        masked_line = masked_lines[line_no - 1] if line_no <= len(masked_lines) else ""
+        stripped = masked_line.strip()
         if not stripped or stripped.startswith(("#", "//", "/*", "*")):
             continue
         if "re.compile(" in raw_line:
             continue
         ignore_reason = extract_ignore_reason(raw_line)
         for rule in active_rules:
-            if rule.pattern.search(raw_line):
+            hit = rule.pattern.search(masked_line)
+            if hit:
                 key = (line_no, rule.primitive)
                 if key in seen_per_line:
                     continue
@@ -288,12 +356,18 @@ def scan_source_text(
                             )
                         )
                     continue
+                detail = rule.detail
+                if rule.primitive == "rsa" and ext in (".go", ".js", ".ts", ".mjs", ".cjs", ".jsx", ".tsx"):
+                    detail = _with_key_bits(
+                        detail,
+                        _rsa_key_bits(ext, masked, line_offsets[line_no - 1] + hit.start()),
+                    )
                 items.append(
                     make_discovery(
                         source="code",
                         location=loc,
                         primitive=rule.primitive,
-                        detail=rule.detail,
+                        detail=detail,
                         internet_facing=rule.internet_facing,
                         confidence="medium",
                     )

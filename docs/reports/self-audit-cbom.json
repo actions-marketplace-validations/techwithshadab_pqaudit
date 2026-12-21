@@ -2,28 +2,28 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:8e7053e9-a089-4ea3-abad-4defad7a73fc",
+  "serialNumber": "urn:uuid:a7f07365-884f-4a09-808f-ffc738d88a7e",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-18T19:37:21Z",
+    "timestamp": "2026-12-20T18:03:18Z",
     "tools": {
       "components": [
         {
           "type": "application",
           "name": "pqaudit",
-          "publisher": "PostQuantum Commons",
-          "version": "1.0.2"
+          "publisher": "Shadab Hussain",
+          "version": "1.0.3"
         }
       ]
     },
     "properties": [
       {
         "name": "pqaudit:python_version",
-        "value": "3.12.8"
+        "value": "3.10.12"
       },
       {
         "name": "pqaudit:openssl_version",
-        "value": "OpenSSL 3.0.15 3 Sep 2024"
+        "value": "OpenSSL 3.0.2 15 Mar 2022"
       },
       {
         "name": "pqaudit:data_lifetime_years",
@@ -35,5 +35,55 @@
       }
     ]
   },
-  "components": []
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-1",
+      "name": "ECDH",
+      "description": "Python dependency `cryptography`: Core crypto/X.509 library; audit RSA/EC usage and upgrade OpenSSL for PQC",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        },
+        "oid": "1.2.840.10045.2.1"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pyproject.toml (cryptography)",
+            "additionalContext": "source=manifest"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "P2"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "broken_by_shor"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "high"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "ML-KEM (FIPS 203) or hybrid X25519MLKEM768; CNSA 2.0: ML-KEM-1024"
+        }
+      ]
+    }
+  ]
 }

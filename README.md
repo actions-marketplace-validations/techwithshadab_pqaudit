@@ -2,16 +2,18 @@
 
 **Zero-dependency post-quantum cryptography readiness auditor, Scoring v2 engine, compliance policy gate, config remediator, and AI/MCP security scanner.**
 
-[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg?v=1.0.2)](https://pypi.org/project/pqaudit/)
-[![GitHub Release](https://img.shields.io/github/v/release/techwithshadab/pqaudit.svg?v=1.0.2)](https://github.com/techwithshadab/pqaudit/releases/tag/v1.0.2)
+[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg?v=1.0.5)](https://pypi.org/project/pqaudit/)
+[![GitHub Release](https://img.shields.io/github/v/release/techwithshadab/pqaudit.svg?v=1.0.5)](https://github.com/techwithshadab/pqaudit/releases/latest)
 [![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-pqaudit-10b981.svg?logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit)
-[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg?v=1.0.2)](https://pypi.org/project/pqaudit/)
+[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg?v=1.0.5)](https://pypi.org/project/pqaudit/)
 [![CI](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-MkDocs%20Material-06b6d4.svg)](https://techwithshadab.github.io/pqaudit/)
 [![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
-[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.2)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
+[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.5)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 
-![pqaudit Architecture Overview](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-architecture-overview.jpg)
+![pqaudit Architecture Overview](docs/assets/pqaudit-architecture-overview.png)
+
+![pqaudit in action](docs/assets/pqaudit-terminal-demo.gif)
 
 Discover what cryptography you run, score post-quantum readiness and crypto-agility against NIST FIPS 203/204/205 and NSA CNSA 2.0 standards, enforce compliance policies, and generate config hardening patches in under a second with **Python 3.10+ standard library only**.
 
@@ -24,7 +26,7 @@ Discover what cryptography you run, score post-quantum readiness and crypto-agil
 Most post-quantum migration tooling requires heavy enterprise servers or dozens of third-party dependencies. **pqaudit** runs anywhere with **zero runtime dependencies** and answers three practical questions:
 
 1. **What cryptography am I actually using?** Scans 11 languages + Python AST, 9 manifests + 7 transitive lockfiles + SBOMs, Cloud KMS/CloudFormation/K8s `cert-manager`, 6 server/DB configs, `.jar`/`.whl`/OCI `.tar` archives, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS and SSHv2 `KEXINIT`, bulk CT fleet discovery, offline `.pcap`/`.pcapng`, and AI/Agentic MCP/RAG/NHI stacks.
-2. **How exposed is it?** Classifies 65+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 6 built-in compliance policy packs.
+2. **How exposed is it?** Classifies 65+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 8 built-in compliance policy packs.
 3. **What should I fix first?** Outputs an itemized **Score Waterfall**, **What-If Highest-ROI Quick Wins Simulator**, dry-run/apply config hardening patches (`pqaudit remediate`), org-wide portfolio dashboards (`pqaudit aggregate`), CycloneDX 1.6 CBOM, SARIF 2.1.0, interactive HTML, official GitHub Action, and a built-in MCP server.
 
 ### How It Works
@@ -32,11 +34,29 @@ Most post-quantum migration tooling requires heavy enterprise servers or dozens 
 | Stage | Capability |
 |---|---|
 | **1. Discover** | 11 languages + Python AST, 9 manifests + 7 lockfiles + SBOMs, Cloud KMS/K8s/Archives, 6 server/DB configs, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS & SSHv2, fleet CT discovery, offline PCAP/PCAPNG, and AI/MCP/RAG/NHI stacks |
-| **2. Classify** | 65+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 6 built-in compliance policy packs (`--policy`) |
+| **2. Classify** | 65+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 8 built-in compliance policy packs (`--policy`) |
 | **3. Score v2** | Four orthogonal metrics (`Readiness 0-100 / N/A`, `Crypto-Agility`, `Coverage`, `Maturity L0-L4`), confidence weighting (`usedforsecurity=False` -> `0` pts), usage roles, qubit tiers (`T0`-`T4`), CARAF tiers, Score Waterfall, and What-If Quick Wins |
 | **4. Act & Gate** | Interactive dark-mode HTML, Markdown, CycloneDX 1.6 CBOM, SARIF 2.1.0, SVG badge, `pqaudit remediate` config patches, `pqaudit aggregate` org dashboards, `pqaudit diff` score/maturity deltas, reusable GitHub Action, and MCP server |
 
 ---
+
+## How pqaudit Compares
+
+Post-quantum tooling splits into two camps: things that probe the wire, and things that read your
+code. pqaudit does both from one command with nothing installed.
+
+| | Live TLS / SSH probe | Source + dependency scan | CBOM / SARIF | Install footprint | Works when local OpenSSL < 3.5 |
+|---|---|---|---|---|---|
+| **pqaudit** | TLS, SSH, plus offline PCAP | 11 languages, lockfiles, IaC, certs | CycloneDX 1.6 CBOM + SARIF 2.1.0 | None (stdlib only, `uvx`) | **Yes**, builds its own ClientHello |
+| [pqcscan](https://github.com/anvilsecure/pqcscan) | TLS + SSH, single purpose by design | No | JSON + HTML | Rust binary | N/A (own TLS stack) |
+| [PQCA CBOMkit](https://github.com/PQCA/cbomkit) | No | Yes, deepest Java coverage | CycloneDX CBOM (reference impl.) | docker-compose/Helm + SonarQube + DB | N/A |
+| [testssl.sh](https://testssl.sh) / [sslyze](https://github.com/nabla-c0d3/sslyze) | General TLS posture | No | No | Shell / pip | No, inherits local OpenSSL limits |
+| Cloudflare Radar PQ | Single-host check + macro stats | No | No | Hosted | Hosted |
+
+If you only need the network half, pqcscan is a smaller tool and that is a real advantage. If you
+only need CBOM generation and live on the JVM, CBOMkit is the reference implementation. pqaudit
+exists for the case where you want one command, no install, and one report covering the handshake
+and the codebase together.
 
 ## Installation & Zero-Install Trial
 
@@ -101,8 +121,11 @@ pqaudit audit --path . --data-lifetime 15 --horizon 10
 # Live TLS 1.3 hybrid ML-KEM probe (works even on OpenSSL < 3.5), mail STARTTLS, and SSHv2 KEXINIT (no login)
 pqaudit scan --host cloudflare.com --host smtp://mail.example.com:587 --ssh github.com:22
 
-# Enforce hybrid PQC key exchange in CI (exits 2 if any probed TLS/SSH endpoint lacks ML-KEM/sntrup)
+# Enforce post-quantum key exchange in CI (exits 2 if a probed TLS/SSH endpoint has none)
 pqaudit scan --host cloudflare.com --ssh github.com:22 --require-pq-kex
+
+# Stricter: SSH must offer FIPS 203 ML-KEM, not only sntrup761 (CNSA 2.0, NIST IR 8547)
+pqaudit scan --ssh github.com:22 --require-mlkem
 
 # Generate a board-ready HTML report and SVG readiness badge
 pqaudit audit --path . --format html --output audit.html --badge pqc-badge.svg
@@ -164,7 +187,7 @@ pqaudit mcp
 ```yaml
 repos:
   - repo: https://github.com/techwithshadab/pqaudit
-    rev: v1.0.2
+    rev: v1.0.5
     hooks:
       - id: pqaudit
 ```
@@ -199,7 +222,7 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 
 ## How Scoring v2 Works
 
-![pqaudit Scoring v2 Model](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-scoring-v2-model.jpg)
+![pqaudit Scoring v2 Model](docs/assets/pqaudit-scoring-v2-model.png)
 
 `pqaudit` produces four orthogonal, deterministic metrics (never an opaque black-box score):
 1. **Post-Quantum Readiness Score (`0-100` / `Grade A-F`, or `N/A (Unverified)` when 0 assets are discovered)**: weighted by Mosca's Theorem (`X + Y >= Z`), discovery confidence (`usedforsecurity=False` incurs `0` points), usage role (HNDL confidentiality transit/at-rest vs. long-term signing vs. ephemeral auth), cryptanalytic qubit tier (`T0`-`T4`), and optional CARAF data impact tiers (`pqaudit.toml`).
@@ -207,7 +230,7 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 3. **Audit Coverage (`unverified` / `partial` / `comprehensive`)**: tracks which security planes were verified (code, dependencies, configs/IaC, certs/keys, live transport, AI/agentic).
 4. **PQC Maturity Level (`L0`-`L4`)**: executive milestone ladder from `L0 Unassessed` to `L4 Full Post-Quantum Ready`.
 
-Every report includes a point-by-point **Score Waterfall** and a **"What-If" Highest-ROI Quick Wins Simulator**, plus `--org-profile`, opt-in `--target-type` (`app`, `library`, `protocol`, `infra`, `ai-agent`), `--min-confidence`, and persona views (`--view developer|executive|auditor|agent`).
+Every report includes a point-by-point **Score Waterfall** and a **"What-If" Highest-ROI Quick Wins Simulator**, plus `--org-profile`, opt-in `--target-type` (`app`, `library`, `crypto-library`, `protocol`, `infra`, `ai-agent`, `consensus-bound`), `--min-confidence`, and persona views (`--view developer|executive|auditor|agent`).
 
 ### Step 1: Prioritize Each Finding via Mosca's Theorem (X + Y >= Z)
 
@@ -244,7 +267,7 @@ Full cryptographic assumptions and review notes live in [docs/CRYPTO_METHODOLOGY
 
 ## AI & Agentic Post-Quantum Threat Auditing
 
-![AI & Agentic Post-Quantum Threat Surface](https://raw.githubusercontent.com/techwithshadab/pqaudit/main/docs/assets/pqaudit-ai-agentic-pqc.jpg)
+![AI & Agentic Post-Quantum Threat Surface](docs/assets/pqaudit-ai-agentic-pqc.png)
 
 Run `pqaudit audit --path . --target-type ai-agent --probe-mcp --view agent` to audit remote MCP configs (`mcp.json`), RAG/vector DB clients (Pinecone, Qdrant, Weaviate, Milvus, Chroma, pgvector), model weights/training pipelines, and Non-Human Identities (static service accounts & long-lived RS256/ES256 agent JWTs).
 
@@ -252,7 +275,7 @@ Run `pqaudit audit --path . --target-type ai-agent --probe-mcp --view agent` to 
 
 ## Real-World OSS Benchmark (11 Repositories, Scoring v2)
 
-Audited across 11 flagship organizations and core infrastructure packages in **0.01-3.75 seconds each** (`X = 10y`, `Z = 10y`, `pqaudit v1.0.0`). Full Score Waterfalls, contextual `--target-type` comparisons, and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)**.
+Audited across 11 flagship organizations and core infrastructure packages in **0.09-14.83 seconds each** (`X = 10y`, `Z = 10y`, `pqaudit v1.0.5`). Full Score Waterfalls, contextual `--target-type` comparisons, and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)**.
 
 | Project | Repository | Readiness (`app`) | Contextual (`--target-type`) | Agility | Maturity | P0 | P1 | P2 | OK | Key Scoring v2 Signal |
 |---|---|---:|---|---:|:---:|---:|---:|---:|---:|---|
@@ -280,6 +303,30 @@ Audited across 11 flagship organizations and core infrastructure packages in **0
 - [2026 Open-Source Benchmark Report (11 Flagship and Infrastructure Repositories)](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)
 
 ---
+
+## Supply Chain
+
+You are being asked to run this against your own infrastructure, so here is what
+is actually guaranteed about a release:
+
+- **No third-party runtime dependencies.** Python 3.10+ standard library only, so
+  there is no transitive dependency tree to audit. `pyproject.toml` is the proof.
+- **PyPI Trusted Publishing.** Releases are published by
+  [`.github/workflows/release.yml`](.github/workflows/release.yml) from a tagged
+  commit via OIDC. No long-lived PyPI token exists to be stolen.
+- **Build provenance attestations** are generated with
+  `actions/attest-build-provenance`, so every artifact can be traced back to the
+  workflow run and commit that produced it.
+- **SHA-256 checksums** (`SHA256SUMS.txt`) and a **self-audit CycloneDX CBOM**
+  (`pqaudit-cbom.json`) are attached to every GitHub Release.
+- **The container** is built in CI and published to GHCR from the same tagged
+  commit.
+
+Verify an install:
+
+```bash
+gh attestation verify --owner techwithshadab $(python -c "import pqaudit,pathlib;print(pathlib.Path(pqaudit.__file__).parent)")
+```
 
 ## Community, Governance, and Security
 

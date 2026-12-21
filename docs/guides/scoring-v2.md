@@ -1,6 +1,6 @@
 # Scoring v2 & Risk Model
 
-![pqaudit Scoring v2 Model](../assets/pqaudit-scoring-v2-model.jpg)
+![pqaudit Scoring v2 Model](../assets/pqaudit-scoring-v2-model.svg)
 
 `pqaudit` Scoring v2 synthesizes best practices from **IBM Guardium Quantum Safe (QSRI)**, **Palo Alto Networks**, **NIST NCCoE SP 1800-38**, **FS-ISAC**, **Oxford CARAF**, **Waterloo IQC (Mosca's Theorem)**, **Google Quantum AI (Gidney 2025)**, and **Stanford (Dan Boneh's migration-safety guidance)** into a 100% deterministic, auditable model.
 
@@ -43,6 +43,43 @@
 
 ---
 
+### Test Material Is Not Production Debt
+
+Test suites, fixture corpora and documentation deliberately contain weak and
+expired cryptography, because that is what they exist to exercise. Scoring that
+as production debt is how a project gets punished for testing its own
+cryptography: `pyca/cryptography` scored **0/100 (F)** because 320 of its 331
+findings were test vectors under `cryptography_vectors/`.
+
+Findings in test, fixture, example, benchmark and documentation paths carry the
+`test_fixture` usage role, contribute **zero** deduction, and are disclosed as a
+line in the Score Waterfall rather than silently dropped:
+
+```text
+  0   320 finding(s) in test, fixture or documentation paths   [excluded]
+```
+
+Score them anyway with `--include-test-paths`.
+
+### One Finding, Four Meanings
+
+A primitive a project **provides** is inventory. A primitive it **relies on** is
+debt. Grading both the same way produces numbers nobody can act on, so
+`--target-type` selects the rubric:
+
+| Target type | Example | What a finding means |
+|---|---|---|
+| `app`, `ai-agent` | FastAPI, OpenAI SDK | Call-site hygiene and agility. Everything is debt. |
+| `protocol`, `infra` | Caddy, nginx, rustls | What it negotiates on the wire. |
+| `library` | curl, requests, paramiko | Consumes cryptography; graded normally. |
+| `crypto-library` | pyca/cryptography, CIRCL | **Provides** primitives. Implemented algorithms are inventoried; dependencies and configuration are still scored. |
+| `consensus-bound` | Bitcoin Core, go-ethereum | `secp256k1` and `RIPEMD-160` are network consensus rules, not migration items. Non-consensus cryptography is still scored. |
+
+The distinction is load-bearing. `pyca/cryptography` declares MD5 and SHA-1 OIDs
+so downstream callers can read legacy data, and RFC 5280 mandates SHA-1 for X.509
+key identifiers. Under `--target-type crypto-library` it scores **88/100 (B)**;
+under the application rubric the same repository scores 40/100 (D).
+
 ## Explainability: Score Waterfall, What-If Quick Wins & Persona Views
 
 - **Score Waterfall**: every report prints the exact point-by-point deduction/credit ledger.
@@ -60,5 +97,5 @@
 | Flag | Options | Effect |
 |---|---|---|
 | `--org-profile` | `startup`, `smb` *(default)*, `enterprise`, `regulated-fin-health`, `gov-defense` | Calibrates Mosca's default `X`, migration multiplier `Y`, and threat horizon `Z`. |
-| `--target-type` | `app` *(default)*, `library`, `protocol`, `infra`, `ai-agent` | Opt-in context tuning (e.g., fairer code-implementation weighting for PQC-capable crypto libraries; elevated HNDL lifetimes for `ai-agent` model weights and RAG stores). |
+| `--target-type` | `app` *(default)*, `library`, `crypto-library`, `protocol`, `infra`, `ai-agent`, `consensus-bound` | Opt-in context tuning (e.g., fairer code-implementation weighting for PQC-capable crypto libraries; elevated HNDL lifetimes for `ai-agent` model weights and RAG stores). |
 | `--min-confidence` | `high`, `medium`, `low` | Filter scoring and CI gating to higher-confidence findings. |

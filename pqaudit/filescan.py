@@ -33,6 +33,22 @@ _SKIP_DIRS: frozenset[str] = frozenset({
     "dist",
     "build",
     "target",
+    # Generated output. A docs build embeds the prose of the documentation,
+    # including the insecure examples a security project documents on purpose,
+    # so scanning it reports a project's own teaching material as findings.
+    "site",
+    "_site",
+    "_build",
+    ".docusaurus",
+    ".next",
+    ".nuxt",
+    ".svelte-kit",
+    ".angular",
+    "storybook-static",
+    "htmlcov",
+    ".cache",
+    ".parcel-cache",
+    ".turbo",
 })
 
 _MAX_FILE_BYTES = 1_048_576  # 1 MiB safety limit
@@ -562,6 +578,66 @@ def _parse_requirements_txt(path: Path, text: str, base: Path) -> list[Discovery
     return items
 
 
+
+_TOML_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$", re.M)
+_TOML_ARRAY_RE = re.compile(r"^\s*(?:dependencies|[A-Za-z0-9_.-]+)\s*=\s*\[", re.M)
+_TOML_REQUIREMENT_RE = re.compile(r"[\"\']\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
+_TOML_POETRY_KEY_RE = re.compile(r"^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*=", re.M)
+
+
+def _toml_sections(text: str) -> list[tuple[str, str]]:
+    """Split a TOML document into (section name, body) pairs; '' is the preamble."""
+    out: list[tuple[str, str]] = []
+    marks = [(m.start(), m.end(), m.group(1).strip()) for m in _TOML_SECTION_RE.finditer(text)]
+    if not marks or marks[0][0] > 0:
+        out.append(("", text[: marks[0][0]] if marks else text))
+    for i, (_, end, name) in enumerate(marks):
+        stop = marks[i + 1][0] if i + 1 < len(marks) else len(text)
+        out.append((name, text[end:stop]))
+    return out
+
+
+def _balanced_array(body: str, open_at: int) -> str:
+    """Return the text inside the array starting at the '[' index, nesting aware."""
+    depth, i = 0, open_at
+    while i < len(body):
+        if body[i] == "[":
+            depth += 1
+        elif body[i] == "]":
+            depth -= 1
+            if depth == 0:
+                return body[open_at + 1 : i]
+        i += 1
+    return body[open_at + 1 :]
+
+
+def _fallback_pyproject_deps(text: str) -> list[str]:
+    """Extract declared dependencies from pyproject.toml without tomllib.
+
+    Only `[project] dependencies`, every array under
+    `[project.optional-dependencies]`, and the keys of the Poetry dependency
+    tables are considered. Keywords, classifiers, URLs, the description and the
+    author block are not dependency declarations and are ignored.
+    """
+    found: list[str] = []
+    for name, body in _toml_sections(text):
+        if name == "project":
+            for m in re.finditer(r"^\s*dependencies\s*=\s*\[", body, re.M):
+                inner = _balanced_array(body, body.index("[", m.start()))
+                found.extend(_TOML_REQUIREMENT_RE.findall(inner))
+        elif name == "project.optional-dependencies":
+            for m in _TOML_ARRAY_RE.finditer(body):
+                inner = _balanced_array(body, body.index("[", m.start()))
+                found.extend(_TOML_REQUIREMENT_RE.findall(inner))
+        elif name in ("tool.poetry.dependencies", "tool.poetry.dev-dependencies") or (
+            name.startswith("tool.poetry.group.") and name.endswith(".dependencies")
+        ):
+            for key in _TOML_POETRY_KEY_RE.findall(body):
+                if key.lower() != "python":
+                    found.append(key)
+    return found
+
+
 def _parse_pyproject_toml(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
     deps: list[str] = []
     try:
@@ -576,8 +652,12 @@ def _parse_pyproject_toml(path: Path, text: str, base: Path) -> list[DiscoveryIt
         for section in ("dependencies", "dev-dependencies"):
             deps.extend((poetry.get(section, {}) or {}).keys())
     except Exception:
-        # Python 3.10 fallback: match quoted requirement strings
-        deps.extend(re.findall(r'["\']([A-Za-z0-9_.-]+)(?:[\s<>=!~;\[]|["\'])', text))
+        # Python 3.10 has no tomllib. The previous fallback matched every quoted
+        # string in the file, so a project with "cryptography" among its keywords
+        # -- pqaudit itself, for one -- was reported as depending on it, and the
+        # same tree audited differently on 3.10 than on 3.11+. Read only the
+        # regions that actually declare dependencies.
+        deps.extend(_fallback_pyproject_deps(text))
 
     items: list[DiscoveryItem] = []
     rel = _relpath(path, base)

@@ -8,7 +8,7 @@
 | `scan` | Fast cryptographic inventory across local paths, fleet files, CT logs, TLS, and SSH |
 | `classify` | Look up any primitive against 65+ NIST FIPS 203/204/205 and NSA CNSA 2.0 rules |
 | `standards` | Display the living registry of authoritative PQC standards and deadlines |
-| `policies` | List all 6 built-in compliance policy packs |
+| `policies` | List all 8 built-in compliance policy packs |
 | `pcap` | Passively inspect `.pcap` and `.pcapng` captures offline for TLS & SSH handshakes |
 | `remediate` | Generate dry-run (or `--apply`) hardening patches for 6 server/DB configs |
 | `aggregate` | Merge JSON audit reports & CBOMs into an org-wide portfolio dashboard |
@@ -33,15 +33,26 @@ Key flags:
 - `--discover-ct DOMAIN`: Opt-in Certificate Transparency subdomain discovery (`--ct-max-hosts 50`)
 - `--probe-mcp`: Opt-in live TLS hybrid ML-KEM probing for remote `https://` MCP servers in `mcp.json`
 - `--org-profile PROFILE`: Calibrate Mosca's `X`, `Y`, `Z` (`startup`, `smb`, `enterprise`, `regulated-fin-health`, `gov-defense`)
-- `--target-type TYPE`: Opt-in target context (`app`, `library`, `protocol`, `infra`, `ai-agent`; default `app`)
+- `--target-type TYPE`: Opt-in target context (`app`, `library`, `crypto-library`, `protocol`, `infra`, `ai-agent`, `consensus-bound`; default `app`)
+- `--include-test-paths`: Score cryptography in test, fixture, example and documentation paths. Excluded by default
 - `--data-lifetime YEARS` / `--horizon YEARS`: Override Mosca's `X` and `Z`
 - `--policy PACK`: Enforce a compliance pack (`nist-ir-8547`, `cnsa-2.0`, `omb-m-23-02`, `eu-pqc`, `uk-ncsc`, `hyperscaler-2029`)
 - `--min-confidence LEVEL`: Minimum discovery confidence (`high`, `medium`, `low`)
 - `--view VIEW`: Persona output (`developer`, `executive`, `auditor`, `agent`)
 - `--format FORMAT`: `text`, `markdown`, `json`, `cbom`, `sarif`, `html`
 - `--output FILE` / `--badge FILE`: Save rendered report and/or SVG badge
-- `--fail-on LEVEL`: CI exit code `2` on findings at or above `p0`, `p1`, `p2`, or `p3`
+- `--fail-on LEVEL`: CI exit code `2` on findings at or above `p0`, `p1`, `p2`, or `p3`. Case-insensitive, so the `P0` form printed in the report is accepted too
 - `--require-pq-kex`: CI exit code `2` if any live TLS/SSH probe lacks hybrid or pure PQC KEX
+- `--aws-region REGION`: **experimental.** Inventory AWS KMS keys and ACM
+  certificates in that region, read-only. Only `List*` and `Describe*` calls are
+  made; nothing is created, changed or deleted. Credentials are read from
+  `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, and are
+  never stored or logged. Requests are signed with SigV4 implemented on the
+  standard library, so there is still no runtime dependency. Narrow it with
+  `--aws-service kms` or `--aws-service acm`.
+- `--require-mlkem`: stricter form of the above. The SSH side must advertise FIPS 203
+  ML-KEM; `sntrup761x25519-sha512@openssh.com` alone fails the gate, because it is
+  post-quantum but not a NIST standard and satisfies neither CNSA 2.0 nor NIST IR 8547
 - `--no-env`: Skip local Python/OpenSSL environment inspection
 - `--include-tests`: Include test and fixture directories
 

@@ -1,6 +1,6 @@
 # AI & Agentic Post-Quantum Auditing
 
-![AI & Agentic Post-Quantum Threat Surface](../assets/pqaudit-ai-agentic-pqc.jpg)
+![AI & Agentic Post-Quantum Threat Surface](../assets/pqaudit-ai-agentic-pqc.svg)
 
 Modern LLM applications, RAG pipelines, and autonomous agents concentrate high-value intellectual property and machine credentials across four cryptographic surfaces that traditional PQC scanners ignore. `pqaudit` inspects all four out of the box with zero external dependencies (`pqaudit/aiscan.py`).
 

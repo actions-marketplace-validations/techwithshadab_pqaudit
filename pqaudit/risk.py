@@ -85,6 +85,8 @@ class UsageRole(Enum):
     LONG_TERM_SIGNING = "long_term_signing"
     EPHEMERAL_AUTH = "ephemeral_auth"
     NON_SECURITY = "non_security"
+    TEST_FIXTURE = "test_fixture"
+    IMPLEMENTATION = "implementation"
     GENERAL = "general"
 
 
@@ -179,7 +181,15 @@ ORG_PROFILES: dict[str, OrgProfile] = {
     ),
 }
 
-TARGET_TYPES: tuple[str, ...] = ("app", "library", "protocol", "infra", "ai-agent")
+TARGET_TYPES: tuple[str, ...] = (
+    "app",
+    "library",
+    "protocol",
+    "infra",
+    "ai-agent",
+    "crypto-library",
+    "consensus-bound",
+)
 
 _CONFIDENCE_WEIGHTS: dict[str, float] = {
     "high": 1.0,
@@ -209,6 +219,50 @@ _PQC_PRIMITIVE_MARKERS: tuple[str, ...] = (
 )
 
 _UNSAFE_DRAFT_PQC_RE = re.compile(r"(?i)\b(kyber512|kyber-512|draft00|sike|sidh|rainbow)\b")
+
+# Primitives fixed by a public blockchain's consensus rules. A single project
+# cannot migrate these without network-wide agreement, so grading them against a
+# migration deadline produces a number nobody can act on. They are inventoried
+# and reported, never deducted.
+_CONSENSUS_PRIMITIVE_RE = re.compile(
+    r"(?i)\b(secp256k1|ecdsa|ripemd-?160|keccak|sha3|sha-?256|sha-?2)\b"
+)
+
+# Test suites, fixture corpora and documentation deliberately contain weak and
+# expired cryptography: that is what they are for. A test certificate signed with
+# MD5 is not production debt, and scoring it as such destroys the score of any
+# project that tests its own cryptography. pyca/cryptography scored 0/100 because
+# 320 of its 331 findings were test vectors.
+# Categories a cryptographic library exists to implement on behalf of callers.
+# `crypto-library` means the project *provides* primitives (pyca/cryptography,
+# CIRCL, rustls); plain `library` means it *consumes* them (curl, requests), and
+# those are scored normally.
+_LIBRARY_IMPLEMENTATION_CATEGORIES = (
+    Category.KEY_EXCHANGE,
+    Category.SIGNATURE,
+    Category.ASYMMETRIC,
+    Category.SYMMETRIC,
+    Category.HASH,
+)
+
+_TEST_PATH_RE = re.compile(
+    r"(?i)(^|[/\\])("
+    r"tests?|testing|test[_-]?data|_?vectors?|[a-z0-9_]*_vectors|fixtures?|"
+    r"mocks?|examples?|samples?|benchmarks?|docs?|documentation|spec|specs"
+    r")([/\\]|$)"
+)
+
+
+def is_test_fixture_path(location: str) -> bool:
+    """True when a finding's path looks like test, fixture or documentation material."""
+    path = location.split(":", 1)[0].replace("\\", "/")
+    if _TEST_PATH_RE.search(path):
+        return True
+    name = path.rsplit("/", 1)[-1].lower()
+    stem = name.rsplit(".", 1)[0]
+    return name.startswith(("test_", "test-", "conftest")) or stem.endswith(
+        ("_test", "-test", "_spec", ".spec", "_tests")
+    )
 _PQC_SIG_MARKERS: tuple[str, ...] = ("ML-DSA", "SLH-DSA", "LMS", "XMSS", "FN-DSA")
 _PQC_KEM_MARKERS: tuple[str, ...] = ("ML-KEM", "X25519MLKEM", "HQC", "Classic McEliece", "FrodoKEM")
 _EPHEMERAL_JWT_RE = re.compile(r"(?i)\b(jsonwebtoken|pyjwt|jose|jwt\.|rs256|es256|ps256)\b")
@@ -451,13 +505,30 @@ def _estimate_effort(item: DiscoveryItem) -> Effort:
     return Effort.MEDIUM
 
 
-def _infer_usage_role(item: DiscoveryItem, target_type: str = "app") -> UsageRole:
+def _infer_usage_role(
+    item: DiscoveryItem, target_type: str = "app", *, include_test_paths: bool = False
+) -> UsageRole:
     detail_low = item.detail.lower()
     loc_low = item.location.lower()
     cat = item.finding.category
 
     if item.confidence == "non_security" or "usedforsecurity=false" in detail_low:
         return UsageRole.NON_SECURITY
+
+    if not include_test_paths and is_test_fixture_path(item.location):
+        return UsageRole.TEST_FIXTURE
+
+    # Class-specific rubrics. A primitive that a project *provides* is inventory;
+    # a primitive a project *relies on* is debt. Scoring both the same way is what
+    # produces a 0/100 for a general-purpose crypto library whose entire job is to
+    # implement legacy algorithms for downstream callers.
+    if item.source in ("code", "archive"):
+        if target_type == "crypto-library" and cat in _LIBRARY_IMPLEMENTATION_CATEGORIES:
+            return UsageRole.IMPLEMENTATION
+        if target_type == "consensus-bound" and _CONSENSUS_PRIMITIVE_RE.search(
+            f"{item.primitive} {item.finding.primitive}"
+        ):
+            return UsageRole.IMPLEMENTATION
 
     if item.source == "ai_mcp":
         return UsageRole.CONFIDENTIALITY_TRANSIT
@@ -666,6 +737,7 @@ def assess_item(
     data_tier: DataTier | str = DataTier.STANDARD,
     usage_role: UsageRole | str | None = None,
     migration_years_override: float | None = None,
+    include_test_paths: bool = False,
 ) -> RemediationItem:
     """Apply Scoring v2 (Mosca timing + CARAF impact + confidence + usage role + qubit tier)."""
     finding = item.finding
@@ -675,7 +747,10 @@ def assess_item(
     role = (
         usage_role
         if isinstance(usage_role, UsageRole)
-        else (resolve_usage_role(usage_role) or _infer_usage_role(item, target_type=ttype))
+        else (
+            resolve_usage_role(usage_role)
+            or _infer_usage_role(item, target_type=ttype, include_test_paths=include_test_paths)
+        )
     )
     qtier = _infer_qubit_tier(item)
     effort = _estimate_effort(item)
@@ -687,6 +762,46 @@ def assess_item(
         if dtier is DataTier.STANDARD:
             dtier = DataTier.CONFIDENTIAL
 
+    if role is UsageRole.TEST_FIXTURE:
+        return RemediationItem(
+            item=item,
+            priority=Priority.OK,
+            effort=Effort.NONE,
+            hndl_at_risk=False,
+            next_step=_suggest_next_step(item, role),
+            reason=(
+                f"{finding.primitive} found in test, fixture or documentation material "
+                f"(`{item.location.split(':', 1)[0]}`); not production cryptography, "
+                "0 score deduction. Re-run with --include-test-paths to score it."
+            ),
+            usage_role=role,
+            qubit_tier=qtier,
+            data_tier=dtier,
+            confidence_weight=0.0,
+            caraf_treatment="Accept / Test Material",
+        )
+
+    if role is UsageRole.IMPLEMENTATION:
+        provided = _is_pqc_primitive(finding.primitive)
+        return RemediationItem(
+            item=item,
+            priority=Priority.OK,
+            effort=Effort.NONE,
+            hndl_at_risk=False,
+            next_step=_suggest_next_step(item, role),
+            reason=(
+                f"{finding.primitive} is implemented or mandated by this project rather than "
+                f"relied upon as a security control"
+                + (" (post-quantum capability)" if provided else "")
+                + "; inventoried with 0 score deduction."
+            ),
+            usage_role=role,
+            qubit_tier=qtier,
+            data_tier=dtier,
+            confidence_weight=0.0,
+            caraf_treatment="Accept / Implementation Inventory",
+        )
+
     # Confidence weighting: non_security / usedforsecurity=False yields 0 risk weight
     if role is UsageRole.NON_SECURITY:
         conf_weight = 0.0
@@ -696,7 +811,11 @@ def assess_item(
             effort=Effort.NONE,
             hndl_at_risk=False,
             next_step=_suggest_next_step(item, role),
-            reason=f"{finding.primitive} explicitly marked non-security (`usedforsecurity=False`); 0 score deduction.",
+            reason=(
+                f"{finding.primitive} verified non-security "
+                f"({'Git object ID format' if 'git ' in item.detail.lower() else '`usedforsecurity=False`'}); "
+                "0 score deduction."
+            ),
             usage_role=role,
             qubit_tier=qtier,
             data_tier=dtier,
@@ -828,6 +947,7 @@ def build_remediation_plan(
     asset_policy_resolver: Callable[[str], Any] | None = None,
     org_profile: str = "smb",
     target_type: str = "app",
+    include_test_paths: bool = False,
 ) -> tuple[RemediationItem, ...]:
     """Score, deduplicate, and rank discovered items from highest priority to lowest."""
     unique: dict[tuple[str, str, str], DiscoveryItem] = {}
@@ -858,6 +978,7 @@ def build_remediation_plan(
                 quantum_horizon_years=quantum_horizon_years,
                 org_profile=org_profile,
                 target_type=target_type,
+                include_test_paths=include_test_paths,
                 data_tier=dtier,
                 usage_role=urole,
                 migration_years_override=myears,
@@ -888,7 +1009,16 @@ def _compute_coverage(
     *,
     tls_probe_count: int = 0,
     ssh_probe_count: int = 0,
+    paths_scanned: int = 0,
 ) -> CoverageAssessment:
+    """Assess how much of the cryptographic estate was examined.
+
+    Coverage reflects what was *inspected*, not what happened to be broken.
+    Counting only planes that produced findings made a clean codebase look
+    less audited than a careless one: walking a tree inspects its code,
+    dependencies, configuration, keys and AI surfaces whether or not any of
+    them turn out to be weak.
+    """
     planes_found: set[str] = set()
     non_sec = 0
     for entry in plan:
@@ -911,12 +1041,29 @@ def _compute_coverage(
     if tls_probe_count > 0 or ssh_probe_count > 0:
         planes_found.add("live_transport")
 
+    # Walking a path examines every filesystem-resident plane, so they count as
+    # inspected even when they are clean.
+    planes_inspected = set(planes_found)
+    if paths_scanned > 0:
+        planes_inspected.update(
+            {"code", "dependencies", "configs_iac", "certs_keys", "ai_agentic"}
+        )
+    if tls_probe_count > 0 or ssh_probe_count > 0:
+        planes_inspected.add("live_transport")
+
     core_planes = ("code", "dependencies", "configs_iac", "certs_keys", "live_transport")
-    inspected = tuple(p for p in (*core_planes, "ai_agentic") if p in planes_found)
-    missing = tuple(p for p in core_planes if p not in planes_found)
+    inspected = tuple(p for p in (*core_planes, "ai_agentic") if p in planes_inspected)
+    missing = tuple(p for p in core_planes if p not in planes_inspected)
     total_assets = len(plan)
 
-    if total_assets == 0 and tls_probe_count == 0 and ssh_probe_count == 0:
+    # Unverified means nothing was examined, not that nothing was wrong. A tree
+    # that was walked and came back clean is a verified, covered result.
+    if (
+        total_assets == 0
+        and tls_probe_count == 0
+        and ssh_probe_count == 0
+        and paths_scanned == 0
+    ):
         return CoverageAssessment(
             status="unverified",
             verified=False,
@@ -925,19 +1072,33 @@ def _compute_coverage(
             missing_planes=core_planes,
             total_assets=0,
             non_security_count=0,
-            summary="No cryptographic assets discovered; pass --path, --host, --ssh, or --targets-file to verify posture.",
+            summary="Nothing was inspected; pass --path, --host, --ssh, or --targets-file to verify posture.",
         )
 
-    core_hit = sum(1 for p in core_planes if p in planes_found)
-    effective_hit = max(core_hit, len(inspected))
-    pct = min(100, round((effective_hit / len(core_planes)) * 100))
-    if core_hit >= 3 and "live_transport" in planes_found:
+    # Report the core ratio honestly. AI/agentic is a bonus plane and must not
+    # inflate a denominator of five, which previously produced the contradiction
+    # "100% ... 5/5 planes; not verified: live_transport".
+    core_hit = sum(1 for p in core_planes if p in planes_inspected)
+    pct = round((core_hit / len(core_planes)) * 100)
+    bonus = " plus AI/agentic surfaces" if "ai_agentic" in planes_inspected else ""
+    if core_hit == len(core_planes):
         status = "comprehensive"
-        summary = f"Comprehensive coverage ({core_hit}/{len(core_planes)} core planes including live transport)."
+        summary = (
+            f"Comprehensive coverage (all {len(core_planes)} core planes inspected{bonus})."
+        )
+    elif core_hit >= 3 and "live_transport" in planes_inspected:
+        status = "comprehensive"
+        summary = (
+            f"Comprehensive coverage ({core_hit}/{len(core_planes)} core planes "
+            f"including live transport{bonus})."
+        )
     else:
         status = "partial"
         missing_txt = ", ".join(missing[:3])
-        summary = f"Partial coverage ({effective_hit}/{len(core_planes)} planes; not verified: {missing_txt})."
+        summary = (
+            f"Partial coverage ({core_hit}/{len(core_planes)} core planes inspected{bonus}; "
+            f"not inspected: {missing_txt})."
+        )
 
     return CoverageAssessment(
         status=status,
@@ -963,6 +1124,17 @@ def _compute_maturity(
             label="Unassessed",
             next_level="L1",
             next_milestone_action="Run pqaudit across source code, configs, and live TLS/SSH endpoints to build a baseline CBOM.",
+        )
+
+    # Inspecting a tree thoroughly and finding no cryptography is not maturity.
+    # Without an inventory there is nothing to be mature about, so coverage
+    # alone must not advance the level.
+    if not plan:
+        return MaturityAssessment(
+            level="L0",
+            label="No cryptography discovered",
+            next_level="L1",
+            next_milestone_action="No cryptographic assets were found in the inspected scope. Widen it with --path, --host or --ssh, or confirm this component genuinely uses no cryptography.",
         )
 
     p0_count = sum(1 for e in plan if e.priority is Priority.P0)
@@ -1040,6 +1212,36 @@ def _score_plan_core(
             ),
         )
 
+    impl_entries = [e for e in plan if e.usage_role is UsageRole.IMPLEMENTATION]
+    actionable = [e for e in plan if e.priority is not Priority.OK]
+    if impl_entries and not actionable and target_type in ("crypto-library", "consensus-bound"):
+        label = (
+            "consensus-bound inventory"
+            if target_type == "consensus-bound"
+            else "library implementation inventory"
+        )
+        reason = (
+            "Primitives are fixed by network consensus and cannot be migrated unilaterally"
+            if target_type == "consensus-bound"
+            else "A cryptographic library implements legacy algorithms for downstream callers"
+        )
+        return (
+            None,
+            "N/A",
+            (
+                ScoreWaterfallStep(
+                    label=f"Unscored ({label})",
+                    delta=0,
+                    category="info",
+                    detail=(
+                        f"{len(impl_entries)} primitive(s) inventoried as implementation rather "
+                        f"than debt. {reason}, so a readiness grade would not be actionable. "
+                        "Assess PQC provision and crypto-agility instead."
+                    ),
+                ),
+            ),
+        )
+
     has_pqc_ok = any(
         e.priority is Priority.OK
         and _is_pqc_primitive(e.item.finding.primitive)
@@ -1051,9 +1253,13 @@ def _score_plan_core(
     # Group actionable items by (priority, primitive) to compute confidence & CARAF impact weights
     grouped: dict[tuple[Priority, str], list[RemediationItem]] = {}
     non_sec_entries: list[RemediationItem] = []
+    test_entries: list[RemediationItem] = []
     p0_p1_total = 0
 
     for entry in plan:
+        if entry.usage_role is UsageRole.TEST_FIXTURE:
+            test_entries.append(entry)
+            continue
         if entry.usage_role is UsageRole.NON_SECURITY:
             non_sec_entries.append(entry)
             continue
@@ -1143,6 +1349,18 @@ def _score_plan_core(
             )
         )
 
+    if test_entries:
+        waterfall.append(
+            ScoreWaterfallStep(
+                label="Test material excluded",
+                delta=0,
+                category="info",
+                detail=(
+                    f"{len(test_entries)} finding(s) in test, fixture or documentation paths "
+                    "(0 deduction; --include-test-paths to score them)"
+                ),
+            )
+        )
     if non_sec_entries:
         waterfall.append(
             ScoreWaterfallStep(
@@ -1256,6 +1474,7 @@ def compute_readiness_assessment(
     agility_score: int | None = None,
     tls_probe_count: int = 0,
     ssh_probe_count: int = 0,
+    paths_scanned: int = 0,
 ) -> ReadinessAssessment:
     """Compute complete Scoring v2 assessment (score, waterfall, quick wins, coverage, maturity)."""
     score, grade, waterfall = _score_plan_core(plan, target_type=target_type)
@@ -1263,6 +1482,7 @@ def compute_readiness_assessment(
         plan,
         tls_probe_count=tls_probe_count,
         ssh_probe_count=ssh_probe_count,
+        paths_scanned=paths_scanned,
     )
     maturity = _compute_maturity(plan, coverage, agility_score=agility_score)
     quick_wins = compute_what_if_quick_wins(plan, target_type=target_type)

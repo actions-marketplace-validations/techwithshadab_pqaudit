@@ -1,7 +1,280 @@
 # Changelog
 
-All notable changes to **`pqaudit`** (PostQuantum Commons) are documented here.
+All notable changes to **`pqaudit`** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.5] - 2026-12-20
+
+### Fixed
+- **`pyproject.toml` dependencies were parsed differently on Python 3.10.**
+  `tomllib` arrived in 3.11; the 3.10 fallback matched every quoted string in the
+  file, so keywords, trove classifiers, URLs, the licence, the README filename and
+  the author's name were all read as declared dependencies. pqaudit's own manifest
+  produced 41 of them, one being `cryptography` -- so the zero-dependency tool
+  reported itself as depending on a crypto library, and the same repository scored
+  differently depending on which interpreter audited it. CI runs the self-audit on
+  3.12, where the real parser is used, which is why this survived. The fallback now
+  reads only `[project] dependencies`, the arrays under
+  `[project.optional-dependencies]`, and the Poetry dependency tables including
+  groups. A parity test asserts the two paths agree wherever `tomllib` exists.
+
+  One consequence is worth stating plainly: that false positive was the only
+  finding left in this repository, so pqaudit's own default-scope audit now
+  reports no cryptographic assets rather than a score. With test fixtures
+  included (`--scan-tests`) it is 100/100 (A) over 14 verified-clean assets.
+- **`--fail-on` now accepts the casing the tool itself prints.** Severities are
+  reported as `P0` everywhere (`Summary: P0=3`, `[P0 (Immediate)]`), but the gate
+  accepted only lowercase, so `--fail-on P0` -- copied straight off the screen --
+  exited with an argparse error. In CI that reads as a broken pipeline rather than
+  a failed gate. All four subcommands carrying the flag are fixed: `audit`,
+  `diff`, `pcap` and `aggregate`. Invalid levels are still rejected.
+- **The leaderboard page credited `pqaudit v1.0.3`** after 1.0.4 shipped, because
+  the committed page is generated and was not regenerated at release.
+- **Indentation was dropped from the rendered terminal demo.** The SVG relied on
+  `xml:space="preserve"`, which several rasterisers ignore, flattening the score
+  waterfall and the nested `Detail:`/`Action:` lines to the left margin. Leading
+  whitespace is now an explicit `x` offset, so the asset renders correctly
+  everywhere rather than only in renderers that honour the attribute.
+
+### Changed
+- **The README demo is a real captured run and no longer names a version.** It
+  had silently fallen behind twice; omitting the banner line makes it correct at
+  every release instead of needing regeneration at each one.
+- **The leaderboard no longer describes itself as refreshed every Monday.** The
+  schedule moved to daily for the launch window; the page, the workflow name and
+  its pull-request text said otherwise.
+
+### Added
+- **A staleness guard for generated artifacts** (`tests/test_generated_assets_not_stale.py`).
+  Three shipped artifacts went stale at a release boundary -- the terminal demo,
+  the leaderboard page and the floating `v1` tag -- and each was caught by eye
+  after merge. The leaderboard page is now checked against `pqaudit.__version__`
+  in CI, with the regeneration command in the failure message.
+- **A supply-chain section in `SECURITY.md`** covering Trusted Publishing, build
+  provenance attestations with the `gh attestation verify` command, SHA-256
+  checksums, the self-audit CBOM shipped with each release, and how to confirm
+  the zero-dependency claim from a clean environment rather than from the repo.
+
+## [1.0.4] - 2026-12-20
+
+### Added (AWS control-plane inventory, experimental)
+- **`--aws-region` inventories AWS KMS keys and ACM certificates**, read-only.
+  Keys and certificates managed by a cloud provider never appear in source or
+  configuration, so a repository scan cannot see them. Only `List*` and
+  `Describe*` calls are made. AWS-managed KMS keys are skipped, because a
+  customer cannot rotate them. Weak ACM material is classified through the same
+  path as everything else, so an `RSA_1024` certificate or a `SHA1WITHRSA`
+  signature escalates to P0.
+- **SigV4 request signing on the standard library** (`pqaudit/awssig.py`), so
+  reaching an AWS API adds no runtime dependency. It is verified against AWS's
+  published test vectors: the documented signing-key derivation and the
+  `get-vanilla` case from the SigV4 test suite.
+- Marked **experimental**: the module is unit-tested against recorded API
+  responses, including pagination, HTTP errors, malformed responses and a test
+  asserting no mutating call is ever issued, but it has not been exercised
+  against a live AWS account.
+
+### Added (Go and TypeScript precision)
+- **Comments and documentation strings are no longer findings.** Non-Python
+  source was matched line by line, with comments recognised only at the start of
+  a line, so `/* we removed "crypto/md5" last year */` was reported as a real
+  import and `const note = 'never call createHash("sha1")'` as a real call. A
+  new `pqaudit/srcmask.py` blanks comments and data strings while preserving
+  every byte offset, so rules and reported line numbers are unchanged, and
+  `pqaudit: ignore` directives are still read from the original line. In
+  configuration formats (`.tf`, `.yml`) an assigned string is the configuration
+  itself and is never masked.
+- **RSA key sizes are extracted for Go and TypeScript**, including calls spanning
+  several lines, which a line-based scan could not see. `rsa.GenerateKey(rand.Reader,
+  1024)` and `{ modulusLength: 1024 }` now carry the same `classically weak < 2048
+  bits` marker the Python AST scanner emits, so they escalate to P0 while a
+  4096-bit key does not. Previously both sizes produced an identical finding.
+
+### Fixed (scanner hygiene)
+- **Generated output is no longer scanned.** A documentation build embeds the
+  prose of the docs, including the insecure examples a security project
+  documents on purpose, so scanning it reported pqaudit's own teaching material
+  as production findings. Auditing this repository scored **58/100 (D)** with a
+  P0 from `site/search/search_index.json`, against **90/100 (A)** for the same
+  tree without build output. `site`, `_site`, `_build`, `.docusaurus`, `.next`,
+  `.nuxt`, `.svelte-kit`, `.angular`, `storybook-static`, `htmlcov`, `.cache`,
+  `.parcel-cache` and `.turbo` join the skip list.
+- **Coverage now counts what was inspected, not what was broken.** Planes were
+  credited only when they produced findings, so a clean codebase reported lower
+  coverage than a careless one: this repository's own source read as
+  `Partial (20%) - 1/5 planes; not verified: code` despite the code plane being
+  scanned in full. Walking a path now marks its filesystem planes inspected, and
+  live transport still requires an actual probe.
+- **Coverage percentages no longer contradict the plane list.** The AI/agentic
+  plane could inflate a five-plane denominator, producing
+  `Partial (100%) ... 5/5 planes; not verified: live_transport`.
+- **Maturity requires an inventory.** With coverage no longer gated on findings,
+  an empty directory would otherwise have climbed to L2. Finding no cryptography
+  is not maturity, so it reports L0 with `No cryptography discovered`.
+- **`--scan-tests` and `--score-tests`** replace `--include-tests` and
+  `--include-test-paths`, which differed by one word and one meaning: one
+  decides whether test paths are walked, the other whether what is found there
+  counts against the score. The old spellings still work.
+
+### Fixed
+- **The floating `v1` tag now follows each release.** It still pointed at the
+  1.0.2-era commit, so workflows using the documented
+  `uses: techwithshadab/pqaudit@v1` ran code affected by
+  [GHSA-3v92-jxw9-9cfw](https://github.com/techwithshadab/pqaudit/security/advisories/GHSA-3v92-jxw9-9cfw)
+  even after 1.0.3 shipped. The release workflow now moves the major tag to each
+  published release, and the pinned `rev:` in the pre-commit examples is current.
+
+### Changed
+- **Dropped the "PostQuantum Commons" project-vehicle name.** It no longer appears
+  in CLI output, reports, documentation, the Docker label, the GitHub Action
+  manifest or the Code of Conduct. Human-readable output now carries the tool and
+  version only; the machine-readable `organization` field in JSON reports, the CBOM
+  `publisher` and the `pqaudit.ORGANIZATION` constant are set to `Shadab Hussain`,
+  and the published JSON schema's `const` is updated to match. The SARIF tool name
+  is now plain `pqaudit`.
+
+## [1.0.3] - 2026-12-20
+
+### Fixed (security)
+
+See [SECURITY.md](SECURITY.md#security-advisories) for the advisory covering the
+two remediation defects below, which affect 1.0.0 through 1.0.2.
+
+- **`remediate --apply` no longer rewrites source and documentation files.** The
+  config-format detector sniffed file content for directives such as `Ciphers`
+  or `ssl_protocols` without checking the file could be a config, so a Python
+  module, Markdown page or JSON file that merely mentioned one was rewritten as
+  a server config. An OpenSSH match appended a `KexAlgorithms` line to the end
+  of the file, leaving a Python module with a `SyntaxError`; `pqaudit remediate
+  . --apply` on an ordinary repository was enough to trigger it. Content
+  sniffing is now confined to names that could plausibly be configs, while
+  `sshd_config`, `nginx.conf` and friends are still detected by name.
+- **Configs that are not valid UTF-8 are remediated instead of silently
+  skipped.** The scanner reads with `errors="ignore"` and reported such a file
+  as P0, while remediation read strict UTF-8 and skipped it without a word, so
+  `remediate --apply` left a flagged finding unfixed and said nothing.
+  Remediation now falls back to latin-1, which maps every byte 1:1, so an
+  accented comment is patched and written back byte-for-byte. A UTF-8 BOM is
+  preserved.
+- **Repeated `remediate --apply` runs no longer destroy the backup.** `.bak`
+  files matched the `sshd_config` name check, so a later run patched the backup
+  itself and wrote a fresh `.bak.bak`. After two runs the file a user would
+  restore from held patched content, and the untouched original survived only
+  in a deeper `.bak.bak.bak`. Backups and patch leftovers (`.bak`, `.orig`,
+  `.rej`, `.swp`) are now excluded from remediation entirely.
+- **Backups no longer widen file permissions.** A `0600` config produced a
+  world-readable `0644` backup. The backup now takes the source file's mode.
+- **CRLF line endings are preserved.** Patching a config edited on Windows
+  rewrote every line in the file to LF. The newline convention already on disk
+  is now matched, for both the patched file and its backup.
+- **`remediate --apply` no longer writes outside the scanned tree.** Remediation
+  discovery walked the tree with `rglob` instead of the symlink-skipping walker
+  the other scanners use, so a symlink named `sshd_config` pointing anywhere on
+  the filesystem became a remediation target, and `--apply` wrote through it
+  (along with its `.bak`). Pointing the tool at an untrusted tree, such as a
+  fork's pull request in CI or an extracted archive, therefore allowed a write
+  to an arbitrary path. Symlinks are now skipped during discovery, and
+  `apply_remediation_patches` takes a `root` and validates every target before
+  writing any of them, aborting the whole run on an escaping path. The CLI
+  passes the scanned path as that root.
+- **`aiscan` no longer follows symlinks** when collecting MCP configuration
+  files, so a scanned tree cannot pull in configuration from outside it.
+- **Packet captures are now size-capped.** `scan_pcap_file` read an entire
+  capture into memory with no limit, while every other reader had one
+  (1 MiB per file in `filescan`, 50 MiB in `archivescan`). Captures are
+  routinely multi-gigabyte, so an oversized or hostile file could exhaust
+  memory. The limit is `MAX_PCAP_BYTES` (256 MB) and the error names `editcap`
+  so the capture can be sliced.
+
+### Fixed (correctness)
+- **`--require-pq-kex` accepted hosts with no ML-KEM.** The CI gate, exposed as
+  the GitHub Action's `require-pq-kex` input, passed any post-quantum KEX,
+  so a host offering only `sntrup761x25519-sha512@openssh.com` satisfied a gate
+  teams read as FIPS readiness. sntrup761 is genuinely post-quantum but is not a
+  NIST standard, so it satisfies neither CNSA 2.0 nor NIST IR 8547. The lenient
+  behaviour is unchanged for back-compatibility; the new `--require-mlkem` flag
+  on `scan`, `audit` and `pcap` demands FIPS 203 ML-KEM specifically.
+- **Captured SSH flows separate the families too.** `PcapSSHFlow` gained
+  `mlkem_kex_supported`, `mlkem_kex_algorithms` and `pq_kex_family`, matching the
+  live prober, and `pcap --require-mlkem` gates on them.
+- **The leaderboard no longer labels sntrup761 and ML-KEM identically.** Hosts
+  are reported as **ML-KEM Ready** (FIPS 203) or *Post-Quantum, non-NIST*, with a
+  Standard column. The renderer derives the family from the recorded algorithm
+  names rather than a stored flag, so rows captured before the field existed are
+  classified correctly instead of being mislabelled.
+
+### Fixed (scoring accuracy)
+- **Test fixtures are no longer scored as production debt.** Test suites, fixture
+  corpora and documentation deliberately contain weak and expired cryptography,
+  because that is what they exist to exercise. `codescan` already skipped `tests/`
+  directories, but certificate and SSH-key discovery did not, so a repository that
+  tests its own cryptography was penalised for its test vectors.
+  `pyca/cryptography` scored **0/100 (F)** because 320 of its 331 findings were test
+  vectors under `cryptography_vectors/`. Findings in test, fixture, example,
+  benchmark and documentation paths now carry a `test_fixture` usage role with zero
+  deduction, disclosed as a line in the Score Waterfall. `--include-test-paths`
+  restores the old behaviour.
+
+### Added (class rubrics)
+- **`crypto-library` target type.** A project that *provides* primitives is not the
+  same as one that *consumes* them. `pyca/cryptography` declares MD5 and SHA-1 OIDs
+  so downstream callers can read legacy data, and RFC 5280 mandates SHA-1 for X.509
+  key identifiers; grading that as migration debt produces a number nobody can act
+  on. Implementation findings are inventoried while dependencies and configuration
+  are still scored. Plain `library` is unchanged, so `curl` and `requests` continue
+  to be graded on what they rely on.
+- **`consensus-bound` target type** for public chains, where `secp256k1` and
+  `RIPEMD-160` are network consensus rules rather than choices a single repository
+  can change. Non-consensus cryptography in those repositories is still scored.
+- **`--include-test-paths`** flag on `pqaudit audit`.
+
+### Changed
+- The leaderboard now groups projects by class and ranks **within** a class rather
+  than pooling protocol implementations, libraries, applications and chains into one
+  ranking, and excludes pqaudit's own self-audit from the ranked tables.
+- `scripts/update_leaderboard.py` gained `--render-only` to rebuild the page from
+  the existing dataset with no network access.
+
+Net effect on the published leaderboard: `pyca/cryptography` 0/F to 88/B,
+`anthropics/anthropic-sdk-python` 60/C to 85/B, `bitcoin/bitcoin` 62/C to 75/B.
+
+### Fixed
+- **SSH post-quantum KEX families are no longer conflated.** Any KEX name containing
+  `mlkem`, `sntrup` or `kyber` was previously reported as the primitive
+  `x25519mlkem768`. A server advertising only `sntrup761x25519-sha512@openssh.com`
+  was therefore recorded as offering FIPS 203 ML-KEM and **passed the CNSA 2.0 gate**,
+  which requires ML-KEM. Probes now distinguish `ml-kem`, `sntrup` and `kyber-draft`,
+  expose `mlkem_kex_supported` / `mlkem_kex_algorithms` / `pq_kex_family`, and record
+  the concrete advertised hybrid in the CBOM.
+- **`usedforsecurity=False` zero-deduction is now driven by the confidence field.**
+  The risk engine keyed on `confidence == "non_security"`, which no scanner ever
+  emitted; the AST scanner emitted `"low"`. The documented behaviour worked only
+  through a substring match on display text, so rewording a message would have
+  silently restored full deductions. The AST scanner now emits `non_security`.
+- **SHA-1 over a Git object header no longer costs score.** Git addresses objects by
+  the SHA-1 of a `<type> <size>\0` header, which is a format requirement rather than
+  a security control. Detection is evidence-based: the literal header must be present
+  in the hashed expression or its enclosing function. A Git object store fixture
+  scored 75/B before this change and 100/A after.
+
+### Added
+- **`eo-14412` policy pack**: US Executive Order 14412 (2026-06-22) accelerated federal
+  migration, scheduled against NIST IR 8547 (HVA key establishment 2030-12-31,
+  signatures 2031-12-31). Requires FIPS 203 ML-KEM on probed TLS and SSH endpoints.
+- **`omb-m-26-15` policy pack**: OMB M-26-15 (2026-06-24), which operationalises
+  EO 14412 and supersedes the 2022 inventory-only posture of M-23-02. Treats unknown
+  cryptography as an inventory gap, since a complete inventory is a required element
+  of the agency migration plan.
+- CNSA 2.0 and EO 14412 now require ML-KEM specifically on live endpoints;
+  `hyperscaler-2029` continues to accept any hybrid post-quantum key agreement.
+- Aliases: `eo`, `14412`, `federal` to `eo-14412`; `m-26-15`, `omb-2026` to
+  `omb-m-26-15`. Bare `omb` now resolves to `omb-m-26-15`; `m-23-02` still resolves
+  to the superseded pack.
+- 12 regression tests covering PQ KEX family separation, the CNSA 2.0 false pass,
+  the non-security confidence contract and Git object ID detection.
+
+### Changed
+- Dataset link label on the leaderboard page no longer implies a second path.
 
 ## [1.0.2] - 2026-12-18
 

@@ -16,13 +16,51 @@ from .inventory import DiscoveryItem, make_discovery
 
 
 _SSH_MSG_KEXINIT = 20
-_PQ_KEX_MARKERS: tuple[str, ...] = ("mlkem", "sntrup", "kyber")
+
+# Post-quantum SSH KEX families, in descending order of standards maturity.
+# These are deliberately NOT interchangeable: only ML-KEM (FIPS 203) is approved
+# under CNSA 2.0 and NIST IR 8547. sntrup761 is genuinely post-quantum but is not
+# a NIST standard, and Kyber round-3 names are pre-standardisation drafts.
+_MLKEM_MARKERS: tuple[str, ...] = ("mlkem", "ml-kem")
+_SNTRUP_MARKERS: tuple[str, ...] = ("sntrup",)
+_KYBER_DRAFT_MARKERS: tuple[str, ...] = ("kyber",)
+
+PQ_KEX_FAMILY_MLKEM = "ml-kem"
+PQ_KEX_FAMILY_SNTRUP = "sntrup"
+PQ_KEX_FAMILY_KYBER_DRAFT = "kyber-draft"
+
+# Strongest family first; used to summarise a server advertising several.
+_PQ_FAMILY_RANK: tuple[str, ...] = (
+    PQ_KEX_FAMILY_MLKEM,
+    PQ_KEX_FAMILY_SNTRUP,
+    PQ_KEX_FAMILY_KYBER_DRAFT,
+)
+
+
+def ssh_kex_pq_family(name: str) -> str | None:
+    """Return the post-quantum family of an SSH KEX algorithm name, or None.
+
+    Returns one of ``ml-kem`` (FIPS 203, standards-approved), ``sntrup``
+    (post-quantum but not NIST-approved), or ``kyber-draft`` (pre-standard).
+    """
+    low = name.lower()
+    if any(marker in low for marker in _MLKEM_MARKERS):
+        return PQ_KEX_FAMILY_MLKEM
+    if any(marker in low for marker in _SNTRUP_MARKERS):
+        return PQ_KEX_FAMILY_SNTRUP
+    if any(marker in low for marker in _KYBER_DRAFT_MARKERS):
+        return PQ_KEX_FAMILY_KYBER_DRAFT
+    return None
 
 
 def is_pq_ssh_kex(name: str) -> bool:
     """Return True if an SSH KEX algorithm name is hybrid or pure post-quantum."""
-    low = name.lower()
-    return any(marker in low for marker in _PQ_KEX_MARKERS)
+    return ssh_kex_pq_family(name) is not None
+
+
+def is_mlkem_ssh_kex(name: str) -> bool:
+    """Return True only for FIPS 203 ML-KEM hybrids (CNSA 2.0 / NIST IR 8547 eligible)."""
+    return ssh_kex_pq_family(name) == PQ_KEX_FAMILY_MLKEM
 
 
 @dataclass(frozen=True)
@@ -36,7 +74,19 @@ class SSHProbeResult:
     macs: tuple[str, ...] = ()
     pq_kex_supported: bool = False
     pq_kex_algorithms: tuple[str, ...] = ()
+    mlkem_kex_algorithms: tuple[str, ...] = ()
+    pq_kex_family: str | None = None
     error: str | None = None
+
+    @property
+    def mlkem_kex_supported(self) -> bool:
+        """True only when a FIPS 203 ML-KEM hybrid KEX is advertised.
+
+        Distinct from :attr:`pq_kex_supported`, which is also True for
+        sntrup761 and pre-standard Kyber names that no NIST or CNSA 2.0
+        policy accepts.
+        """
+        return bool(self.mlkem_kex_algorithms)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -49,6 +99,9 @@ class SSHProbeResult:
             "macs": list(self.macs),
             "pq_kex_supported": self.pq_kex_supported,
             "pq_kex_algorithms": list(self.pq_kex_algorithms),
+            "mlkem_kex_supported": self.mlkem_kex_supported,
+            "mlkem_kex_algorithms": list(self.mlkem_kex_algorithms),
+            "pq_kex_family": self.pq_kex_family,
             "error": self.error,
         }
 
@@ -160,6 +213,9 @@ def probe_ssh_endpoint(
         return SSHProbeResult(host=host, port=port, banner=None, error=str(exc))
 
     pq_kex = tuple(alg for alg in kex if is_pq_ssh_kex(alg))
+    mlkem_kex = tuple(alg for alg in kex if is_mlkem_ssh_kex(alg))
+    families = {ssh_kex_pq_family(alg) for alg in pq_kex}
+    family = next((f for f in _PQ_FAMILY_RANK if f in families), None)
     return SSHProbeResult(
         host=host,
         port=port,
@@ -170,6 +226,8 @@ def probe_ssh_endpoint(
         macs=macs,
         pq_kex_supported=bool(pq_kex),
         pq_kex_algorithms=pq_kex,
+        mlkem_kex_algorithms=mlkem_kex,
+        pq_kex_family=family,
     )
 
 
@@ -177,8 +235,20 @@ def _map_ssh_kex_primitive(alg: str) -> str | None:
     low = alg.lower()
     if low.startswith("ext-info") or low.startswith("kex-strict"):
         return None
-    if "mlkem" in low or "sntrup" in low or "kyber" in low:
-        return "x25519mlkem768"
+    family = ssh_kex_pq_family(low)
+    if family == PQ_KEX_FAMILY_MLKEM:
+        # Preserve the concrete hybrid so the CBOM records what is actually offered.
+        if "x25519" in low:
+            return "mlkem768x25519-sha256" if "768" in low else "x25519mlkem768"
+        if "nistp256" in low or "secp256" in low:
+            return "secp256r1mlkem768"
+        if "nistp384" in low or "secp384" in low:
+            return "secp384r1mlkem1024"
+        return "ml-kem"
+    if family == PQ_KEX_FAMILY_SNTRUP:
+        return "sntrup761x25519-sha512"
+    if family == PQ_KEX_FAMILY_KYBER_DRAFT:
+        return "kyber"
     if "sha1" in low or low.endswith("group1-sha1"):
         return "sha-1"
     if "curve25519" in low:
@@ -265,11 +335,29 @@ def discoveries_from_ssh_probe(probe: SSHProbeResult) -> tuple[DiscoveryItem, ..
 
     # KEX algorithms: highlight hybrid PQC if supported, plus any legacy/classical KEX offered
     if probe.pq_kex_supported:
-        _add(
-            "kex",
-            "x25519mlkem768",
-            f"SSHv2 server advertises hybrid PQC KEX `{', '.join(probe.pq_kex_algorithms)}`{banner_note}",
-        )
+        for alg in probe.pq_kex_algorithms:
+            prim = _map_ssh_kex_primitive(alg)
+            if not prim:
+                continue
+            family = ssh_kex_pq_family(alg)
+            if family == PQ_KEX_FAMILY_MLKEM:
+                note = "FIPS 203 ML-KEM hybrid; CNSA 2.0 and NIST IR 8547 eligible"
+            elif family == PQ_KEX_FAMILY_SNTRUP:
+                note = (
+                    "post-quantum but NOT a NIST standard; does not satisfy CNSA 2.0 "
+                    "or NIST IR 8547, which require ML-KEM"
+                )
+            else:
+                note = "pre-standardisation Kyber draft; not FIPS 203 ML-KEM"
+            _add("kex", prim, f"SSHv2 server advertises PQC KEX `{alg}`{banner_note} ({note})")
+        if not probe.mlkem_kex_supported:
+            _add(
+                "kex",
+                "x25519",
+                f"SSHv2 server advertises no FIPS 203 ML-KEM KEX{banner_note} "
+                f"(only `{', '.join(probe.pq_kex_algorithms)}`; upgrade to OpenSSH 9.9+ "
+                "for mlkem768x25519-sha256)",
+            )
     else:
         for alg in probe.kex_algorithms:
             prim = _map_ssh_kex_primitive(alg)

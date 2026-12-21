@@ -7,9 +7,11 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import sys
+from typing import Any, Sequence
 
 from . import __version__
 from .aiscan import extract_mcp_remote_hosts
+from .awsinventory import AwsInventoryError, collect_aws_inventory
 from .aggregate import (
     aggregate_report_files,
     portfolio_exceeds_fail_threshold,
@@ -66,6 +68,21 @@ from .scan import discover_environment, scan_environment
 from .ssh import SSHProbeResult, discover_ssh_endpoint, parse_ssh_target
 from .standards import render_standards_json, render_standards_text
 from .tls import TLSProbeResult, discover_tls_endpoint, parse_endpoint_target
+
+
+def _pq_kex_gate_fails(
+    args: argparse.Namespace,
+    tls_probes: Sequence[Any],
+    ssh_probes: Sequence[Any],
+) -> bool:
+    """Evaluate the --require-pq-kex / --require-mlkem CI gate.
+
+    --require-mlkem implies the gate and tightens the SSH side to FIPS 203 ML-KEM.
+    """
+    strict = bool(getattr(args, "require_mlkem", False))
+    if not (strict or getattr(args, "require_pq_kex", False)):
+        return False
+    return fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes), require_mlkem=strict)
 
 
 def _probe_endpoints_parallel(
@@ -205,7 +222,7 @@ def _run_scan(args: argparse.Namespace) -> int:
             "ssh_probes": [probe.to_dict() for probe in ssh_probes],
         }
         print(json.dumps(payload, indent=2))
-        if args.require_pq_kex and fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes)):
+        if _pq_kex_gate_fails(args, tls_probes, ssh_probes):
             return 2
         return 0
 
@@ -258,7 +275,7 @@ def _run_scan(args: argparse.Namespace) -> int:
                 f"at {item.location}: {item.detail}"
             )
 
-    if args.require_pq_kex and fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes)):
+    if _pq_kex_gate_fails(args, tls_probes, ssh_probes):
         return 2
     return 0
 
@@ -362,6 +379,18 @@ def _run_audit(args: argparse.Namespace) -> int:
         return 2
     discoveries.extend(net_items)
 
+    if getattr(args, "aws_region", None):
+        try:
+            discoveries.extend(
+                collect_aws_inventory(
+                    args.aws_region,
+                    services=tuple(args.aws_service) if args.aws_service else ("kms", "acm"),
+                )
+            )
+        except AwsInventoryError as exc:
+            print(f"audit: AWS inventory failed: {exc}", file=sys.stderr)
+            return 2
+
     resolver = (
         (lambda loc: cfg.resolve_data_lifetime(loc, default_override=data_lifetime))
         if cfg.assets
@@ -376,6 +405,7 @@ def _run_audit(args: argparse.Namespace) -> int:
         asset_policy_resolver=asset_pol_resolver,
         org_profile=profile.name,
         target_type=target_type,
+        include_test_paths=bool(getattr(args, "include_test_paths", False)),
     )
     if args.min_confidence:
         try:
@@ -448,7 +478,7 @@ def _run_audit(args: argparse.Namespace) -> int:
 
     if exceeds_fail_threshold(plan, fail_on):
         return 2
-    if args.require_pq_kex and fails_pq_kex_policy(tuple(tls_probes), tuple(ssh_probes)):
+    if _pq_kex_gate_fails(args, tls_probes, ssh_probes):
         return 2
     if report.policy_evaluation is not None and not report.policy_evaluation.passed:
         return 2
@@ -625,11 +655,15 @@ def _run_pcap(args: argparse.Namespace) -> int:
 
     if exceeds_fail_threshold(report.plan, args.fail_on):
         return 2
-    if args.require_pq_kex:
+    strict_mlkem = bool(getattr(args, "require_mlkem", False))
+    if args.require_pq_kex or strict_mlkem:
         has_classical_tls = any(
             not f.hybrid_pqc_selected and not f.hybrid_pqc_offered for f in analysis.tls_flows
         )
-        has_classical_ssh = any(not f.pq_kex_supported for f in analysis.ssh_flows)
+        has_classical_ssh = any(
+            not (f.mlkem_kex_supported if strict_mlkem else f.pq_kex_supported)
+            for f in analysis.ssh_flows
+        )
         if has_classical_tls or has_classical_ssh:
             return 2
     if report.policy_evaluation is not None and not report.policy_evaluation.passed:
@@ -690,7 +724,9 @@ def _run_remediate(args: argparse.Namespace) -> int:
 
     applied: tuple[str, ...] = ()
     if args.apply and patches:
-        applied = apply_remediation_patches(patches, backup=not args.no_backup)
+        applied = apply_remediation_patches(
+            patches, backup=not args.no_backup, root=args.path
+        )
 
     if args.format == "json":
         payload = {
@@ -733,7 +769,7 @@ def _run_remediate(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="pqaudit",
-        description="Post-quantum readiness auditing for small organisations (PostQuantum Commons).",
+        description="Post-quantum readiness auditing for small organisations.",
     )
     parser.add_argument("--version", action="version", version=f"pqaudit {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -786,9 +822,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
     )
     s.add_argument(
-        "--include-tests",
+        "--require-mlkem",
         action="store_true",
-        help="Include test/fixture directories and test files when scanning paths",
+        help="Stricter form of --require-pq-kex: SSH must offer FIPS 203 ML-KEM, "
+        "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
+    )
+    s.add_argument(
+        "--scan-tests",
+        "--include-tests",
+        dest="include_tests",
+        action="store_true",
+        help=(
+            "DISCOVERY: walk test and fixture directories too. Off by default. "
+            "Distinct from --score-tests, which decides whether what is found there "
+            "counts against the score."
+        ),
     )
     s.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
     s.add_argument("--format", choices=("text", "json"), default="text", help="Output format")
@@ -851,7 +899,22 @@ def main(argv: list[str] | None = None) -> int:
         "--target-type",
         choices=TARGET_TYPES,
         default=None,
-        help="Opt-in target context mode (app, library, protocol, infra, ai-agent; default: app)",
+        help=(
+            "Opt-in target context mode (app, library, protocol, infra, ai-agent, "
+            "consensus-bound; default: app)"
+        ),
+    )
+    a.add_argument(
+        "--score-tests",
+        "--include-test-paths",
+        dest="include_test_paths",
+        action="store_true",
+        help=(
+            "SCORING: count cryptography found in test, fixture, example and documentation "
+            "paths against the score. Off by default, because test suites deliberately "
+            "contain weak and expired cryptography. Distinct from --scan-tests, which "
+            "decides whether those paths are walked at all."
+        ),
     )
     a.add_argument(
         "--view",
@@ -871,14 +934,41 @@ def main(argv: list[str] | None = None) -> int:
         help="Opt-in live TLS hybrid ML-KEM probing for remote https:// MCP servers found in MCP configs",
     )
     a.add_argument(
+        "--aws-region",
+        metavar="REGION",
+        help=(
+            "EXPERIMENTAL: inventory AWS KMS keys and ACM certificates in this region, "
+            "read-only. Credentials come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY "
+            "(and AWS_SESSION_TOKEN). Only List and Describe calls are made."
+        ),
+    )
+    a.add_argument(
+        "--aws-service",
+        action="append",
+        choices=("kms", "acm"),
+        help="Limit --aws-region to one service. Repeatable. Default: both.",
+    )
+    a.add_argument(
         "--require-pq-kex",
         action="store_true",
         help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
     )
     a.add_argument(
-        "--include-tests",
+        "--require-mlkem",
         action="store_true",
-        help="Include test/fixture directories and test files when scanning paths",
+        help="Stricter form of --require-pq-kex: SSH must offer FIPS 203 ML-KEM, "
+        "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
+    )
+    a.add_argument(
+        "--scan-tests",
+        "--include-tests",
+        dest="include_tests",
+        action="store_true",
+        help=(
+            "DISCOVERY: walk test and fixture directories too. Off by default. "
+            "Distinct from --score-tests, which decides whether what is found there "
+            "counts against the score."
+        ),
     )
     a.add_argument(
         "--no-env",
@@ -912,6 +1002,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--badge", help="Optional path to write a Shields-style readiness SVG badge")
     a.add_argument(
         "--fail-on",
+        type=str.lower,
         choices=("p0", "p1", "p2", "p3"),
         help="Exit with code 2 if any finding meets or exceeds this priority (for CI)",
     )
@@ -993,6 +1084,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     es.add_argument(
         "--fail-on",
+        type=str.lower,
         choices=("p0", "p1", "p2", "p3"),
         help="Exit with code 2 if any finding meets or exceeds this priority (for CI)",
     )
@@ -1027,6 +1119,7 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("--output", help="Optional path to write the PCAP audit report")
     pc.add_argument(
         "--fail-on",
+        type=str.lower,
         choices=("p0", "p1", "p2", "p3"),
         help="Exit with code 2 if any finding meets or exceeds this priority (for CI)",
     )
@@ -1034,6 +1127,11 @@ def main(argv: list[str] | None = None) -> int:
         "--require-pq-kex",
         action="store_true",
         help="Exit with code 2 if any captured TLS or SSH flow lacks hybrid/pure PQC KEX",
+    )
+    pc.add_argument(
+        "--require-mlkem",
+        action="store_true",
+        help="Stricter form of --require-pq-kex: captured SSH flows must offer FIPS 203 ML-KEM",
     )
 
     pol = sub.add_parser(
@@ -1064,6 +1162,7 @@ def main(argv: list[str] | None = None) -> int:
     agg.add_argument("--output", help="Optional path to write the portfolio report")
     agg.add_argument(
         "--fail-on",
+        type=str.lower,
         choices=("p0", "p1", "p2", "p3"),
         help="Exit with code 2 if any aggregated finding meets or exceeds this priority",
     )

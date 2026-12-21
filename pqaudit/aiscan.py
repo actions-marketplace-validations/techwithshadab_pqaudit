@@ -441,7 +441,12 @@ def extract_mcp_remote_hosts(target: str | Path) -> tuple[str, ...]:
     root = Path(target).resolve()
     if not root.exists():
         return ()
-    files = [root] if root.is_file() else sorted(p for p in root.rglob("*.json") if p.is_file())
+    files = (
+        [root]
+        if root.is_file()
+        # Skip symlinks: a scanned tree must not pull in configs from outside it.
+        else sorted(p for p in root.rglob("*.json") if p.is_file() and not p.is_symlink())
+    )
     hosts: dict[str, None] = {}
     for fp in files:
         if any(part in (".git", "node_modules", "__pycache__", ".venv", "venv") for part in fp.parts):
