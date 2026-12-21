@@ -6,7 +6,13 @@ import tempfile
 
 from pqaudit.classify import Exposure
 from pqaudit.filescan import scan_path
-from pqaudit.mcp import handle_mcp_request, serve_mcp_stdio
+from pqaudit.mcp import (
+    MCP_PROTOCOL_VERSION,
+    MCP_TOOLS,
+    SUPPORTED_MCP_PROTOCOL_VERSIONS,
+    handle_mcp_request,
+    serve_mcp_stdio,
+)
 from pqaudit.report import fails_pq_kex_policy
 from pqaudit.ssh import (
     SSHProbeResult,
@@ -248,3 +254,36 @@ def test_mcp_server_jsonrpc_lifecycle_and_tools():
     assert lines[0]["id"] == 10
     assert lines[1]["id"] == 11
     assert lines[1]["result"]["isError"] is False
+
+
+def test_initialize_only_reports_a_protocol_version_it_implements():
+    # The handler used to echo back whatever protocolVersion arrived, so a client
+    # asking for a spec revision this server has never implemented was told the
+    # server spoke it. Echo only known revisions; otherwise state our own.
+    for version in sorted(SUPPORTED_MCP_PROTOCOL_VERSIONS):
+        resp = handle_mcp_request(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": version}}
+        )
+        assert resp["result"]["protocolVersion"] == version
+
+    for unknown in ("1999-01-01", "", None, 7):
+        resp = handle_mcp_request(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": unknown}}
+        )
+        assert resp["result"]["protocolVersion"] == MCP_PROTOCOL_VERSION
+
+    resp = handle_mcp_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert resp["result"]["protocolVersion"] == MCP_PROTOCOL_VERSION
+    assert MCP_PROTOCOL_VERSION in SUPPORTED_MCP_PROTOCOL_VERSIONS
+
+
+def test_every_mcp_tool_and_parameter_carries_a_description():
+    # Undescribed parameters are what dragged enrich_sbom and analyze_pcap to the
+    # bottom of the tool-definition quality ratings: an agent cannot choose a
+    # parameter it has been told nothing about.
+    for tool in MCP_TOOLS:
+        assert tool["description"].strip(), f"{tool['name']} has no description"
+        for param, schema in tool["inputSchema"].get("properties", {}).items():
+            assert schema.get("description", "").strip(), (
+                f"{tool['name']}.{param} has no description"
+            )
