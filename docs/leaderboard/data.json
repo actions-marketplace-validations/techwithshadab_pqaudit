@@ -1,11 +1,24 @@
 {
-  "updated_utc": "2026-12-20 17:24 UTC",
+  "updated_utc": "2026-12-20 23:53 UTC",
   "pqaudit_version": "1.0.5",
   "tls_domains": [
     {
-      "host": "akamai.com",
-      "org": "Akamai",
+      "host": "cloudflare.com",
+      "org": "Cloudflare",
       "sector": "Cloud & CDN",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519MLKEM768",
+      "hybrid_pqc": true,
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cert_key": "ecdsa",
+      "server": "Cloudflare",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "anthropic.com",
+      "org": "Anthropic",
+      "sector": "AI & Developer",
       "tls_version": "TLSv1.3",
       "key_exchange_group": "X25519MLKEM768",
       "hybrid_pqc": true,
@@ -42,9 +55,22 @@
       "error": ""
     },
     {
-      "host": "openai.com",
-      "org": "OpenAI",
-      "sector": "AI & Developer",
+      "host": "google.com",
+      "org": "Google",
+      "sector": "Cloud & CDN",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519MLKEM768",
+      "hybrid_pqc": true,
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cert_key": "ecdsa",
+      "server": "gws",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "akamai.com",
+      "org": "Akamai",
+      "sector": "Cloud & CDN",
       "tls_version": "TLSv1.3",
       "key_exchange_group": "X25519MLKEM768",
       "hybrid_pqc": true,
@@ -55,14 +81,40 @@
       "error": ""
     },
     {
-      "host": "anthropic.com",
-      "org": "Anthropic",
+      "host": "aws.amazon.com",
+      "org": "AWS",
+      "sector": "Cloud & CDN",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519MLKEM768",
+      "hybrid_pqc": true,
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "cert_key": "rsa-2048",
+      "server": "AWS CloudFront",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "github.com",
+      "org": "GitHub",
+      "sector": "AI & Developer",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519",
+      "hybrid_pqc": false,
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "cert_key": "ecdsa",
+      "server": "",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "pypi.org",
+      "org": "PyPI",
       "sector": "AI & Developer",
       "tls_version": "TLSv1.3",
       "key_exchange_group": "X25519MLKEM768",
       "hybrid_pqc": true,
-      "cipher": "TLS_AES_256_GCM_SHA384",
-      "cert_key": "ecdsa",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "cert_key": "rsa-2048",
       "server": "",
       "middlebox_drop": false,
       "error": ""
@@ -81,45 +133,6 @@
       "error": ""
     },
     {
-      "host": "github.com",
-      "org": "GitHub",
-      "sector": "AI & Developer",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519",
-      "hybrid_pqc": false,
-      "cipher": "TLS_AES_128_GCM_SHA256",
-      "cert_key": "ecdsa",
-      "server": "",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
-      "host": "google.com",
-      "org": "Google",
-      "sector": "Cloud & CDN",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519MLKEM768",
-      "hybrid_pqc": true,
-      "cipher": "TLS_AES_256_GCM_SHA384",
-      "cert_key": "ecdsa",
-      "server": "gws",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
-      "host": "crates.io",
-      "org": "crates.io",
-      "sector": "AI & Developer",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519MLKEM768",
-      "hybrid_pqc": true,
-      "cipher": "TLS_AES_128_GCM_SHA256",
-      "cert_key": "rsa-2048",
-      "server": "Heroku",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
       "host": "npmjs.com",
       "org": "npm",
       "sector": "AI & Developer",
@@ -129,6 +142,19 @@
       "cipher": "TLS_AES_256_GCM_SHA384",
       "cert_key": "ecdsa",
       "server": "Cloudflare",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "openai.com",
+      "org": "OpenAI",
+      "sector": "AI & Developer",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519MLKEM768",
+      "hybrid_pqc": true,
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cert_key": "ecdsa",
+      "server": "",
       "middlebox_drop": false,
       "error": ""
     },
@@ -146,19 +172,6 @@
       "error": ""
     },
     {
-      "host": "netlify.com",
-      "org": "Netlify",
-      "sector": "Cloud & CDN",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519MLKEM768",
-      "hybrid_pqc": true,
-      "cipher": "TLS_AES_128_GCM_SHA256",
-      "cert_key": "ecdsa",
-      "server": "Netlify",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
       "host": "visa.com",
       "org": "Visa",
       "sector": "Finance & Payments",
@@ -172,15 +185,15 @@
       "error": ""
     },
     {
-      "host": "pypi.org",
-      "org": "PyPI",
-      "sector": "AI & Developer",
+      "host": "netlify.com",
+      "org": "Netlify",
+      "sector": "Cloud & CDN",
       "tls_version": "TLSv1.3",
       "key_exchange_group": "X25519MLKEM768",
       "hybrid_pqc": true,
       "cipher": "TLS_AES_128_GCM_SHA256",
-      "cert_key": "rsa-2048",
-      "server": "gunicorn",
+      "cert_key": "ecdsa",
+      "server": "Netlify",
       "middlebox_drop": false,
       "error": ""
     },
@@ -198,19 +211,6 @@
       "error": ""
     },
     {
-      "host": "stripe.com",
-      "org": "Stripe",
-      "sector": "Finance & Payments",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519",
-      "hybrid_pqc": false,
-      "cipher": "TLS_AES_256_GCM_SHA384",
-      "cert_key": "ecdsa",
-      "server": "Nginx",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
       "host": "apple.com",
       "org": "Apple",
       "sector": "Enterprise & SaaS",
@@ -224,15 +224,15 @@
       "error": ""
     },
     {
-      "host": "chase.com",
-      "org": "JPMorgan Chase",
-      "sector": "Finance & Payments",
+      "host": "crates.io",
+      "org": "crates.io",
+      "sector": "AI & Developer",
       "tls_version": "TLSv1.3",
       "key_exchange_group": "X25519MLKEM768",
       "hybrid_pqc": true,
-      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cipher": "TLS_AES_128_GCM_SHA256",
       "cert_key": "rsa-2048",
-      "server": "BigIP",
+      "server": "Heroku",
       "middlebox_drop": false,
       "error": ""
     },
@@ -240,71 +240,6 @@
       "host": "coinbase.com",
       "org": "Coinbase",
       "sector": "Finance & Payments",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519MLKEM768",
-      "hybrid_pqc": true,
-      "cipher": "TLS_AES_256_GCM_SHA384",
-      "cert_key": "ecdsa",
-      "server": "Cloudflare",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
-      "host": "netflix.com",
-      "org": "Netflix",
-      "sector": "Enterprise & SaaS",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519",
-      "hybrid_pqc": false,
-      "cipher": "TLS_AES_256_GCM_SHA384",
-      "cert_key": "ecdsa",
-      "server": "Envoy",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
-      "host": "aws.amazon.com",
-      "org": "AWS",
-      "sector": "Cloud & CDN",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519MLKEM768",
-      "hybrid_pqc": true,
-      "cipher": "TLS_AES_128_GCM_SHA256",
-      "cert_key": "rsa-2048",
-      "server": "AWS CloudFront",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
-      "host": "cloudflare.com",
-      "org": "Cloudflare",
-      "sector": "Cloud & CDN",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519MLKEM768",
-      "hybrid_pqc": true,
-      "cipher": "TLS_AES_256_GCM_SHA384",
-      "cert_key": "ecdsa",
-      "server": "Cloudflare",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
-      "host": "slack.com",
-      "org": "Slack",
-      "sector": "Enterprise & SaaS",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519MLKEM768",
-      "hybrid_pqc": true,
-      "cipher": "TLS_AES_128_GCM_SHA256",
-      "cert_key": "rsa-2048",
-      "server": "Apache",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
-      "host": "notion.so",
-      "org": "Notion",
-      "sector": "Enterprise & SaaS",
       "tls_version": "TLSv1.3",
       "key_exchange_group": "X25519MLKEM768",
       "hybrid_pqc": true,
@@ -328,8 +263,73 @@
       "error": ""
     },
     {
+      "host": "notion.so",
+      "org": "Notion",
+      "sector": "Enterprise & SaaS",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519MLKEM768",
+      "hybrid_pqc": true,
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cert_key": "ecdsa",
+      "server": "Cloudflare",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "chase.com",
+      "org": "JPMorgan Chase",
+      "sector": "Finance & Payments",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519MLKEM768",
+      "hybrid_pqc": true,
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cert_key": "rsa-2048",
+      "server": "BigIP",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "stripe.com",
+      "org": "Stripe",
+      "sector": "Finance & Payments",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519",
+      "hybrid_pqc": false,
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cert_key": "ecdsa",
+      "server": "Nginx",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
       "host": "shopify.com",
       "org": "Shopify",
+      "sector": "Enterprise & SaaS",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519MLKEM768",
+      "hybrid_pqc": true,
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cert_key": "ecdsa",
+      "server": "Cloudflare",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "slack.com",
+      "org": "Slack",
+      "sector": "Enterprise & SaaS",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519MLKEM768",
+      "hybrid_pqc": true,
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "cert_key": "rsa-2048",
+      "server": "Apache",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "linear.app",
+      "org": "Linear",
       "sector": "Enterprise & SaaS",
       "tls_version": "TLSv1.3",
       "key_exchange_group": "X25519MLKEM768",
@@ -350,19 +350,6 @@
       "cipher": "TLS_AES_256_GCM_SHA384",
       "cert_key": "ecdsa",
       "server": "",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
-      "host": "linear.app",
-      "org": "Linear",
-      "sector": "Enterprise & SaaS",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519MLKEM768",
-      "hybrid_pqc": true,
-      "cipher": "TLS_AES_256_GCM_SHA384",
-      "cert_key": "ecdsa",
-      "server": "Cloudflare",
       "middlebox_drop": false,
       "error": ""
     },
@@ -393,6 +380,19 @@
       "error": ""
     },
     {
+      "host": "netflix.com",
+      "org": "Netflix",
+      "sector": "Enterprise & SaaS",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519",
+      "hybrid_pqc": false,
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cert_key": "ecdsa",
+      "server": "Envoy",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
       "host": "signal.org",
       "org": "Signal",
       "sector": "Standards & Security",
@@ -402,6 +402,32 @@
       "cipher": "TLS_AES_256_GCM_SHA384",
       "cert_key": "ecdsa",
       "server": "Cloudflare",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "letsencrypt.org",
+      "org": "Let's Encrypt",
+      "sector": "Standards & Security",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519MLKEM768",
+      "hybrid_pqc": true,
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "cert_key": "ecdsa",
+      "server": "",
+      "middlebox_drop": false,
+      "error": ""
+    },
+    {
+      "host": "mozilla.org",
+      "org": "Mozilla",
+      "sector": "Standards & Security",
+      "tls_version": "TLSv1.3",
+      "key_exchange_group": "X25519MLKEM768",
+      "hybrid_pqc": true,
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cert_key": "rsa-2048",
+      "server": "Nginx",
       "middlebox_drop": false,
       "error": ""
     },
@@ -432,32 +458,6 @@
       "error": ""
     },
     {
-      "host": "mozilla.org",
-      "org": "Mozilla",
-      "sector": "Standards & Security",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519MLKEM768",
-      "hybrid_pqc": true,
-      "cipher": "TLS_AES_256_GCM_SHA384",
-      "cert_key": "rsa-2048",
-      "server": "Nginx",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
-      "host": "letsencrypt.org",
-      "org": "Let's Encrypt",
-      "sector": "Standards & Security",
-      "tls_version": "TLSv1.3",
-      "key_exchange_group": "X25519MLKEM768",
-      "hybrid_pqc": true,
-      "cipher": "TLS_AES_128_GCM_SHA256",
-      "cert_key": "ecdsa",
-      "server": "",
-      "middlebox_drop": false,
-      "error": ""
-    },
-    {
       "host": "azure.microsoft.com",
       "org": "Microsoft Azure",
       "sector": "Cloud & CDN",
@@ -473,43 +473,23 @@
   ],
   "ssh_hosts": [
     {
-      "host": "github.com:22",
-      "org": "GitHub SSH",
-      "server_banner": "SSH-2.0-f2a366d0",
-      "pq_kex_supported": true,
-      "pq_kex_algorithms": [
-        "mlkem768x25519-sha256",
-        "sntrup761x25519-sha512",
-        "sntrup761x25519-sha512@openssh.com"
-      ],
-      "kex_count": 10,
-      "error": ""
-    },
-    {
       "host": "ssh.dev.azure.com:22",
       "org": "Azure DevOps SSH",
       "server_banner": "SSH-2.0-SSHBlackbox.10",
       "pq_kex_supported": false,
+      "mlkem_kex_supported": false,
+      "pq_kex_family": null,
       "pq_kex_algorithms": [],
       "kex_count": 5,
       "error": ""
     },
     {
-      "host": "gitlab.com:22",
-      "org": "GitLab SSH",
-      "server_banner": "SSH-2.0-GitLab-SSHD",
+      "host": "github.com:22",
+      "org": "GitHub SSH",
+      "server_banner": "SSH-2.0-f2a366d0",
       "pq_kex_supported": true,
-      "pq_kex_algorithms": [
-        "mlkem768x25519-sha256"
-      ],
-      "kex_count": 9,
-      "error": ""
-    },
-    {
-      "host": "codeberg.org:22",
-      "org": "Codeberg SSH",
-      "server_banner": "SSH-2.0-OpenSSH_10.6p2 Debian-1~bpo13+1",
-      "pq_kex_supported": true,
+      "mlkem_kex_supported": true,
+      "pq_kex_family": "ml-kem",
       "pq_kex_algorithms": [
         "mlkem768x25519-sha256",
         "sntrup761x25519-sha512",
@@ -521,16 +501,70 @@
     {
       "host": "bitbucket.org:22",
       "org": "Bitbucket SSH",
-      "server_banner": "SSH-2.0-conker_f9a5d549ef-17801 bfaedf96844d",
+      "server_banner": "SSH-2.0-conker_f9a5d549ef-17801 37082c3b5d24",
       "pq_kex_supported": true,
+      "mlkem_kex_supported": true,
+      "pq_kex_family": "ml-kem",
       "pq_kex_algorithms": [
         "mlkem768x25519-sha256"
+      ],
+      "kex_count": 10,
+      "error": ""
+    },
+    {
+      "host": "gitlab.com:22",
+      "org": "GitLab SSH",
+      "server_banner": "SSH-2.0-GitLab-SSHD",
+      "pq_kex_supported": true,
+      "mlkem_kex_supported": true,
+      "pq_kex_family": "ml-kem",
+      "pq_kex_algorithms": [
+        "mlkem768x25519-sha256"
+      ],
+      "kex_count": 9,
+      "error": ""
+    },
+    {
+      "host": "codeberg.org:22",
+      "org": "Codeberg SSH",
+      "server_banner": "SSH-2.0-OpenSSH_10.6p2 Debian-1~bpo13+1",
+      "pq_kex_supported": true,
+      "mlkem_kex_supported": true,
+      "pq_kex_family": "ml-kem",
+      "pq_kex_algorithms": [
+        "mlkem768x25519-sha256",
+        "sntrup761x25519-sha512",
+        "sntrup761x25519-sha512@openssh.com"
       ],
       "kex_count": 10,
       "error": ""
     }
   ],
   "oss_repos": [
+    {
+      "name": "Requests",
+      "repo": "psf/requests",
+      "language": "Python",
+      "target_type": "library",
+      "readiness_score": 88,
+      "readiness_grade": "B",
+      "contextual_score": 88,
+      "contextual_grade": "B",
+      "agility_score": 100,
+      "agility_grade": "A",
+      "maturity_level": "L2",
+      "maturity_label": "Classically Clean & Agile",
+      "counts": {
+        "P0": 0,
+        "P1": 1,
+        "P2": 0,
+        "P3": 0,
+        "OK": 3
+      },
+      "top_primitives": "SHA-1 (2), ECDH (1), MD5 (1)",
+      "scan_seconds": 0.11,
+      "error": ""
+    },
     {
       "name": "Caddy",
       "repo": "caddyserver/caddy",
@@ -552,31 +586,7 @@
         "OK": 2
       },
       "top_primitives": "ECDH (2), Hybrid X25519MLKEM768 (2)",
-      "scan_seconds": 0.31,
-      "error": ""
-    },
-    {
-      "name": "Requests",
-      "repo": "psf/requests",
-      "language": "Python",
-      "target_type": "library",
-      "readiness_score": 88,
-      "readiness_grade": "B",
-      "contextual_score": 88,
-      "contextual_grade": "B",
-      "agility_score": 100,
-      "agility_grade": "A",
-      "maturity_level": "L2",
-      "maturity_label": "Classically Clean & Agile",
-      "counts": {
-        "P0": 0,
-        "P1": 3,
-        "P2": 0,
-        "P3": 0,
-        "OK": 3
-      },
-      "top_primitives": "ECDH (3), SHA-1 (2), MD5 (1)",
-      "scan_seconds": 0.11,
+      "scan_seconds": 1.02,
       "error": ""
     },
     {
@@ -600,7 +610,7 @@
         "OK": 4
       },
       "top_primitives": "ECDH (5), Hybrid X25519MLKEM768 (4)",
-      "scan_seconds": 0.44,
+      "scan_seconds": 0.97,
       "error": ""
     },
     {
@@ -624,7 +634,7 @@
         "OK": 0
       },
       "top_primitives": "RSA (1)",
-      "scan_seconds": 0.01,
+      "scan_seconds": 0.03,
       "error": ""
     },
     {
@@ -648,7 +658,7 @@
         "OK": 4
       },
       "top_primitives": "BLS12-381 (18), Hybrid X25519MLKEM768 (4), ECDH (3)",
-      "scan_seconds": 0.15,
+      "scan_seconds": 1.09,
       "error": ""
     },
     {
@@ -656,9 +666,9 @@
       "repo": "openai/openai-python",
       "language": "Python",
       "target_type": "ai-agent",
-      "readiness_score": 83,
+      "readiness_score": 85,
       "readiness_grade": "B",
-      "contextual_score": 83,
+      "contextual_score": 85,
       "contextual_grade": "B",
       "agility_score": 100,
       "agility_grade": "A",
@@ -666,13 +676,37 @@
       "maturity_label": "Classically Clean & Agile",
       "counts": {
         "P0": 0,
-        "P1": 8,
-        "P2": 2,
+        "P1": 7,
+        "P2": 1,
         "P3": 0,
         "OK": 0
       },
-      "top_primitives": "ECDH (8), RSA (2)",
-      "scan_seconds": 3.38,
+      "top_primitives": "ECDH (7), RSA (1)",
+      "scan_seconds": 3.79,
+      "error": ""
+    },
+    {
+      "name": "MCP Python SDK",
+      "repo": "modelcontextprotocol/python-sdk",
+      "language": "Python",
+      "target_type": "ai-agent",
+      "readiness_score": 90,
+      "readiness_grade": "A",
+      "contextual_score": 90,
+      "contextual_grade": "A",
+      "agility_score": 100,
+      "agility_grade": "A",
+      "maturity_level": "L2",
+      "maturity_label": "Classically Clean & Agile",
+      "counts": {
+        "P0": 0,
+        "P1": 4,
+        "P2": 1,
+        "P3": 0,
+        "OK": 0
+      },
+      "top_primitives": "ECDH (4), RSA (1)",
+      "scan_seconds": 1.27,
       "error": ""
     },
     {
@@ -696,31 +730,7 @@
         "OK": 0
       },
       "top_primitives": "RSA (4)",
-      "scan_seconds": 1.02,
-      "error": ""
-    },
-    {
-      "name": "MCP Python SDK",
-      "repo": "modelcontextprotocol/python-sdk",
-      "language": "Python",
-      "target_type": "ai-agent",
-      "readiness_score": 83,
-      "readiness_grade": "B",
-      "contextual_score": 83,
-      "contextual_grade": "B",
-      "agility_score": 100,
-      "agility_grade": "A",
-      "maturity_level": "L2",
-      "maturity_label": "Classically Clean & Agile",
-      "counts": {
-        "P0": 0,
-        "P1": 5,
-        "P2": 2,
-        "P3": 0,
-        "OK": 0
-      },
-      "top_primitives": "ECDH (5), RSA (2)",
-      "scan_seconds": 1.22,
+      "scan_seconds": 2.34,
       "error": ""
     },
     {
@@ -728,9 +738,9 @@
       "repo": "pallets/flask",
       "language": "Python",
       "target_type": "app",
-      "readiness_score": 63,
+      "readiness_score": 68,
       "readiness_grade": "C",
-      "contextual_score": 63,
+      "contextual_score": 68,
       "contextual_grade": "C",
       "agility_score": 90,
       "agility_grade": "A",
@@ -738,13 +748,13 @@
       "maturity_label": "Inventoried",
       "counts": {
         "P0": 1,
-        "P1": 4,
+        "P1": 3,
         "P2": 0,
         "P3": 0,
         "OK": 0
       },
-      "top_primitives": "ECDH (4), SHA-1 (1)",
-      "scan_seconds": 1.09,
+      "top_primitives": "ECDH (3), SHA-1 (1)",
+      "scan_seconds": 0.16,
       "error": ""
     },
     {
@@ -768,7 +778,7 @@
         "OK": 1
       },
       "top_primitives": "ECDH (7), RSA (1), SHA-1 (1)",
-      "scan_seconds": 3.76,
+      "scan_seconds": 4.0,
       "error": ""
     },
     {
@@ -776,9 +786,9 @@
       "repo": "fastapi/fastapi",
       "language": "Python",
       "target_type": "app",
-      "readiness_score": 78,
+      "readiness_score": 80,
       "readiness_grade": "B",
-      "contextual_score": 78,
+      "contextual_score": 80,
       "contextual_grade": "B",
       "agility_score": 100,
       "agility_grade": "A",
@@ -787,36 +797,12 @@
       "counts": {
         "P0": 0,
         "P1": 7,
-        "P2": 2,
+        "P2": 1,
         "P3": 0,
         "OK": 0
       },
-      "top_primitives": "ECDH (6), RSA (2), Ed25519 (1)",
-      "scan_seconds": 0.75,
-      "error": ""
-    },
-    {
-      "name": "Microsoft Semantic Kernel",
-      "repo": "microsoft/semantic-kernel",
-      "language": "C# / Python",
-      "target_type": "ai-agent",
-      "readiness_score": 77,
-      "readiness_grade": "B",
-      "contextual_score": 77,
-      "contextual_grade": "B",
-      "agility_score": 100,
-      "agility_grade": "A",
-      "maturity_level": "L2",
-      "maturity_label": "Classically Clean & Agile",
-      "counts": {
-        "P0": 0,
-        "P1": 8,
-        "P2": 2,
-        "P3": 0,
-        "OK": 3
-      },
-      "top_primitives": "ECDH (8), RSA (5)",
-      "scan_seconds": 3.75,
+      "top_primitives": "ECDH (6), Ed25519 (1), RSA (1)",
+      "scan_seconds": 1.24,
       "error": ""
     },
     {
@@ -840,7 +826,31 @@
         "OK": 0
       },
       "top_primitives": "SHA-1 (7), ECDSA (2)",
-      "scan_seconds": 0.77,
+      "scan_seconds": 5.93,
+      "error": ""
+    },
+    {
+      "name": "Microsoft Semantic Kernel",
+      "repo": "microsoft/semantic-kernel",
+      "language": "C# / Python",
+      "target_type": "ai-agent",
+      "readiness_score": 77,
+      "readiness_grade": "B",
+      "contextual_score": 77,
+      "contextual_grade": "B",
+      "agility_score": 100,
+      "agility_grade": "A",
+      "maturity_level": "L2",
+      "maturity_label": "Classically Clean & Agile",
+      "counts": {
+        "P0": 0,
+        "P1": 8,
+        "P2": 2,
+        "P3": 0,
+        "OK": 3
+      },
+      "top_primitives": "ECDH (8), RSA (5)",
+      "scan_seconds": 10.47,
       "error": ""
     },
     {
@@ -864,7 +874,7 @@
         "OK": 0
       },
       "top_primitives": "MD5 (1), SHA-1 (1)",
-      "scan_seconds": 0.97,
+      "scan_seconds": 3.67,
       "error": ""
     },
     {
@@ -882,13 +892,13 @@
       "maturity_label": "Inventoried",
       "counts": {
         "P0": 4,
-        "P1": 10,
+        "P1": 9,
         "P2": 0,
         "P3": 0,
         "OK": 2
       },
-      "top_primitives": "X25519 (4), SHA-1 (3), ECDH (2)",
-      "scan_seconds": 0.23,
+      "top_primitives": "X25519 (4), SHA-1 (3), ECDSA (2)",
+      "scan_seconds": 0.27,
       "error": ""
     },
     {
@@ -912,7 +922,7 @@
         "OK": 0
       },
       "top_primitives": "RSA (6), ECDH (2), SHA-1 (2)",
-      "scan_seconds": 0.64,
+      "scan_seconds": 2.34,
       "error": ""
     },
     {
@@ -927,7 +937,7 @@
       "agility_score": null,
       "agility_grade": "N/A",
       "maturity_level": "L0",
-      "maturity_label": "Unassessed",
+      "maturity_label": "No cryptography discovered",
       "counts": {
         "P0": 0,
         "P1": 0,
@@ -936,7 +946,7 @@
         "OK": 0
       },
       "top_primitives": "none",
-      "scan_seconds": 0.28,
+      "scan_seconds": 0.32,
       "error": ""
     },
     {
@@ -954,13 +964,13 @@
       "maturity_label": "Inventoried",
       "counts": {
         "P0": 7,
-        "P1": 4,
+        "P1": 3,
         "P2": 0,
         "P3": 0,
         "OK": 320
       },
       "top_primitives": "RSA (133), SHA-1 (55), ECDSA (53)",
-      "scan_seconds": 0.6,
+      "scan_seconds": 1.55,
       "error": ""
     },
     {
@@ -984,7 +994,7 @@
         "OK": 9
       },
       "top_primitives": "secp256k1 (112), Schnorr (classical ECC/DL) (82), RIPEMD-160 (14)",
-      "scan_seconds": 3.86,
+      "scan_seconds": 16.62,
       "error": ""
     },
     {
@@ -1008,7 +1018,7 @@
         "OK": 4
       },
       "top_primitives": "secp256k1 (112), Schnorr (classical ECC/DL) (77), BLS12-381 (8)",
-      "scan_seconds": 1.06,
+      "scan_seconds": 5.56,
       "error": ""
     }
   ]
