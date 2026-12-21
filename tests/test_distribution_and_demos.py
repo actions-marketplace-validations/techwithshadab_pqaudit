@@ -46,6 +46,9 @@ def test_mcp_registry_and_smithery_manifests():
     # package, so server.json has to track __version__ on every release.
     assert data["version"] == pqaudit.__version__
     assert data["packages"][0]["version"] == pqaudit.__version__
+    # The registry rejects a publish with HTTP 422 when the description runs
+    # past 100 characters, so keep it inside the limit.
+    assert len(data["description"]) <= 100
 
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert f"<!-- mcp-name: {data['name']} -->" in readme

@@ -10,6 +10,7 @@
 [![Docs](https://img.shields.io/badge/docs-MkDocs%20Material-06b6d4.svg)](https://techwithshadab.github.io/pqaudit/)
 [![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
 [![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.5)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
+[![Glama MCP server](https://glama.ai/mcp/servers/techwithshadab/pqaudit/badges/score.svg)](https://glama.ai/mcp/servers/techwithshadab/pqaudit)
 
 ![pqaudit Architecture Overview](docs/assets/pqaudit-architecture-overview.png)
 
