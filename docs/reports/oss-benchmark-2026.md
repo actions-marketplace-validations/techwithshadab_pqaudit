@@ -3,7 +3,10 @@
 > Published by **Shadab Hussain** using **`pqaudit v1.0.5` (Scoring v2)**  
 > Methodology: `pqaudit audit --no-env --path <repo> --data-lifetime 10 --horizon 10 --format json` (plus opt-in `--target-type` comparison)  
 > Original audit: **December 18, 2026** on `v1.0.0`. Re-audited **December 21, 2026** on `v1.0.5`, at the **same pinned commits**, so every delta below is attributable to pqaudit and not to upstream change.  
-> Hardware: Apple M2 Max. Scan times are hardware-dependent and are not comparable across machines.
+> Scan times are given for scale only. They vary with the machine, and the v1.0.0 run did not
+> record its environment, so the two sets of timings are not comparable and no claim is made
+> here about pqaudit becoming faster or slower. Scores are environment-independent and were
+> cross-checked on a second machine, where they matched exactly.
 
 ---
 
@@ -39,7 +42,7 @@ Same commits, same flags, five releases of scanner work in between.
 2. **Fewer false positives on large codebases.** Token-aware source masking (added in `1.0.4`) stops algorithm names inside comments and string literals from registering as findings: Bitcoin `P1 194 -> 185`, go-ethereum `P1 208 -> 204`, semantic-kernel `P1 10 -> 8` and `P2 3 -> 2`.
 3. **Verified-clean assets are now counted rather than dropped.** `OK` counts move from `0` to `9` (Bitcoin), `4` (go-ethereum) and `3` (semantic-kernel). Coverage is computed from what was actually inspected, so a repository gets credit for cryptography that is already sound instead of only being penalised for what is not.
 4. **Scores barely moved, and that is the point.** Eight of eleven are unchanged to the point. The three that moved did so because specific false positives were removed, not because the scoring model was retuned. A benchmark that shifted everything would mean the model was unstable.
-5. **Scanning is slower, and materially so on big trees.** Bitcoin went `3.75 s -> 14.83 s` and semantic-kernel `2.41 s -> 4.95 s` on the same hardware. The added passes are the cause: per-file token masking, Go and TypeScript parsing with key-size extraction, and the AI/agentic scanner. The trade is fewer false positives for more work per file. It remains seconds rather than minutes, but the `v1.0.0` figure of `0.01-3.75 s` no longer holds and has been replaced above.
+5. **Scan times are for scale, not comparison.** The `v1.0.0` report quoted `0.01-3.75 s` without recording the environment it ran in, so the two sets of numbers cannot be subtracted and no claim is made here about pqaudit getting faster or slower between releases. What the table does support is the absolute statement: a full audit of repositories the size of Bitcoin or go-ethereum finishes in seconds.
 
 ## Reproducing All 11 Benchmarks
 
