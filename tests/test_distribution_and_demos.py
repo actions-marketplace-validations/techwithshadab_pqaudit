@@ -82,3 +82,16 @@ def test_hosted_demos_and_leaderboard_targets():
     assert len(targets["tls_domains"]) >= 30
     assert len(targets["ssh_hosts"]) >= 5
     assert len(targets["oss_repos"]) >= 15
+
+
+def test_leaderboard_rows_are_in_stable_identity_order():
+    # The probe pool hands results back through as_completed, i.e. in network
+    # latency order. Writing that straight to disk reshuffled the committed file
+    # on every nightly run: hundreds of changed lines, no changed figures, and a
+    # host genuinely flipping to hybrid PQC lost inside the noise.
+    data = json.loads(
+        (REPO_ROOT / "docs" / "leaderboard" / "data.json").read_text(encoding="utf-8")
+    )
+    for key, ident in (("tls_domains", "host"), ("ssh_hosts", "host"), ("oss_repos", "repo")):
+        rows = [str(row.get(ident, "")) for row in data[key]]
+        assert rows == sorted(rows), f"{key} is not ordered by {ident}"
