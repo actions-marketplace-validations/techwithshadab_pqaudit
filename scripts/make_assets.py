@@ -16,7 +16,7 @@ Design rules, in priority order:
 Figures are generated rather than drawn so they cannot drift from the tool.
 """
 from __future__ import annotations
-import html, pathlib, sys, os
+import html, json, pathlib, sys, os
 
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "build")
 OUT.mkdir(parents=True, exist_ok=True)
@@ -363,6 +363,22 @@ def ai_agentic():
     write("pqaudit-ai-agentic-pqc.svg", svg(W, H, "".join(b)))
 
 
+def _leaderboard_ratios() -> tuple[str, str]:
+    """Read the hybrid-TLS and post-quantum-SSH ratios from the published
+    leaderboard rather than hard-coding them. The card previously said 33/36
+    after the real figure had moved on, and a social card is the one asset
+    nobody re-reads before sharing."""
+    data = json.loads(
+        (pathlib.Path(__file__).resolve().parent.parent
+         / "docs" / "leaderboard" / "data.json").read_text(encoding="utf-8")
+    )
+    tls, ssh = data["tls_domains"], data["ssh_hosts"]
+    return (
+        f"{sum(1 for r in tls if r.get('hybrid_pqc'))}/{len(tls)}",
+        f"{sum(1 for r in ssh if r.get('pq_kex_supported'))}/{len(ssh)}",
+    )
+
+
 # ====================================================== 4. Social card
 def og_card():
     W, H, PAD = 1200, 630, 64
@@ -375,8 +391,9 @@ def og_card():
     b.append(T(PAD, 322, "Live TLS 1.3 ML-KEM and SSH probing, source and dependency scanning,", 17, MUTED))
     b.append(T(PAD, 348, "CycloneDX CBOM and SARIF. Nothing to install.", 17, MUTED))
 
-    stats = [("33/36", "endpoints negotiate", "hybrid X25519MLKEM768"),
-             ("4/5", "Git SSH hosts advertise", "a post-quantum KEX"),
+    tls_ratio, ssh_ratio = _leaderboard_ratios()
+    stats = [(tls_ratio, "endpoints negotiate", "hybrid X25519MLKEM768"),
+             (ssh_ratio, "Git SSH hosts advertise", "a post-quantum KEX"),
              ("0", "third-party runtime", "dependencies")]
     sw = (W - 2 * PAD - 2 * 24) // 3
     x = PAD
