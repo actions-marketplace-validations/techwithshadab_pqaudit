@@ -29,6 +29,15 @@ from .tls import discover_tls_endpoint
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 
+# Revisions of the MCP specification whose initialize, tools/list and tools/call
+# shapes this server implements. initialize echoes the client's version when it
+# appears here, and answers with MCP_PROTOCOL_VERSION otherwise so the client can
+# decide whether to continue. It previously echoed whatever string arrived, which
+# claimed support for revisions this server has never been built against.
+SUPPORTED_MCP_PROTOCOL_VERSIONS: frozenset[str] = frozenset(
+    {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
+)
+
 MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "classify_primitive",
@@ -161,15 +170,29 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "enrich_sbom",
         "description": (
-            "Ingest a CycloneDX or SPDX JSON SBOM file and enrich it with post-quantum exposure, "
-            "Mosca HNDL risk ratings, Readiness Score, and remediation plan."
+            "Score the components of an existing CycloneDX or SPDX JSON SBOM for post-quantum "
+            "exposure. Returns the same report shape as audit_path: 0-100 Readiness Score, "
+            "Mosca HNDL risk ratings, summary counts by priority, and a remediation plan. "
+            "Use this when a build system has already produced an SBOM; use audit_path instead "
+            "to discover cryptography directly from source, configs, certificates and keys."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "sbom_path": {"type": "string", "description": "Path to CycloneDX or SPDX JSON SBOM file"},
-                "data_lifetime_years": {"type": "number", "default": 5.0},
-                "quantum_horizon_years": {"type": "number", "default": 10.0},
+                "sbom_path": {
+                    "type": "string",
+                    "description": "Path to an existing CycloneDX or SPDX JSON SBOM file (e.g. 'build/bom.json')",
+                },
+                "data_lifetime_years": {
+                    "type": "number",
+                    "description": "Data confidentiality lifetime X in years, the first term of Mosca's inequality (default 5)",
+                    "default": 5.0,
+                },
+                "quantum_horizon_years": {
+                    "type": "number",
+                    "description": "Estimated years Z to a CRQC, the second term of Mosca's inequality (default 10)",
+                    "default": 10.0,
+                },
             },
             "required": ["sbom_path"],
         },
@@ -177,16 +200,34 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "analyze_pcap",
         "description": (
-            "Passively inspect a local .pcap or .pcapng network capture offline (zero external deps) "
-            "for TLS ClientHello/ServerHello/Certificate and SSHv2 KEXINIT cryptographic handshakes."
+            "Inspect a local .pcap or .pcapng capture offline for TLS "
+            "ClientHello/ServerHello/Certificate and SSHv2 KEXINIT handshakes. Entirely passive: "
+            "the file is read, no traffic is sent and no host is contacted. Returns the standard "
+            "audit report plus a 'pcap' section carrying the capture format, packet count, and the "
+            "cryptographic parameters of each TLS and SSH flow observed. Use this for traffic "
+            "already captured; use probe_tls or probe_ssh to interrogate a live endpoint instead."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "pcap_path": {"type": "string", "description": "Path to .pcap or .pcapng file"},
-                "data_lifetime_years": {"type": "number", "default": 5.0},
-                "quantum_horizon_years": {"type": "number", "default": 10.0},
-                "policy": {"type": "string", "description": "Optional compliance policy pack"},
+                "pcap_path": {
+                    "type": "string",
+                    "description": "Path to a local .pcap or .pcapng capture file",
+                },
+                "data_lifetime_years": {
+                    "type": "number",
+                    "description": "Data confidentiality lifetime X in years, the first term of Mosca's inequality (default 5)",
+                    "default": 5.0,
+                },
+                "quantum_horizon_years": {
+                    "type": "number",
+                    "description": "Estimated years Z to a CRQC, the second term of Mosca's inequality (default 10)",
+                    "default": 10.0,
+                },
+                "policy": {
+                    "type": "string",
+                    "description": "Optional compliance policy pack to grade the findings against (e.g. nist-ir-8547, cnsa-2.0, eu-pqc, uk-ncsc, omb-m-23-02, hyperscaler-2029); adds a policy_evaluation section to the report",
+                },
             },
             "required": ["pcap_path"],
         },
@@ -205,13 +246,20 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "generate_remediation_patches",
         "description": (
-            "Generate dry-run unified diff hardening patches for Nginx, Caddy, Apache, HAProxy, "
-            "OpenSSH (sshd_config), and PostgreSQL (postgresql.conf) configurations."
+            "Produce unified diff patches that move Nginx, Caddy, Apache, HAProxy, OpenSSH "
+            "(sshd_config) and PostgreSQL (postgresql.conf) configurations onto hybrid "
+            "post-quantum key exchange: X25519MLKEM768 for TLS groups, and "
+            "mlkem768x25519-sha256 with sntrup761x25519-sha512 for SSH KEX. Dry run only, "
+            "nothing on disk is modified. Returns a patch count and one diff per recognised "
+            "config file, for review before the change is applied by hand."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "Config file or directory path"},
+                "path": {
+                    "type": "string",
+                    "description": "A config file, or a directory walked recursively for recognised server and database configs (dotfiles, node_modules, __pycache__, .git, symlinks and files over 2 MB are skipped)",
+                },
             },
             "required": ["path"],
         },
@@ -414,12 +462,15 @@ def handle_mcp_request(request: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     if method == "initialize":
-        client_ver = params.get("protocolVersion") or MCP_PROTOCOL_VERSION
+        requested = params.get("protocolVersion")
+        negotiated = (
+            requested if requested in SUPPORTED_MCP_PROTOCOL_VERSIONS else MCP_PROTOCOL_VERSION
+        )
         return {
             "jsonrpc": "2.0",
             "id": req_id,
             "result": {
-                "protocolVersion": client_ver,
+                "protocolVersion": negotiated,
                 "capabilities": {"tools": {}},
                 "serverInfo": {
                     "name": "pqaudit",
