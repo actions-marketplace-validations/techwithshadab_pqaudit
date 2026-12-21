@@ -58,6 +58,15 @@ def test_mcp_registry_and_smithery_manifests():
     assert smithery.is_file()
     assert "uvx" in smithery.read_text(encoding="utf-8")
 
+    # Glama re-reads this file on every repository sync and scores the listing
+    # on whether the repo declares its maintainers, so keep it in step with the
+    # GitHub account that owns the directory entry.
+    glama = REPO_ROOT / "glama.json"
+    assert glama.is_file()
+    glama_data = json.loads(glama.read_text(encoding="utf-8"))
+    assert glama_data["$schema"] == "https://glama.ai/mcp/schemas/server.json"
+    assert "techwithshadab" in glama_data["maintainers"]
+
 
 def test_hosted_demos_and_leaderboard_targets():
     demo_dir = REPO_ROOT / "docs" / "demo"
