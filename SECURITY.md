@@ -79,7 +79,7 @@ full test suite before it builds anything.
   artifact to the workflow, repository and commit that produced it. Verify with:
 
   ```bash
-  gh attestation verify --owner techwithshadab pqaudit-1.0.4-py3-none-any.whl
+  gh attestation verify --owner techwithshadab pqaudit-<version>-py3-none-any.whl
   ```
 
 - **SHA-256 checksums** for every distribution are published as a release asset
