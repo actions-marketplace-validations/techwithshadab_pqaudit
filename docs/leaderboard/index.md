@@ -71,11 +71,11 @@ Inspected passively via RFC 4253 `SSH_MSG_KEXINIT` (zero login or auth attempts)
 
 | Platform | Endpoint | Status | Standard | Advertised PQC KEX Algorithms | Server Banner |
 |---|---|---|---|---|---|
-| **Azure DevOps SSH** | `ssh.dev.azure.com:22` | Classical Only | - | None advertised | `SSH-2.0-SSHBlackbox.10` |
-| **GitHub SSH** | `github.com:22` | **ML-KEM Ready** | FIPS 203 | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | `SSH-2.0-f2a366d0` |
 | **Bitbucket SSH** | `bitbucket.org:22` | **ML-KEM Ready** | FIPS 203 | `mlkem768x25519-sha256` | `SSH-2.0-conker_f9a5d549ef-17801 7022e44151` |
-| **GitLab SSH** | `gitlab.com:22` | **ML-KEM Ready** | FIPS 203 | `mlkem768x25519-sha256` | `SSH-2.0-GitLab-SSHD` |
 | **Codeberg SSH** | `codeberg.org:22` | **ML-KEM Ready** | FIPS 203 | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | `SSH-2.0-OpenSSH_10.6p2 Debian-1~bpo13+1` |
+| **GitHub SSH** | `github.com:22` | **ML-KEM Ready** | FIPS 203 | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | `SSH-2.0-f2a366d0` |
+| **GitLab SSH** | `gitlab.com:22` | **ML-KEM Ready** | FIPS 203 | `mlkem768x25519-sha256` | `SSH-2.0-GitLab-SSHD` |
+| **Azure DevOps SSH** | `ssh.dev.azure.com:22` | Classical Only | - | None advertised | `SSH-2.0-SSHBlackbox.10` |
 
 ---
 

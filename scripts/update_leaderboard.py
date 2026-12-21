@@ -313,6 +313,7 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             0 if r.get("hybrid_pqc") else (1 if not r.get("error") else 2),
             r["sector"],
             r["org"].lower(),
+            str(r.get("host", "")),
         ),
     )
     for r in tls_sorted:
@@ -515,6 +516,17 @@ def main() -> None:
                     status = res.get("error") or f"{res.get('readiness_score')}/{res.get('readiness_grade')} ({res.get('scan_seconds')}s)"
                     print(f"  -> {futs[fut]}: {status}", flush=True)
                     oss_results.append(res)
+
+    # ThreadPoolExecutor hands results back through as_completed, i.e. in network
+    # latency order, so the committed file reshuffled on every nightly run. The
+    # figures never moved but the diff ran to hundreds of lines, which buries the
+    # one thing this page exists to show: a host flipping to hybrid PQC. Order on a
+    # stable identity at the single point of write, so the file is a function of the
+    # findings rather than of which probe answered first, and a re-render of
+    # untouched data is byte-identical.
+    tls_results.sort(key=lambda r: str(r.get("host", "")))
+    ssh_results.sort(key=lambda r: str(r.get("host", "")))
+    oss_results.sort(key=lambda r: str(r.get("repo", "")))
 
     payload = {
         # A re-render probes nothing, so keep the timestamp of the data it renders:
