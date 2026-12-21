@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 import re
 
+import pqaudit
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -40,6 +42,10 @@ def test_mcp_registry_and_smithery_manifests():
     assert data["packages"][0]["identifier"] == "pqaudit"
     assert data["packages"][0]["transport"]["type"] == "stdio"
     assert data["packages"][0]["packageArguments"][0]["value"] == "mcp"
+    # The MCP registry checks the declared version against the published PyPI
+    # package, so server.json has to track __version__ on every release.
+    assert data["version"] == pqaudit.__version__
+    assert data["packages"][0]["version"] == pqaudit.__version__
 
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert f"<!-- mcp-name: {data['name']} -->" in readme
