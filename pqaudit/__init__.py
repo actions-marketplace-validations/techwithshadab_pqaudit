@@ -143,6 +143,7 @@ from .standards import (
 )
 from .tls import (
     TLS_NAMED_GROUPS,
+    KeyExchangeProbe,
     TLSProbeResult,
     build_tls13_client_hello,
     discover_tls_endpoint,
@@ -150,6 +151,7 @@ from .tls import (
     is_hybrid_pqc_group,
     parse_endpoint_target,
     parse_tls_server_hello,
+    probe_key_exchange,
     probe_tls13_hybrid_group,
     probe_tls_endpoint,
 )
@@ -225,11 +227,13 @@ __all__ = [
     "generate_remediation_patches",
     "apply_remediation_patches",
     "TLS_NAMED_GROUPS",
+    "KeyExchangeProbe",
     "TLSProbeResult",
     "is_hybrid_pqc_group",
     "parse_endpoint_target",
     "build_tls13_client_hello",
     "parse_tls_server_hello",
+    "probe_key_exchange",
     "probe_tls13_hybrid_group",
     "probe_tls_endpoint",
     "discoveries_from_tls_probe",

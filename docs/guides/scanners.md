@@ -4,7 +4,7 @@
 
 ## 1. Source Code & Python AST Semantic Analyzer
 - **Python AST (`pqaudit/astscan.py`)**: parses Python via stdlib `ast` to resolve aliased imports (`from hashlib import md5 as h`), multi-line calls, exact RSA key sizes (`RSA-1024` escalated to `P0`), `SECP256K1`, 16-byte `AES-128` literals, `usedforsecurity=False` (`0` point deduction), and FIPS 203 `MLKEM` / FIPS 204 `MLDSA` APIs.
-- **10 Additional Languages (`pqaudit/codescan.py`)**: JavaScript / TypeScript, Go, C / C++, Rust, C# / .NET, Java / Kotlin, Solidity (`ecrecover`), PHP, Ruby, and Swift.
+- **10 Additional Languages (`pqaudit/codescan.py`)**: JavaScript / TypeScript, Go, C / C++, Rust, C# / .NET, Java / Kotlin, Solidity (`ecrecover`), PHP, Ruby, and Swift. These are matched line by line against a short list of well-known calls and imports, not parsed. Cryptography written any other way is often missed, so read a clean result as "nothing recognised", not "nothing there".
 - **Smart test filtering**: automatically skips test/fixture directories by default (opt in with `--include-tests`).
 
 ## 2. Manifests, Transitive Lockfiles, SBOMs & Archives
@@ -20,6 +20,18 @@
 
 ## 4. Wire-Level Live Probing, Fleet CT Discovery & Offline PCAP
 - **Raw TLS 1.3 Hybrid ML-KEM Prober (`pqaudit/tls.py`)**: constructs a spec-compliant FIPS 203 `X25519MLKEM768` ClientHello over raw sockets so hybrid PQC support and middlebox fragmentation drops are detected accurately even on hosts running OpenSSL < 3.5. Supports mail STARTTLS (`smtp://`, `imap://`, `pop3://`, `smtps://`, `imaps://`, `pop3s://`) and CDN/server fingerprinting.
+
+    The verdict comes from raw handshakes, so it does not depend on the local OpenSSL or on whether this machine trusts the certificate. Each endpoint gets one `pq_status`:
+
+    | `pq_status` | Meaning | What to do |
+    |---|---|---|
+    | `negotiated` | A client offering hybrid and classical groups gets a post-quantum one | Nothing |
+    | `supported_not_preferred` | The server picked a classical group, but accepts a hybrid one when offered nothing else | Put the hybrid group first in the server's group list |
+    | `not_found` | The server refused every post-quantum group offered | Enable a hybrid group, which may need a newer TLS library |
+    | `blocked` | The large hybrid handshake went unanswered twice while a small classical one was answered | Look at firewalls and load balancers in between |
+    | `unknown` | Not enough answers to tell | Scan again |
+
+    `--require-pq-kex`, `--require-mlkem` and the policy packs pass only on `negotiated`. An untrusted certificate is reported next to the verdict (`cert_trusted`, `cert_trust_error`) and does not decide those gates.
 - **Live SSHv2 `KEXINIT` Prober (`pqaudit/ssh.py`)**: reads the SSH-2.0 banner and RFC 4253 `SSH_MSG_KEXINIT` packet with zero login attempts.
 - **Fleet Discovery (`pqaudit/fleet.py`)**: bulk `--targets-file` lists + opt-in Certificate Transparency subdomain discovery (`--discover-ct domain.com`).
 - **Passive Offline PCAP / PCAPNG Analyzer (`pqaudit/pcap.py`)**: parses `.pcap` and `.pcapng` captures offline across Ethernet (with 802.1Q VLAN), Raw IP, Loopback, and Linux SLL/SLL2 with zero `libpcap` or `scapy` dependencies.

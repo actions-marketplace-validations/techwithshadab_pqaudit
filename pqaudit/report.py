@@ -19,7 +19,7 @@ from .risk import (
 )
 from .scan import ScanResult
 from .ssh import SSHProbeResult
-from .tls import TLSProbeResult, is_hybrid_pqc_group
+from .tls import TLSProbeResult, describe_tls_probe
 
 
 REPORT_VIEWS: tuple[str, ...] = ("developer", "executive", "auditor", "agent")
@@ -129,17 +129,21 @@ def fails_pq_kex_policy(
 ) -> bool:
     """Return True if any probed live TLS or SSH endpoint lacks post-quantum key exchange.
 
-    With ``require_mlkem`` the SSH check demands FIPS 203 ML-KEM specifically.
+    With ``require_mlkem`` both checks demand FIPS 203 ML-KEM specifically.
     Without it, ``sntrup761x25519-sha512@openssh.com`` also satisfies the gate:
     it is genuinely post-quantum but is not a NIST standard, so it does not
     satisfy CNSA 2.0 or NIST IR 8547.
+
+    A TLS server passes only if a client that offers both hybrid and classical
+    groups ends up with a post-quantum one. Supporting hybrid but preferring a
+    classical group fails. Certificate trust is reported separately and does not
+    decide this gate.
     """
     for probe in tls_probes:
-        if probe.error:
+        if probe.error or not probe.pq_kex_negotiated:
             return True
-        if probe.hybrid_pqc_supported is True or is_hybrid_pqc_group(probe.negotiated_group):
-            continue
-        return True
+        if require_mlkem and not probe.mlkem_kex_negotiated:
+            return True
     for probe in ssh_probes:
         if probe.error:
             return True
@@ -243,14 +247,7 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
         if probe.error:
             lines.append(f"TLS probe {prefix}{probe.host}:{probe.port}: ERROR ({probe.error})")
         else:
-            group_note = f" | group: {probe.negotiated_group}" if probe.negotiated_group else ""
-            srv_note = f" | server: {probe.server_hint}" if probe.server_hint else ""
-            drop_note = " | WARNING: ML-KEM ClientHello middlebox drop" if probe.middlebox_intolerance else ""
-            lines.append(
-                f"TLS probe {prefix}{probe.host}:{probe.port}: "
-                f"{probe.protocol or 'unknown'} / {probe.cipher_name or 'unknown'}"
-                f"{group_note}{srv_note}{drop_note}"
-            )
+            lines.append(f"TLS probe {prefix}{probe.host}:{probe.port}: {describe_tls_probe(probe)}")
 
     for probe in report.ssh_probes:
         if probe.error:
@@ -389,8 +386,7 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
         lines.append(f"- **Scanned paths:** {', '.join(f'`{p}`' for p in report.scanned_paths)}")
     if report.tls_probes:
         probe_summary = ", ".join(
-            f"`{p.host}:{p.port}` ({p.protocol or 'error'}"
-            f"{', ' + p.negotiated_group if p.negotiated_group else ''})"
+            f"`{p.host}:{p.port}` ({p.error if p.error else describe_tls_probe(p).replace(' | ', ', ')})"
             for p in report.tls_probes
         )
         lines.append(f"- **TLS endpoints:** {probe_summary}")

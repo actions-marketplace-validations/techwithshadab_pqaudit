@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any
 
 from .classify import Category, Exposure, classify
 from .risk import Priority
-from .tls import is_hybrid_pqc_group
 
 if TYPE_CHECKING:
     from .report import AuditReport
@@ -105,7 +104,7 @@ COMPLIANCE_POLICIES: dict[str, _PolicySpec] = {
         policy_id="cnsa-2.0",
         name="NSA CNSA 2.0 Suite Policy",
         authority="NSA (US National Security Systems)",
-        deadline="2025-2033 phased transition",
+        deadline="2027 acquisitions / 2030 phase-out / 2031 mandated use",
         summary=(
             "Enforces strict NSA CNSA 2.0 algorithm compliance: denies prohibited and "
             "deprecated-transition primitives (RSA, ECDSA, ECDH, X25519, Ed25519, AES-128, "
@@ -569,7 +568,7 @@ def evaluate_policy(
             for probe in report.tls_probes:
                 if probe.error:
                     continue
-                if probe.hybrid_pqc_supported is not True and not is_hybrid_pqc_group(probe.negotiated_group):
+                if not (probe.mlkem_kex_negotiated if mlkem_only else probe.pq_kex_negotiated):
                     violations.append(
                         PolicyViolation(
                             rule=f"{spec.policy_id.upper()}_TLS_HYBRID_REQUIRED",
@@ -578,7 +577,13 @@ def evaluate_policy(
                             location=f"tls://{probe.host}:{probe.port}",
                             message=(
                                 f"Live TLS endpoint {probe.host}:{probe.port} does not negotiate "
-                                "hybrid ML-KEM key exchange."
+                                "hybrid ML-KEM key exchange"
+                                + (
+                                    f", although it supports {probe.pq_group_supported}; put the "
+                                    "hybrid group first in its group list."
+                                    if probe.pq_group_supported
+                                    else "."
+                                )
                             ),
                         )
                     )

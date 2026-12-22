@@ -15,6 +15,7 @@ import socket
 import struct
 from typing import Any
 
+from .classify import pq_group_primitive
 from .filescan import parse_x509_der
 from .inventory import DiscoveryItem, make_discovery
 from .report import AuditReport
@@ -602,7 +603,7 @@ def _discoveries_from_tls_flow(flow: PcapTLSFlow, capture_location: str) -> list
     # 2. Key exchange group
     if flow.selected_group:
         if flow.hybrid_pqc_selected:
-            prim = "x25519mlkem768"
+            prim = pq_group_primitive(flow.selected_group)
             detail = f"Passive PCAP observed hybrid PQC TLS key exchange `{flow.selected_group}` ({flow.tls_version or 'TLS'})"
         elif flow.selected_group.lower() in ("x25519", "x448"):
             prim = flow.selected_group.lower()

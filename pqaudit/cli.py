@@ -67,7 +67,7 @@ from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
 from .ssh import SSHProbeResult, discover_ssh_endpoint, parse_ssh_target
 from .standards import render_standards_json, render_standards_text
-from .tls import TLSProbeResult, discover_tls_endpoint, parse_endpoint_target
+from .tls import TLSProbeResult, describe_tls_probe, discover_tls_endpoint, parse_endpoint_target
 
 
 def _pq_kex_gate_fails(
@@ -243,14 +243,7 @@ def _run_scan(args: argparse.Namespace) -> int:
             if probe.error:
                 print(f"  {prefix}{probe.host}:{probe.port} -> ERROR: {probe.error}")
             else:
-                cert_info = probe.cert_key_algorithm or "unknown-cert"
-                group_note = f", group: {probe.negotiated_group}" if probe.negotiated_group else ""
-                srv_note = f", server: {probe.server_hint}" if probe.server_hint else ""
-                drop_note = " [WARNING: ML-KEM ClientHello dropped by middlebox]" if probe.middlebox_intolerance else ""
-                print(
-                    f"  {prefix}{probe.host}:{probe.port} -> {probe.protocol} "
-                    f"{probe.cipher_name} (cert: {cert_info}{group_note}{srv_note}){drop_note}"
-                )
+                print(f"  {prefix}{probe.host}:{probe.port} -> {describe_tls_probe(probe)}")
 
     if ssh_probes:
         print("SSH endpoints:")

@@ -5,13 +5,16 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
+from .classify import pq_group_primitive
 from .inventory import DiscoveryItem, make_discovery
 
 
 _SSH_KEX_MAP: dict[str, str] = {
     "mlkem768x25519-sha256": "x25519mlkem768",
-    "sntrup761x25519-sha512": "x25519mlkem768",
-    "sntrup761x25519-sha512@openssh.com": "x25519mlkem768",
+    "mlkem768nistp256-sha256": "secp256r1mlkem768",
+    "mlkem1024nistp384-sha384": "secp384r1mlkem1024",
+    "sntrup761x25519-sha512": "sntrup761x25519-sha512",
+    "sntrup761x25519-sha512@openssh.com": "sntrup761x25519-sha512",
     "curve25519-sha256": "x25519",
     "curve25519-sha256@libssh.org": "x25519",
     "ecdh-sha2-nistp256": "ecdh",
@@ -182,7 +185,7 @@ def _parse_curves(curve_expr: str) -> list[tuple[str, str]]:
         if not low:
             continue
         if "mlkem" in low or "kyber" in low:
-            prim = "x25519mlkem768"
+            prim = pq_group_primitive(low)
         elif low in ("x25519", "x448"):
             prim = low
         elif low in ("prime256v1", "secp256r1", "p-256", "secp384r1", "p-384", "secp521r1", "p-521"):
