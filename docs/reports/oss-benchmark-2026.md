@@ -8,6 +8,11 @@
 > here about pqaudit becoming faster or slower. Scores are environment-independent and were
 > cross-checked on a second machine, where they matched exactly.
 
+> **These scores are provisional.** pqaudit parses Python properly. In other languages it matches a
+> short list of well-known calls and misses much of the cryptography written any other way, so a high
+> score for a Go, Rust, C or C++ project can mean that little was recognised. Read the finding counts
+> as a minimum. The benchmark will be rerun after the next detection release.
+
 ---
 
 ## Executive Summary

@@ -270,8 +270,8 @@ def test_reusable_github_action_manifest_integrity():
     text = action_file.read_text(encoding="utf-8")
     assert 'using: "composite"' in text
     assert "<!-- pqaudit-pr-comment -->" in text
-    assert "github/codeql-action/upload-sarif@v3" in text
-    assert "actions/github-script@v7" in text
+    assert "github/codeql-action/upload-sarif@" in text
+    assert "actions/github-script@" in text
     # Enforce GitHub Marketplace action.yml validation rules (description <= 125 chars, branding present)
     desc_lines = [line for line in text.splitlines() if line.startswith("description:")]
     assert desc_lines, "Missing top-level description in action.yml"

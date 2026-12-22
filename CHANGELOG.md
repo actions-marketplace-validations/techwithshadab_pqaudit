@@ -3,6 +3,65 @@
 All notable changes to **`pqaudit`** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **A TLS server that supports hybrid but picks a classical group is no longer reported as having no
+  hybrid support.** One handshake shows what a server picked, not what it can do. When it picks a
+  classical group, pqaudit now asks again offering only post-quantum groups and reports one of
+  `negotiated`, `supported_not_preferred`, `not_found`, `blocked` or `unknown` in the new `pq_status`
+  field. The advice for `supported_not_preferred` is to reorder the group list, not to upgrade.
+- **An untrusted certificate no longer hides the key exchange.** A self-signed, expired or
+  private-CA certificate used to turn the whole result into an error. Trust is now reported
+  separately in `cert_trusted` and `cert_trust_error`.
+- **Servers that accept only ML-KEM-1024 groups were reported as errors**, and failed
+  `--require-pq-kex`, whenever the local OpenSSL did not know the group. The raw handshake now
+  decides, so CNSA 2.0 style deployments pass.
+- **A TLS alert was reported as a firewall dropping the handshake.** An alert is a refusal. A drop is
+  now reported only when the large hybrid handshake goes unanswered twice and a small classical one
+  is answered.
+- **NIST IR 8547 is cited as final (27 October 2026).** Ed25519, Ed448, X25519 and X448 showed only the
+  2035 date; the final report deprecates them after 2030 like the rest.
+- **CNSA 2.0 dates come from NSA's October 2026 FAQ:** new acquisitions from 1 January 2027, phase-out
+  by 31 December 2030, mandated use by 31 December 2031. pqaudit still printed 2025-2033.
+- **`sntrup761` was labelled "Hybrid X25519MLKEM768" by `classify` and in SSH configuration scans.**
+  It has its own entry, citing RFC 9941. `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` have theirs too.
+- **Kyber, Dilithium and SPHINCS+ were reported as ML-KEM, ML-DSA and SLH-DSA.** They are superseded
+  drafts that do not interoperate with the final standards, and are now `P2` findings.
+- **Classic McEliece was reported as needing no action.** BSI advised against new use on 29 September
+  2026, so it is now a `P3` finding. No practical attack is known.
+- FN-DSA and HQC are described as unpublished; no public draft of either exists yet.
+- The README said sslyze and testssl.sh cannot see ML-KEM when the local OpenSSL is old. They can. The
+  comparison was rechecked against each project and now includes the other tools named pqaudit.
+- The README benchmark table carried `1.0.0` results for four projects under a `1.0.5` heading.
+
+### Security
+- **The MCP server reads only the folder it starts in, plus folders given with `--root`.** It used to
+  accept any path. If it is started in the root of the disk, as some desktop apps do, the file
+  tools stay off until a `--root` is given.
+- **The MCP probe tools refuse loopback, private, link-local and cloud metadata addresses** unless the
+  server is started with `--allow-private`. The name is resolved once and the connection goes to the
+  checked address.
+- GitHub Actions are pinned to commit hashes, in this repository's workflows and in the published
+  action. OpenSSF Scorecard runs weekly.
+
+### Changed
+- `--require-mlkem`, `cnsa-2.0` and `eo-14412` now reject a TLS server that negotiates only the
+  withdrawn Kyber draft.
+- `--require-pq-kex` now judges an endpoint with an untrusted certificate on its key exchange, where it
+  used to fail on the certificate error. The certificate problem is printed next to the verdict.
+- An expired certificate on a probed endpoint is now a `P0` finding instead of a probe error.
+- The MCP server answers an unknown protocol version with the newest one it supports, names every
+  policy pack in its tool descriptions, and caps probe timeouts at 30 seconds.
+- The published action uses `setup-python` v7, `upload-sarif` v4 and `github-script` v8, which run on
+  Node 24.
+- The leaderboard is republished only when a verdict or a score changes, names the change in the pull
+  request, and marks project scores as provisional.
+
+### Added
+- `probe_key_exchange()` and `KeyExchangeProbe`, `MCPAccess`, and `addresses=` on the TLS and SSH probe
+  functions to pin a connection to addresses the caller has already checked.
+
 ## [1.0.5] - 2026-12-20
 
 ### Fixed

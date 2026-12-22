@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import io
 import json
 import pathlib
+import re
 import sys
 import tarfile
 import tempfile
@@ -26,11 +27,27 @@ TARGETS_FILE = REPO_ROOT / "scripts" / "leaderboard_targets.json"
 OUT_DIR = REPO_ROOT / "docs" / "leaderboard"
 
 
+def _server_software(banner: str) -> str:
+    """Reduce an SSH banner to the software it names.
+
+    Several hosts put a build, node or connection identifier in the banner. Those
+    change on every probe and say nothing about the server, so they are cut off.
+    """
+    name = banner.split(" ", 1)[0].removeprefix("SSH-2.0-")
+    kept: list[str] = []
+    for part in re.split(r"([_-])", name):
+        if re.fullmatch(r"(?=.*\d)[0-9a-f]{6,}|\d{4,}", part):
+            break
+        kept.append(part)
+    return "".join(kept).strip("_-")
+
+
 def _probe_tls_entry(entry: dict[str, str], timeout: float) -> dict[str, Any]:
     host = entry["host"]
     res = pqaudit.probe_tls_endpoint(host, timeout=timeout)
+    if res.error or res.pq_status == "unknown":  # one slow answer is not a verdict
+        res = pqaudit.probe_tls_endpoint(host, timeout=timeout * 2)
     group = res.negotiated_group or "unknown"
-    is_hybrid = bool(res.hybrid_pqc_supported) or pqaudit.is_hybrid_pqc_group(res.negotiated_group)
     cert_key = ""
     if res.cert_key_algorithm:
         cert_key = f"{res.cert_key_algorithm}-{res.cert_key_bits}" if res.cert_key_bits else res.cert_key_algorithm
@@ -40,7 +57,9 @@ def _probe_tls_entry(entry: dict[str, str], timeout: float) -> dict[str, Any]:
         "sector": entry["sector"],
         "tls_version": res.protocol or "error",
         "key_exchange_group": group,
-        "hybrid_pqc": is_hybrid,
+        "hybrid_pqc": res.pq_kex_negotiated,
+        "pq_status": res.pq_status,
+        "pq_group_supported": res.pq_group_supported,
         "cipher": res.cipher_name or "",
         "cert_key": cert_key,
         "server": res.server_hint or "",
@@ -53,16 +72,17 @@ def _probe_ssh_entry(entry: dict[str, str], timeout: float) -> dict[str, Any]:
     raw_host = entry["host"]
     host, port = pqaudit.parse_ssh_target(raw_host)
     res = pqaudit.probe_ssh_endpoint(host, port, timeout=timeout)
+    if res.error:
+        res = pqaudit.probe_ssh_endpoint(host, port, timeout=timeout * 2)
     pq_algos = list(res.pq_kex_algorithms)
     return {
         "host": raw_host,
         "org": entry["org"],
-        "server_banner": res.banner or "",
+        "server_software": _server_software(res.banner or ""),
         "pq_kex_supported": res.pq_kex_supported,
         "mlkem_kex_supported": res.mlkem_kex_supported,
         "pq_kex_family": res.pq_kex_family,
         "pq_kex_algorithms": pq_algos,
-        "kex_count": len(res.kex_algorithms),
         "error": res.error or "",
     }
 
@@ -97,7 +117,7 @@ def _scan_oss_entry(entry: dict[str, str], work_dir: pathlib.Path) -> dict[str, 
 
     t0 = time.perf_counter()
     discoveries = pqaudit.scan_path(scan_dir)
-    elapsed = round(time.perf_counter() - t0, 2)
+    print(f"     scanned {repo_slug} in {time.perf_counter() - t0:.2f}s", flush=True)
 
     env = pqaudit.ScanResult(python_version="", openssl_version="", tls_packages=())
 
@@ -156,7 +176,6 @@ def _scan_oss_entry(entry: dict[str, str], work_dir: pathlib.Path) -> dict[str, 
         "maturity_label": assess_app.maturity.label,
         "counts": counts,
         "top_primitives": top_3 or "none",
-        "scan_seconds": elapsed,
         "error": "",
     }
 
@@ -238,6 +257,82 @@ def _row_pq_family(row: dict) -> str | None:
     return None
 
 
+# What each row says, as opposed to how it was measured. Only a change in one of
+# these is worth a pull request; the count of low-priority findings in a busy
+# repository moves every day without the score moving.
+_VERDICT_FIELDS: dict[str, tuple[str, ...]] = {
+    "tls_domains": (
+        "host", "org", "sector", "tls_version", "key_exchange_group", "hybrid_pqc", "pq_status",
+        "pq_group_supported", "cert_key", "middlebox_drop",
+    ),
+    "ssh_hosts": (
+        "host", "org", "pq_kex_supported", "mlkem_kex_supported", "pq_kex_family", "pq_kex_algorithms",
+    ),
+    "oss_repos": (
+        "name", "repo", "target_type", "readiness_score", "readiness_grade", "contextual_score",
+        "contextual_grade", "agility_score", "agility_grade", "maturity_level",
+    ),
+}  # fmt: skip
+
+
+def verdicts(payload: dict[str, Any]) -> dict[str, Any]:
+    """Reduce a leaderboard payload to the statements it makes about each host and project."""
+    view: dict[str, Any] = {"pqaudit_version": payload.get("pqaudit_version")}
+    for section, fields in _VERDICT_FIELDS.items():
+        view[section] = [
+            {**{f: row.get(f) for f in fields}, "failed": bool(row.get("error"))}
+            for row in payload.get(section, [])
+        ]
+    return view
+
+
+def describe_changes(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """Say in words what changed between two payloads, for the pull request."""
+    old, new = verdicts(before), verdicts(after)
+    lines: list[str] = []
+    if old["pqaudit_version"] != new["pqaudit_version"]:
+        lines.append(f"Measured with pqaudit {new['pqaudit_version']} (was {old['pqaudit_version']})")
+    for section, key in (("tls_domains", "host"), ("ssh_hosts", "host"), ("oss_repos", "repo")):
+        was = {row[key]: row for row in old[section]}
+        now = {row[key]: row for row in new[section]}
+        lines += [f"`{name}`: removed" for name in sorted(was.keys() - now.keys())]
+        lines += [f"`{name}`: added" for name in sorted(now.keys() - was.keys())]
+        for name in sorted(now.keys() & was.keys()):
+            fields = [f for f in now[name] if now[name][f] != was[name][f]]
+            if fields:
+                parts = ", ".join(f"{f} {was[name][f]} -> {now[name][f]}" for f in fields)
+                lines.append(f"`{name}`: {parts}")
+    return lines
+
+
+def _drop_volatile(payload: dict[str, Any]) -> None:
+    """Bring rows written by older versions to the current shape, in place."""
+    for row in payload.get("ssh_hosts", []):
+        if "server_banner" in row:
+            row["server_software"] = _server_software(row.pop("server_banner"))
+        row.pop("kex_count", None)
+    for row in payload.get("oss_repos", []):
+        row.pop("scan_seconds", None)
+
+
+_TLS_STATUS_TEXT: dict[str, str] = {
+    "negotiated": "**Hybrid PQC Ready**",
+    "supported_not_preferred": "Supports hybrid, prefers classical",
+    "not_found": "No hybrid support found",
+    "blocked": "Hybrid handshake dropped on the way",
+}
+
+
+def _tls_status(row: dict[str, Any]) -> str:
+    if row.get("error"):
+        return "Probe timeout/error"
+    if row.get("hybrid_pqc"):
+        return _TLS_STATUS_TEXT["negotiated"]
+    # Rows measured before pq_status existed only show what one handshake picked.
+    # That does not say whether the server supports hybrid, so do not claim it.
+    return _TLS_STATUS_TEXT.get(row.get("pq_status") or "", "Classical negotiated")
+
+
 def _render_markdown(payload: dict[str, Any]) -> str:
     updated = payload["updated_utc"]
     version = payload["pqaudit_version"]
@@ -267,8 +362,10 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         "# Post-Quantum Readiness Leaderboard (Live 2026)",
         "",
         (
-            f"> Auto-generated by **`pqaudit v{version}`** (pure Python 3.10+ stdlib, Scoring v2) on "
-            f"**`{updated}`**. Machine-readable snapshot: [data.json](data.json)."
+            f"> Auto-generated by **`pqaudit v{version}`** (pure Python 3.10+ stdlib, Scoring v2). "
+            f"Every host and project is checked on a schedule; this page was last updated on **`{updated}`**, "
+            "and is only republished when a verdict or a score changes. Machine-readable snapshot: "
+            "[data.json](data.json)."
         ),
         "",
         "## Snapshot Summary",
@@ -300,7 +397,11 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         "",
         (
             "Probed live using `pqaudit`'s pure-stdlib FIPS 203 `X25519MLKEM768` ClientHello "
-            "(works independently of local OpenSSL version)."
+            "(works independently of local OpenSSL version). *Negotiated Group* is what a client that "
+            "offers both hybrid and classical groups ends up with. *Supports hybrid, prefers classical* "
+            "means the server accepted a hybrid group when it was offered nothing else, so today's "
+            "visitors still get a classical one. *Classical negotiated* means only that a classical group "
+            "was picked; whether the server also supports a hybrid one has not been measured yet."
         ),
         "",
         "| Organization | Domain | Sector | Status | Negotiated Group | TLS | Leaf Key |",
@@ -317,15 +418,10 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         ),
     )
     for r in tls_sorted:
-        if r.get("error"):
-            status = "Probe timeout/error"
-            group = "`-`"
-        elif r.get("hybrid_pqc"):
-            status = "**Hybrid PQC Ready**"
-            group = f"`{r['key_exchange_group']}`"
-        else:
-            status = "Classical Only"
-            group = f"`{r['key_exchange_group']}`"
+        status = _tls_status(r)
+        group = "`-`" if r.get("error") else f"`{r['key_exchange_group']}`"
+        if r.get("pq_group_supported"):
+            group += f" (also accepts `{r['pq_group_supported']}`)"
         leaf = f"`{r['cert_key']}`" if r.get("cert_key") else "-"
         tls_v = r.get("tls_version") or "-"
         lines.append(
@@ -344,7 +440,7 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             "`sntrup761` is genuinely post-quantum but is not a NIST standard, so it does "
             "not satisfy CNSA 2.0 or NIST IR 8547. Only FIPS 203 ML-KEM does.",
             "",
-            "| Platform | Endpoint | Status | Standard | Advertised PQC KEX Algorithms | Server Banner |",
+            "| Platform | Endpoint | Status | Standard | Advertised PQC KEX Algorithms | Server Software |",
             "|---|---|---|---|---|---|",
         ]
     )
@@ -367,9 +463,9 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             status = "Classical Only"
             standard = "-"
             algos = "None advertised"
-        banner = f"`{r['server_banner'][:42]}`" if r.get("server_banner") else "-"
+        software = f"`{r['server_software'][:42]}`" if r.get("server_software") else "-"
         lines.append(
-            f"| **{r['org']}** | `{r['host']}` | {status} | {standard} | {algos} | {banner} |"
+            f"| **{r['org']}** | `{r['host']}` | {status} | {standard} | {algos} | {software} |"
         )
 
     lines.extend(
@@ -386,6 +482,14 @@ def _render_markdown(payload: dict[str, Any]) -> str:
                 "implementation, a cryptographic library and a consensus-bound chain. "
                 "Ranking is within a class, never across classes."
             ),
+            "",
+            "!!! warning \"These scores are provisional\"",
+            "    pqaudit parses Python properly. In the other ten languages it matches a short list of "
+            "well-known calls and libraries, and misses much of the cryptography written any other way. "
+            "A high score for a project in Go, Rust, C or Java can therefore mean that little was "
+            "recognised, not that little is there. Read the finding counts as a minimum, and do not "
+            "quote a score as a statement about the project. Measured accuracy per language will be "
+            "published here with the next detection release.",
             "",
         ]
     )
@@ -411,8 +515,8 @@ def _render_markdown(payload: dict[str, Any]) -> str:
                 "",
                 blurb,
                 "",
-                "| # | Project | Repository | Language | Readiness | Agility | Maturity | P0 | P1 | P2 | OK | Scan |",
-                "|---:|---|---|---|---:|---:|:---:|---:|---:|---:|---:|---:|",
+                "| # | Project | Repository | Language | Readiness | Agility | Maturity | P0 | P1 | P2 | OK |",
+                "|---:|---|---|---|---:|---:|:---:|---:|---:|---:|---:|",
             ]
         )
         for idx, r in enumerate(members, start=1):
@@ -424,7 +528,7 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             lines.append(
                 f"| {idx} | **{r['name']}** | [`{r['repo']}`](https://github.com/{r['repo']}) | "
                 f"{r['language']} | {readiness} | "
-                f"{ag} | **{r['maturity_level']}** | {c['P0']} | {c['P1']} | {c['P2']} | {c['OK']} | {r['scan_seconds']}s |"
+                f"{ag} | **{r['maturity_level']}** | {c['P0']} | {c['P1']} | {c['P2']} | {c['OK']} |"
             )
 
     for r in self_rows:
@@ -450,7 +554,7 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             "",
             "- **Class rubrics:** A primitive a project *provides* is inventory; a primitive a project *relies on* is debt. `pyca/cryptography` implements `MD5`, `SHA-1`, `3DES`, `RSA` and `DSA` so that downstream callers can read legacy data, which is the library doing its job, so it is reported as an inventory rather than graded against a migration deadline. The same applies to consensus-bound chains, where `secp256k1` and `RIPEMD-160` are network rules rather than choices one repository can change. Run any project under a different rubric with `--target-type`.",
             "- **No false 100s:** A scan that finds nothing returns `N/A (Unverified)` rather than a perfect score, and every deduction is itemised in the Score Waterfall.",
-            "- **Automated updates:** Refreshed daily at 06:00 UTC during the launch window (weekly otherwise) via `.github/workflows/leaderboard.yml` using `scripts/update_leaderboard.py`.",
+            "- **Automated updates:** Checked daily at 06:00 UTC during the launch window (weekly otherwise) by `.github/workflows/leaderboard.yml` using `scripts/update_leaderboard.py`. A pull request is opened only when a verdict or a score changes.",
             "- **Open dataset:** Download the full JSON payload at [data.json](data.json).",
             "- **Want your project or domain added?** Open a PR editing `scripts/leaderboard_targets.json` or add the [pqaudit GitHub Action](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit) to your CI workflow.",
             "",
@@ -469,6 +573,16 @@ def main() -> None:
         action="store_true",
         help="Re-render the Markdown page from the existing data.json without any network access.",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Write the files even when no verdict or score changed.",
+    )
+    parser.add_argument(
+        "--summary-file",
+        type=pathlib.Path,
+        help="Also write what changed to this file, as a Markdown list.",
+    )
     args = parser.parse_args()
 
     if args.render_only:
@@ -484,6 +598,7 @@ def main() -> None:
     existing: dict[str, Any] = {}
     if data_path.is_file():
         existing = json.loads(data_path.read_text(encoding="utf-8"))
+    _drop_volatile(existing)
 
     tls_results: list[dict[str, Any]] = existing.get("tls_domains", [])
     ssh_results: list[dict[str, Any]] = existing.get("ssh_hosts", [])
@@ -513,7 +628,7 @@ def main() -> None:
                 futs = {pool.submit(_scan_oss_entry, e, work_dir): e["repo"] for e in targets["oss_repos"]}
                 for fut in as_completed(futs):
                     res = fut.result()
-                    status = res.get("error") or f"{res.get('readiness_score')}/{res.get('readiness_grade')} ({res.get('scan_seconds')}s)"
+                    status = res.get("error") or f"{res.get('readiness_score')}/{res.get('readiness_grade')}"
                     print(f"  -> {futs[fut]}: {status}", flush=True)
                     oss_results.append(res)
 
@@ -541,6 +656,12 @@ def main() -> None:
         "ssh_hosts": ssh_results,
         "oss_repos": oss_results,
     }
+    if not args.render_only and not args.force and verdicts(payload) == verdicts(existing):
+        print("Everything was measured again and no verdict or score changed, so nothing was written.")
+        return
+    if args.summary_file:
+        changes = describe_changes(existing, payload) or ["No verdict or score changed."]
+        args.summary_file.write_text("".join(f"- {c}\n" for c in changes), encoding="utf-8")
     data_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     (OUT_DIR / "index.md").write_text(_render_markdown(payload), encoding="utf-8")
 
