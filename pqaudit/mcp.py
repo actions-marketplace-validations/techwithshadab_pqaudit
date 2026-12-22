@@ -6,7 +6,9 @@ Claude Desktop, Cursor, VS Code Copilot) using only the Python standard library.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import json
+from pathlib import Path
 import sys
 from typing import Any, TextIO
 
@@ -15,28 +17,35 @@ from .aggregate import aggregate_report_files
 from .classify import classify, list_primitives
 from .filescan import scan_path
 from .inventory import SuppressedFinding
+from .mcpguard import MCPAccess
 from .pcap import audit_pcap_file
-from .policy import evaluate_policy, list_policies
+from .policy import COMPLIANCE_POLICIES, evaluate_policy, list_policies
 from .remediate import generate_remediation_patches
 from .report import AuditReport, render_agent_json
 from .risk import build_remediation_plan, filter_plan_by_confidence
 from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
-from .ssh import discover_ssh_endpoint
+from .ssh import discover_ssh_endpoint, parse_ssh_target
 from .standards import AUTHORITATIVE_STANDARDS, STANDARDS_LAST_REVIEWED
-from .tls import discover_tls_endpoint
+from .tls import discover_tls_endpoint, parse_endpoint_target
 
-
-MCP_PROTOCOL_VERSION = "2024-11-05"
 
 # Revisions of the MCP specification whose initialize, tools/list and tools/call
 # shapes this server implements. initialize echoes the client's version when it
-# appears here, and answers with MCP_PROTOCOL_VERSION otherwise so the client can
-# decide whether to continue. It previously echoed whatever string arrived, which
-# claimed support for revisions this server has never been built against.
+# appears here, and answers with the newest one otherwise, as the specification
+# asks, so the client can decide whether to continue.
 SUPPORTED_MCP_PROTOCOL_VERSIONS: frozenset[str] = frozenset(
     {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
 )
+MCP_PROTOCOL_VERSION = max(SUPPORTED_MCP_PROTOCOL_VERSIONS)
+
+_POLICY_IDS = ", ".join(COMPLIANCE_POLICIES)
+_FILE_LIMIT = "Reads only inside the folder the server was started in and any --root folder it was given."
+_HOST_LIMIT = (
+    "Private, loopback, link-local and cloud metadata addresses are refused unless the server "
+    "was started with --allow-private."
+)
+_MAX_TIMEOUT_SECONDS = 30.0
 
 MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
@@ -61,7 +70,8 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
         "description": (
             "Run a post-quantum readiness audit on a local file or directory (11 languages, "
             "IaC, Dockerfiles, 9 dependency manifests, 6 server/DB configs, X.509/SSH/PKCS#8 keys) "
-            "and return the 0-100 Readiness Score, summary counts, and Mosca HNDL remediation plan."
+            "and return the 0-100 Readiness Score, summary counts, and Mosca HNDL remediation plan. "
+            + _FILE_LIMIT
         ),
         "inputSchema": {
             "type": "object",
@@ -89,7 +99,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 },
                 "policy": {
                     "type": "string",
-                    "description": "Optional compliance policy pack (e.g. nist-ir-8547, cnsa-2.0, eu-pqc, uk-ncsc, omb-m-23-02, hyperscaler-2029)",
+                    "description": f"Optional compliance policy pack, one of: {_POLICY_IDS}",
                 },
                 "org_profile": {
                     "type": "string",
@@ -114,8 +124,10 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
         "description": (
             "Probe a live HTTPS/TLS or mail STARTTLS endpoint (e.g. 'cloudflare.com', "
             "'smtp://mail.example.com:587', 'imap://mail.example.com:143') using a raw TLS 1.3 "
-            "hybrid ML-KEM ClientHello to detect X25519MLKEM768 support, middlebox intolerance, "
-            "server/CDN hint, and X.509 certificate metadata."
+            "hybrid ML-KEM ClientHello. Reports the key exchange group the server picks, whether it "
+            "supports a hybrid group it did not pick (pq_status: negotiated, supported_not_preferred, "
+            "not_found, blocked or unknown), whether the certificate is trusted, the server/CDN hint, "
+            "and X.509 certificate metadata. " + _HOST_LIMIT
         ),
         "inputSchema": {
             "type": "object",
@@ -126,7 +138,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 },
                 "timeout": {
                     "type": "number",
-                    "description": "Connection timeout in seconds (default 5.0)",
+                    "description": "Timeout in seconds for each connection attempt (default 5, at most 30)",
                     "default": 5.0,
                 },
             },
@@ -138,7 +150,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
         "description": (
             "Probe a live SSHv2 server's banner and RFC 4253 SSH_MSG_KEXINIT algorithm list "
             "(without attempting login) to verify hybrid post-quantum KEX (mlkem768x25519-sha256, "
-            "sntrup761x25519-sha512), host keys, ciphers, and MACs."
+            "sntrup761x25519-sha512), host keys, ciphers, and MACs. " + _HOST_LIMIT
         ),
         "inputSchema": {
             "type": "object",
@@ -149,7 +161,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 },
                 "timeout": {
                     "type": "number",
-                    "description": "Connection timeout in seconds (default 5.0)",
+                    "description": "Timeout in seconds for each connection attempt (default 5, at most 30)",
                     "default": 5.0,
                 },
             },
@@ -174,7 +186,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
             "exposure. Returns the same report shape as audit_path: 0-100 Readiness Score, "
             "Mosca HNDL risk ratings, summary counts by priority, and a remediation plan. "
             "Use this when a build system has already produced an SBOM; use audit_path instead "
-            "to discover cryptography directly from source, configs, certificates and keys."
+            "to discover cryptography directly from source, configs, certificates and keys. " + _FILE_LIMIT
         ),
         "inputSchema": {
             "type": "object",
@@ -205,7 +217,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
             "the file is read, no traffic is sent and no host is contacted. Returns the standard "
             "audit report plus a 'pcap' section carrying the capture format, packet count, and the "
             "cryptographic parameters of each TLS and SSH flow observed. Use this for traffic "
-            "already captured; use probe_tls or probe_ssh to interrogate a live endpoint instead."
+            "already captured; use probe_tls or probe_ssh to interrogate a live endpoint instead. " + _FILE_LIMIT
         ),
         "inputSchema": {
             "type": "object",
@@ -226,7 +238,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 },
                 "policy": {
                     "type": "string",
-                    "description": "Optional compliance policy pack to grade the findings against (e.g. nist-ir-8547, cnsa-2.0, eu-pqc, uk-ncsc, omb-m-23-02, hyperscaler-2029); adds a policy_evaluation section to the report",
+                    "description": f"Optional compliance policy pack to grade the findings against, one of: {_POLICY_IDS}; adds a policy_evaluation section to the report",
                 },
             },
             "required": ["pcap_path"],
@@ -235,8 +247,8 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "list_compliance_policies",
         "description": (
-            "List built-in post-quantum compliance policy packs (NIST IR 8547, NSA CNSA 2.0, "
-            "US OMB M-23-02, EU PQC Roadmap, UK NCSC, and 2029 Hyperscaler Readiness)."
+            "List the built-in post-quantum compliance policy packs with their authority, deadline "
+            f"and rules: {_POLICY_IDS}."
         ),
         "inputSchema": {
             "type": "object",
@@ -251,7 +263,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
             "post-quantum key exchange: X25519MLKEM768 for TLS groups, and "
             "mlkem768x25519-sha256 with sntrup761x25519-sha512 for SSH KEX. Dry run only, "
             "nothing on disk is modified. Returns a patch count and one diff per recognised "
-            "config file, for review before the change is applied by hand."
+            "config file, for review before the change is applied by hand. " + _FILE_LIMIT
         ),
         "inputSchema": {
             "type": "object",
@@ -268,7 +280,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
         "name": "aggregate_portfolio",
         "description": (
             "Merge multiple pqaudit JSON audit reports or CycloneDX 1.6 CBOM files into a unified "
-            "organization-wide PQC portfolio summary and optional burn-down trend."
+            "organization-wide PQC portfolio summary and optional burn-down trend. " + _FILE_LIMIT
         ),
         "inputSchema": {
             "type": "object",
@@ -289,8 +301,32 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
 )
 
 
-def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+def _timeout(arguments: dict[str, Any]) -> float:
+    return min(float(arguments.get("timeout", 5.0)), _MAX_TIMEOUT_SECONDS)
+
+
+def _portfolio_files(paths: list[Any], access: MCPAccess) -> list[str]:
+    """Expand folders to their JSON files, checking each one: a file may be a symlink out."""
+    files: list[str] = []
+    for raw in paths:
+        path = Path(access.check_path(str(raw)))
+        if path.is_dir():
+            files.extend(access.check_path(str(found)) for found in sorted(path.glob("*.json")))
+        else:
+            files.append(str(path))
+    return files
+
+
+def _call_tool(
+    name: str,
+    arguments: dict[str, Any],
+    access: MCPAccess | None = None,
+) -> tuple[dict[str, Any], bool]:
     """Execute one MCP tool call and return (payload, is_error)."""
+
+    def allowed(path: str) -> str:
+        return path if access is None else access.check_path(path)
+
     try:
         if name == "classify_primitive":
             prim = str(arguments.get("primitive", "")).strip()
@@ -302,6 +338,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
             path = str(arguments.get("path", "")).strip()
             if not path:
                 return ({"error": "path is required"}, True)
+            allowed(path)
             data_lifetime = float(arguments.get("data_lifetime_years", 5.0))
             horizon = float(arguments.get("quantum_horizon_years", 10.0))
             include_tests = bool(arguments.get("include_tests", False))
@@ -353,8 +390,9 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
             target = str(arguments.get("target", "")).strip()
             if not target:
                 return ({"error": "target is required"}, True)
-            timeout = float(arguments.get("timeout", 5.0))
-            probe, items = discover_tls_endpoint(target, timeout=timeout)
+            host, port, _ = parse_endpoint_target(target)
+            addresses = None if access is None else access.check_host(host, port)
+            probe, items = discover_tls_endpoint(target, timeout=_timeout(arguments), addresses=addresses)
             return (
                 {
                     "probe": probe.to_dict(),
@@ -367,8 +405,9 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
             target = str(arguments.get("target", "")).strip()
             if not target:
                 return ({"error": "target is required"}, True)
-            timeout = float(arguments.get("timeout", 5.0))
-            probe, items = discover_ssh_endpoint(target, timeout=timeout)
+            host, port = parse_ssh_target(target)
+            addresses = None if access is None else access.check_host(host, port)
+            probe, items = discover_ssh_endpoint(target, timeout=_timeout(arguments), addresses=addresses)
             return (
                 {
                     "probe": probe.to_dict(),
@@ -390,6 +429,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
             sbom_path = str(arguments.get("sbom_path", "")).strip()
             if not sbom_path:
                 return ({"error": "sbom_path is required"}, True)
+            allowed(sbom_path)
             report = enrich_sbom_file(
                 sbom_path,
                 data_lifetime_years=float(arguments.get("data_lifetime_years", 5.0)),
@@ -401,6 +441,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
             pcap_path = str(arguments.get("pcap_path", "")).strip()
             if not pcap_path:
                 return ({"error": "pcap_path is required"}, True)
+            allowed(pcap_path)
             analysis, report = audit_pcap_file(
                 pcap_path,
                 data_lifetime_years=float(arguments.get("data_lifetime_years", 5.0)),
@@ -433,6 +474,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
             path = str(arguments.get("path", "")).strip()
             if not path:
                 return ({"error": "path is required"}, True)
+            allowed(path)
             patches = generate_remediation_patches(path)
             return (
                 {"path": path, "patch_count": len(patches), "patches": [p.to_dict() for p in patches]},
@@ -444,7 +486,10 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
             if not isinstance(paths, list) or not paths:
                 return ({"error": "paths must be a non-empty list"}, True)
             baseline_path = str(arguments.get("baseline_path", "")).strip() or None
-            portfolio = aggregate_report_files([str(p) for p in paths], baseline_path=baseline_path)
+            files = [str(p) for p in paths] if access is None else _portfolio_files(paths, access)
+            if baseline_path:
+                allowed(baseline_path)
+            portfolio = aggregate_report_files(files, baseline_path=baseline_path)
             return (portfolio.to_dict(), False)
 
         return ({"error": f"Unknown tool: {name}"}, True)
@@ -452,11 +497,27 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
         return ({"error": str(exc)}, True)
 
 
-def handle_mcp_request(request: dict[str, Any]) -> dict[str, Any] | None:
-    """Handle one decoded JSON-RPC 2.0 MCP message and return a response dict (or None for notifications)."""
+def _rpc_error(req_id: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+
+
+def handle_mcp_request(
+    request: dict[str, Any],
+    access: MCPAccess | None = None,
+) -> dict[str, Any] | None:
+    """Handle one decoded JSON-RPC 2.0 MCP message and return a response dict (or None for notifications).
+
+    access sets which folders and hosts the tools may touch. ``pqaudit mcp`` always
+    passes one. Without it nothing is restricted, so pass one when embedding this in
+    a server of your own.
+    """
     req_id = request.get("id")
     method = request.get("method", "")
     params = request.get("params") or {}
+    if not isinstance(method, str):
+        return _rpc_error(req_id, -32600, "method must be a string")
+    if not isinstance(params, dict):
+        return _rpc_error(req_id, -32602, "params must be an object")
 
     if method == "notifications/initialized" or (req_id is None and method.startswith("notifications/")):
         return None
@@ -464,7 +525,9 @@ def handle_mcp_request(request: dict[str, Any]) -> dict[str, Any] | None:
     if method == "initialize":
         requested = params.get("protocolVersion")
         negotiated = (
-            requested if requested in SUPPORTED_MCP_PROTOCOL_VERSIONS else MCP_PROTOCOL_VERSION
+            requested
+            if isinstance(requested, str) and requested in SUPPORTED_MCP_PROTOCOL_VERSIONS
+            else MCP_PROTOCOL_VERSION
         )
         return {
             "jsonrpc": "2.0",
@@ -490,12 +553,8 @@ def handle_mcp_request(request: dict[str, Any]) -> dict[str, Any] | None:
         tool_name = str(params.get("name", ""))
         arguments = params.get("arguments") or {}
         if not isinstance(arguments, dict):
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "error": {"code": -32602, "message": "arguments must be an object"},
-            }
-        payload, is_error = _call_tool(tool_name, arguments)
+            return _rpc_error(req_id, -32602, "arguments must be an object")
+        payload, is_error = _call_tool(tool_name, arguments, access)
         return {
             "jsonrpc": "2.0",
             "id": req_id,
@@ -505,18 +564,22 @@ def handle_mcp_request(request: dict[str, Any]) -> dict[str, Any] | None:
             },
         }
 
-    return {
-        "jsonrpc": "2.0",
-        "id": req_id,
-        "error": {"code": -32601, "message": f"Method not found: {method}"},
-    }
+    return _rpc_error(req_id, -32601, f"Method not found: {method}")
 
 
 def serve_mcp_stdio(
     stdin: TextIO | None = None,
     stdout: TextIO | None = None,
+    *,
+    roots: Iterable[str | Path] = (),
+    allow_private: bool = False,
 ) -> int:
-    """Run the line-delimited JSON-RPC 2.0 MCP server loop over stdio."""
+    """Run the line-delimited JSON-RPC 2.0 MCP server loop over stdio.
+
+    File tools are limited to the current folder plus roots. Probes refuse private
+    networks unless allow_private is set.
+    """
+    access = MCPAccess.for_server(roots, allow_private=allow_private)
     in_stream = stdin or sys.stdin
     out_stream = stdout or sys.stdout
 
@@ -527,18 +590,14 @@ def serve_mcp_stdio(
         try:
             request = json.loads(line)
         except json.JSONDecodeError as exc:
-            err = {
-                "jsonrpc": "2.0",
-                "id": None,
-                "error": {"code": -32700, "message": f"Parse error: {exc}"},
-            }
+            err = _rpc_error(None, -32700, f"Parse error: {exc}")
             out_stream.write(json.dumps(err) + "\n")
             out_stream.flush()
             continue
 
         if not isinstance(request, dict):
             continue
-        response = handle_mcp_request(request)
+        response = handle_mcp_request(request, access)
         if response is not None:
             out_stream.write(json.dumps(response) + "\n")
             out_stream.flush()

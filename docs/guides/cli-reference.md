@@ -42,7 +42,7 @@ Key flags:
 - `--format FORMAT`: `text`, `markdown`, `json`, `cbom`, `sarif`, `html`
 - `--output FILE` / `--badge FILE`: Save rendered report and/or SVG badge
 - `--fail-on LEVEL`: CI exit code `2` on findings at or above `p0`, `p1`, `p2`, or `p3`. Case-insensitive, so the `P0` form printed in the report is accepted too
-- `--require-pq-kex`: CI exit code `2` if any live TLS/SSH probe lacks hybrid or pure PQC KEX
+- `--require-pq-kex`: CI exit code `2` unless every live TLS probe **negotiates** a hybrid or pure PQC group and every SSH probe offers one. A TLS server that supports hybrid but prefers a classical group fails
 - `--aws-region REGION`: **experimental.** Inventory AWS KMS keys and ACM
   certificates in that region, read-only. Only `List*` and `Describe*` calls are
   made; nothing is created, changed or deleted. Credentials are read from
@@ -100,6 +100,18 @@ pqaudit aggregate ./org-reports/ --format html --output org-dashboard.html
 # Compare against a prior quarter portfolio snapshot for burn-down trends
 pqaudit aggregate ./q2-reports/ --baseline q1-portfolio.json --format markdown
 ```
+
+## `pqaudit mcp`
+
+```bash
+# File tools read only the folder the server starts in, plus every --root
+pqaudit mcp --root ./service-a --root ./service-b
+
+# Also let the probe tools reach loopback, private and metadata addresses
+pqaudit mcp --allow-private
+```
+
+See the [MCP server guide](mcp-server.md) for what the limits cover.
 
 ## `pqaudit classify` & `pqaudit standards`
 

@@ -52,6 +52,7 @@ from .fleet import (
 from .htmlreport import render_badge_svg, render_html
 from .inventory import DiscoveryItem, SuppressedFinding, extract_ignore_reason, make_discovery
 from .mcp import MCP_TOOLS, handle_mcp_request, serve_mcp_stdio
+from .mcpguard import MCPAccess
 from .pcap import (
     PcapAnalysisResult,
     PcapSSHFlow,
@@ -247,6 +248,7 @@ __all__ = [
     "probe_ssh_endpoint",
     "discoveries_from_ssh_probe",
     "discover_ssh_endpoint",
+    "MCPAccess",
     "MCP_TOOLS",
     "handle_mcp_request",
     "serve_mcp_stdio",

@@ -1042,9 +1042,22 @@ def main(argv: list[str] | None = None) -> int:
         help="Output format",
     )
 
-    sub.add_parser(
+    mcp = sub.add_parser(
         "mcp",
         help="Run zero-dependency Model Context Protocol (MCP) JSON-RPC server over stdio",
+    )
+    mcp.add_argument(
+        "--root",
+        action="append",
+        default=[],
+        metavar="FOLDER",
+        help="Also let the file tools read this folder (repeatable). The folder the server is "
+        "started in is always included, unless that is the root of the disk",
+    )
+    mcp.add_argument(
+        "--allow-private",
+        action="store_true",
+        help="Let probe_tls and probe_ssh reach loopback, private, link-local and metadata addresses",
     )
 
     es = sub.add_parser(
@@ -1198,7 +1211,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "standards":
         return _run_standards(args)
     if args.command == "mcp":
-        return serve_mcp_stdio()
+        try:
+            return serve_mcp_stdio(roots=args.root, allow_private=args.allow_private)
+        except ValueError as exc:
+            print(f"mcp: {exc}", file=sys.stderr)
+            return 2
     if args.command == "enrich-sbom":
         return _run_enrich_sbom(args)
     if args.command == "pcap":
