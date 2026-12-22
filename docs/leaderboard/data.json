@@ -1,5 +1,5 @@
 {
-  "updated_utc": "2026-12-21 22:51 UTC",
+  "updated_utc": "2026-12-22 13:32 UTC",
   "pqaudit_version": "1.0.5",
   "tls_domains": [
     {
@@ -475,7 +475,7 @@
     {
       "host": "bitbucket.org:22",
       "org": "Bitbucket SSH",
-      "server_banner": "SSH-2.0-conker_f9a5d549ef-17801 7022e44151d9",
+      "server_banner": "SSH-2.0-conker_d277e519ec-17820 41f935d90013",
       "pq_kex_supported": true,
       "mlkem_kex_supported": true,
       "pq_kex_family": "ml-kem",
@@ -562,7 +562,7 @@
         "OK": 1
       },
       "top_primitives": "ECDH (7), RSA (1), SHA-1 (1)",
-      "scan_seconds": 11.69,
+      "scan_seconds": 12.49,
       "error": ""
     },
     {
@@ -586,7 +586,7 @@
         "OK": 0
       },
       "top_primitives": "RSA (1)",
-      "scan_seconds": 0.06,
+      "scan_seconds": 0.08,
       "error": ""
     },
     {
@@ -610,7 +610,7 @@
         "OK": 9
       },
       "top_primitives": "secp256k1 (112), Schnorr (classical ECC/DL) (82), RIPEMD-160 (14)",
-      "scan_seconds": 25.9,
+      "scan_seconds": 35.99,
       "error": ""
     },
     {
@@ -634,7 +634,7 @@
         "OK": 2
       },
       "top_primitives": "ECDH (2), Hybrid X25519MLKEM768 (2)",
-      "scan_seconds": 1.71,
+      "scan_seconds": 2.17,
       "error": ""
     },
     {
@@ -658,7 +658,7 @@
         "OK": 4
       },
       "top_primitives": "BLS12-381 (18), Hybrid X25519MLKEM768 (4), ECDH (3)",
-      "scan_seconds": 2.07,
+      "scan_seconds": 2.66,
       "error": ""
     },
     {
@@ -682,7 +682,7 @@
         "OK": 0
       },
       "top_primitives": "MD5 (1), SHA-1 (1)",
-      "scan_seconds": 11.26,
+      "scan_seconds": 15.83,
       "error": ""
     },
     {
@@ -706,7 +706,7 @@
         "OK": 4
       },
       "top_primitives": "secp256k1 (112), Schnorr (classical ECC/DL) (77), BLS12-381 (8)",
-      "scan_seconds": 8.69,
+      "scan_seconds": 11.36,
       "error": ""
     },
     {
@@ -730,7 +730,7 @@
         "OK": 0
       },
       "top_primitives": "ECDH (6), Ed25519 (1), RSA (1)",
-      "scan_seconds": 2.04,
+      "scan_seconds": 2.61,
       "error": ""
     },
     {
@@ -754,7 +754,7 @@
         "OK": 3
       },
       "top_primitives": "ECDH (8), RSA (5)",
-      "scan_seconds": 23.39,
+      "scan_seconds": 24.19,
       "error": ""
     },
     {
@@ -778,7 +778,7 @@
         "OK": 0
       },
       "top_primitives": "ECDH (4), RSA (1)",
-      "scan_seconds": 2.36,
+      "scan_seconds": 7.77,
       "error": ""
     },
     {
@@ -802,7 +802,7 @@
         "OK": 0
       },
       "top_primitives": "RSA (4)",
-      "scan_seconds": 4.45,
+      "scan_seconds": 8.03,
       "error": ""
     },
     {
@@ -826,7 +826,7 @@
         "OK": 0
       },
       "top_primitives": "SHA-1 (7), ECDSA (2)",
-      "scan_seconds": 6.92,
+      "scan_seconds": 10.12,
       "error": ""
     },
     {
@@ -850,7 +850,7 @@
         "OK": 0
       },
       "top_primitives": "ECDH (7), RSA (1)",
-      "scan_seconds": 8.75,
+      "scan_seconds": 11.06,
       "error": ""
     },
     {
@@ -874,7 +874,7 @@
         "OK": 0
       },
       "top_primitives": "ECDH (3), SHA-1 (1)",
-      "scan_seconds": 0.26,
+      "scan_seconds": 0.53,
       "error": ""
     },
     {
@@ -898,7 +898,7 @@
         "OK": 2
       },
       "top_primitives": "X25519 (4), SHA-1 (3), ECDSA (2)",
-      "scan_seconds": 1.21,
+      "scan_seconds": 0.58,
       "error": ""
     },
     {
@@ -922,7 +922,7 @@
         "OK": 3
       },
       "top_primitives": "SHA-1 (2), ECDH (1), MD5 (1)",
-      "scan_seconds": 0.22,
+      "scan_seconds": 0.28,
       "error": ""
     },
     {
@@ -946,7 +946,7 @@
         "OK": 320
       },
       "top_primitives": "RSA (133), SHA-1 (55), ECDSA (53)",
-      "scan_seconds": 2.14,
+      "scan_seconds": 3.3,
       "error": ""
     },
     {
@@ -970,7 +970,7 @@
         "OK": 4
       },
       "top_primitives": "ECDH (5), Hybrid X25519MLKEM768 (4)",
-      "scan_seconds": 1.62,
+      "scan_seconds": 2.23,
       "error": ""
     },
     {
@@ -994,7 +994,7 @@
         "OK": 0
       },
       "top_primitives": "none",
-      "scan_seconds": 0.48,
+      "scan_seconds": 0.66,
       "error": ""
     },
     {
@@ -1018,7 +1018,7 @@
         "OK": 0
       },
       "top_primitives": "RSA (6), ECDH (2), SHA-1 (2)",
-      "scan_seconds": 4.0,
+      "scan_seconds": 5.22,
       "error": ""
     }
   ]
