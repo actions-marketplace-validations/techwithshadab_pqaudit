@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 
 import pqaudit
 from pqaudit.classify import _ALIASES, _RULES, Category, Exposure
@@ -9,7 +10,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_public_api_exports_and_versions():
-    assert pqaudit.__version__ == "1.0.5"
+    assert re.fullmatch(r"\d+\.\d+\.\d+(\.dev\d+)?", pqaudit.__version__)
     assert pqaudit.ORGANIZATION == "Shadab Hussain"
     assert pqaudit.AUDIT_SCHEMA_VERSION == "1.0.0"
     assert pqaudit.DIFF_SCHEMA_VERSION == "1.0.0"

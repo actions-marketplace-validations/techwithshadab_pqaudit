@@ -8,8 +8,10 @@ from typing import Any
 
 from . import AUDIT_SCHEMA_VERSION, ORGANIZATION, __version__
 from .agility import AgilityAssessment, compute_crypto_agility
+from .diff import DiffResult
 from .inventory import SuppressedFinding
 from .policy import PolicyEvaluation
+from .policyrules import BASELINE
 from .risk import (
     Priority,
     ReadinessAssessment,
@@ -19,7 +21,7 @@ from .risk import (
 )
 from .scan import ScanResult
 from .ssh import SSHProbeResult
-from .tls import TLSProbeResult, is_hybrid_pqc_group
+from .tls import TLSProbeResult, describe_tls_probe
 
 
 REPORT_VIEWS: tuple[str, ...] = ("developer", "executive", "auditor", "agent")
@@ -44,6 +46,13 @@ class AuditReport:
     policy_evaluation: PolicyEvaluation | None = None
     org_profile: str = "smb"
     target_type: str = "app"
+    horizon_reason: str = ""
+    baseline: DiffResult | None = None
+
+    def horizon_text(self) -> str:
+        """The horizon with where it comes from: `9y (the years left until 2035, ...)`."""
+        reason = f" ({self.horizon_reason})" if self.horizon_reason else ""
+        return f"{self.quantum_horizon_years:g}y{reason}"
 
     def summary_counts(self) -> dict[str, int]:
         counts = {p.value: 0 for p in Priority}
@@ -94,6 +103,7 @@ class AuditReport:
             "parameters": {
                 "data_lifetime_years": self.data_lifetime_years,
                 "quantum_horizon_years": self.quantum_horizon_years,
+                "quantum_horizon_reason": self.horizon_reason,
                 "org_profile": self.org_profile,
                 "target_type": self.target_type,
                 "scanned_paths": list(self.scanned_paths),
@@ -107,6 +117,8 @@ class AuditReport:
         }
         if self.policy_evaluation is not None:
             payload["policy"] = self.policy_evaluation.to_dict()
+        if self.baseline is not None:
+            payload["baseline"] = self.baseline.to_dict()
         return payload
 
 
@@ -129,17 +141,21 @@ def fails_pq_kex_policy(
 ) -> bool:
     """Return True if any probed live TLS or SSH endpoint lacks post-quantum key exchange.
 
-    With ``require_mlkem`` the SSH check demands FIPS 203 ML-KEM specifically.
+    With ``require_mlkem`` both checks demand FIPS 203 ML-KEM specifically.
     Without it, ``sntrup761x25519-sha512@openssh.com`` also satisfies the gate:
     it is genuinely post-quantum but is not a NIST standard, so it does not
     satisfy CNSA 2.0 or NIST IR 8547.
+
+    A TLS server passes only if a client that offers both hybrid and classical
+    groups ends up with a post-quantum one. Supporting hybrid but preferring a
+    classical group fails. Certificate trust is reported separately and does not
+    decide this gate.
     """
     for probe in tls_probes:
-        if probe.error:
+        if probe.error or not probe.pq_kex_negotiated:
             return True
-        if probe.hybrid_pqc_supported is True or is_hybrid_pqc_group(probe.negotiated_group):
-            continue
-        return True
+        if require_mlkem and not probe.mlkem_kex_negotiated:
+            return True
     for probe in ssh_probes:
         if probe.error:
             return True
@@ -235,6 +251,8 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
         f"quantum horizon {report.quantum_horizon_years:g}y | "
         f"profile={report.org_profile} | target={report.target_type}"
     )
+    if report.horizon_reason:
+        lines.append(f"Horizon:    {report.horizon_text()}")
     if report.scanned_paths:
         lines.append(f"Scanned paths: {', '.join(report.scanned_paths)}")
 
@@ -243,14 +261,9 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
         if probe.error:
             lines.append(f"TLS probe {prefix}{probe.host}:{probe.port}: ERROR ({probe.error})")
         else:
-            group_note = f" | group: {probe.negotiated_group}" if probe.negotiated_group else ""
-            srv_note = f" | server: {probe.server_hint}" if probe.server_hint else ""
-            drop_note = " | WARNING: ML-KEM ClientHello middlebox drop" if probe.middlebox_intolerance else ""
-            lines.append(
-                f"TLS probe {prefix}{probe.host}:{probe.port}: "
-                f"{probe.protocol or 'unknown'} / {probe.cipher_name or 'unknown'}"
-                f"{group_note}{srv_note}{drop_note}"
-            )
+            lines.append(f"TLS probe {prefix}{probe.host}:{probe.port}: {describe_tls_probe(probe)}")
+            if probe.hybrid_gap:
+                lines.append(f"  Why no hybrid: {probe.hybrid_gap}")
 
     for probe in report.ssh_probes:
         if probe.error:
@@ -265,6 +278,8 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
                 f"SSH probe ssh://{probe.host}:{probe.port}: "
                 f"{probe.banner or 'SSH-2.0'} | {kex_note}"
             )
+            if probe.hybrid_gap:
+                lines.append(f"  Why no ML-KEM: {probe.hybrid_gap}")
 
     lines.append("")
     lines.append(f"Readiness Score:      {_format_score(assessment.score, assessment.grade)}")
@@ -284,6 +299,13 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
         f"P0={counts['P0']}  P1={counts['P1']}  P2={counts['P2']}  "
         f"P3={counts['P3']}  OK={counts['OK']}"
     )
+    if report.baseline is not None:
+        lines.append(f"Since baseline: {report.baseline.summary_line()}")
+        if report.baseline.added:
+            lines.append("")
+            lines.append(f"New since baseline ({len(report.baseline.added)}):")
+            for change in report.baseline.added:
+                lines.append(f"  + [{change.after_priority}] {change.primitive} at {change.location} ({change.source})")
 
     if assessment.waterfall:
         lines.append("")
@@ -341,6 +363,13 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
 
     if report.policy_evaluation is not None:
         pe = report.policy_evaluation
+        if pe.rules:
+            lines.append("")
+            lines.append(f"Policy Rules ({pe.policy_name}):")
+            for r in pe.rules:
+                hits = f" ({r.count})" if r.count else ""
+                own = " (a pqaudit check)" if r.rule.basis == BASELINE else ""
+                lines.append(f"  {r.result.replace('_', ' ').upper():<11} {r.rule.asks}{hits} [{r.rule.source}{own}]")
         if pe.violations:
             lines.append("")
             lines.append(f"Policy Violations ({len(pe.violations)}):")
@@ -381,7 +410,8 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
         f"- **Python:** `{report.environment.python_version}`",
         f"- **SSL library:** `{report.environment.openssl_version or 'unavailable'}`",
         f"- **Data confidentiality lifetime (X):** `{report.data_lifetime_years:g}` years",
-        f"- **Quantum horizon estimate (Z):** `{report.quantum_horizon_years:g}` years",
+        f"- **Planning horizon (Z):** `{report.quantum_horizon_years:g}` years"
+        + (f", {report.horizon_reason}" if report.horizon_reason else ""),
         f"- **Org profile / Target type:** `{report.org_profile}` / `{report.target_type}`",
         f"- **Coverage:** `{cov.status}` (`{cov.score_pct}%`) - {cov.summary}",
     ]
@@ -389,8 +419,7 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
         lines.append(f"- **Scanned paths:** {', '.join(f'`{p}`' for p in report.scanned_paths)}")
     if report.tls_probes:
         probe_summary = ", ".join(
-            f"`{p.host}:{p.port}` ({p.protocol or 'error'}"
-            f"{', ' + p.negotiated_group if p.negotiated_group else ''})"
+            f"`{p.host}:{p.port}` ({p.error if p.error else describe_tls_probe(p).replace(' | ', ', ')})"
             for p in report.tls_probes
         )
         lines.append(f"- **TLS endpoints:** {probe_summary}")
@@ -400,6 +429,12 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
             for p in report.ssh_probes
         )
         lines.append(f"- **SSH endpoints:** {ssh_summary}")
+    for host, probe in [
+        *((f"{p.host}:{p.port}", p) for p in report.tls_probes),
+        *((f"ssh://{p.host}:{p.port}", p) for p in report.ssh_probes),
+    ]:
+        if probe.hybrid_gap:
+            lines.append(f"- **Why no hybrid at `{host}`:** {probe.hybrid_gap}")
 
     lines.extend([
         "",
@@ -417,6 +452,12 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
         f"| **P3** | {counts['P3']} | Monitor (Grover-weakened, short-lived data) |",
         f"| **OK** | {counts['OK']} | Acceptable / post-quantum ready |",
     ])
+    if report.baseline is not None:
+        lines.extend(["", "## Since Baseline", "", f"{report.baseline.summary_line()}."])
+        if report.baseline.added:
+            lines.extend(["", "| New | Priority | Location |", "|---|---|---|"])
+            for change in report.baseline.added:
+                lines.append(f"| {change.primitive} | {change.after_priority} | `{change.location}` |")
 
     if assessment.waterfall:
         lines.extend([
@@ -489,6 +530,14 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
             f"- **Deadline:** {pe.deadline}",
             f"- **Violations:** {len(pe.violations)} | **Warnings:** {len(pe.warnings)}",
         ])
+        if pe.rules:
+            lines.extend(["", "| Result | What the rule asks | Source |", "|---|---|---|"])
+            for r in pe.rules:
+                hits = f" ({r.count})" if r.count else ""
+                own = " (a pqaudit check)" if r.rule.basis == BASELINE else ""
+                lines.append(
+                    f"| {r.result.replace('_', ' ')}{hits} | {r.rule.asks} | [{r.rule.source}]({r.rule.url}){own} |"
+                )
         if pe.violations:
             lines.extend(["", "| Severity | Rule | Asset | Primitive | Message |", "|---|---|---|---|---|"])
             for v in pe.violations:

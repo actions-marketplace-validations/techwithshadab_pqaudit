@@ -44,8 +44,30 @@ jobs:
 
 ### Action Inputs & Outputs
 
-- **Inputs:** `path`, `hosts`, `ssh-hosts`, `targets-file`, `policy`, `data-lifetime`, `horizon`, `fail-on`, `require-pq-kex`, `baseline`, `comment-pr`, `upload-sarif`, `html-path`, `cbom-path`, `badge-path`, `python-version`, `pqaudit-version`.
+- **Inputs:** `path`, `hosts`, `ssh-hosts`, `targets-file`, `policy`, `data-lifetime`, `horizon`, `fail-on`, `require-pq-kex`, `baseline`, `new-only`, `comment-pr`, `upload-sarif`, `html-path`, `cbom-path`, `badge-path`, `python-version`, `pqaudit-version`.
 - **Outputs:** `readiness-score`, `readiness-grade`, `agility-score`, `agility-grade`, `p0-count`, `p1-count`, `policy-passed`, `json-path`, `sarif-path`.
+
+### Start in a codebase that already has findings
+
+Turning on `fail-on` in an existing project usually fails the first build. Record what is there, commit the
+file, and fail only on what a change adds:
+
+```bash
+pqaudit audit --no-env --path . --format json --output .pqaudit-baseline.json
+```
+
+```yaml
+      - uses: techwithshadab/pqaudit@v1
+        with:
+          path: .
+          baseline: .pqaudit-baseline.json
+          new-only: "true"
+          fail-on: p1
+```
+
+Findings are matched by file and algorithm, so code that moves up or down a file is not new. A renamed file
+is. Write the baseline again after upgrading pqaudit, because a newer version may find things that were there
+all along; it tells you when the versions differ. `new-only` needs pqaudit 1.1.0.
 
 ---
 

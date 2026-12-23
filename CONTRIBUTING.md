@@ -57,6 +57,10 @@ Use one of our structured [Issue Templates](.github/ISSUE_TEMPLATE/):
 
 ---
 
+## Adding a Library Without Writing Python
+
+A library that pqaudit does not recognise can be added with a JSON file in [`pqaudit/rules/community/`](pqaudit/rules/community/). Name the call, say which algorithm it uses, and add an example. The examples are the test: `pqaudit check-rules your-file.json` runs them, and so does CI. The [guide](docs/guides/rule-files.md) has the format. Link the documentation or source that the names come from in the pull request.
+
 ## Adding a Cryptographic Rule or Scanner
 
 1. Add the canonical rule (with `standards` and `cnsa2_status`) and aliases in [`pqaudit/classify.py`](pqaudit/classify.py).

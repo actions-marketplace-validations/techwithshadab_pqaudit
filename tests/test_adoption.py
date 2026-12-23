@@ -94,7 +94,8 @@ def test_source_code_iac_and_pkcs8_scanning():
             encoding="utf-8",
         )
         (root / "main.go").write_text(
-            'package main\nimport "crypto/md5"\nfunc f() { _ = &tls.Config{MinVersion: tls.VersionTLS10} }\n',
+            'package main\nimport ("crypto/md5"; "crypto/tls")\n'
+            "func f() { _ = &tls.Config{MinVersion: tls.VersionTLS10} }\nvar h = md5.New()\n",
             encoding="utf-8",
         )
         (root / "infra.tf").write_text(
@@ -124,8 +125,8 @@ def test_source_code_iac_and_pkcs8_scanning():
         assert "app.py:5" not in locs  # suppressed with `# pqaudit: ignore`
         assert "auth.js:1" in locs
         assert "auth.js:2" in locs
-        assert "main.go:2" in locs
         assert "main.go:3" in locs
+        assert "main.go:4" in locs
         assert "infra.tf:1" in locs
         assert not any("tests/" in loc for loc in locs)
 

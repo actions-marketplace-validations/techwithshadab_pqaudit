@@ -7,12 +7,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, datetime, timezone
 from enum import Enum
+import os
 import re
 from typing import Any
 
-from .classify import Category, Exposure
-from .inventory import DiscoveryItem
+from .classify import NOT_ADVISED_MARKER, PRE_STANDARD_MARKER, Category, Exposure
+from .inventory import BEHIND_HYBRID_NOTE, PREFERS_CLASSICAL_NOTE, DiscoveryItem
 
 
 class Priority(Enum):
@@ -132,6 +134,37 @@ class DataTier(Enum):
         }[self]
 
 
+# The last year in which NIST IR 8547 allows RSA, elliptic curves and Diffie-Hellman.
+PLANNING_YEAR = 2035
+
+
+def years_to_planning_deadline(today: date | None = None) -> float:
+    """Whole years left until 2035, the planning horizon when none is given.
+
+    Nobody can say when a quantum computer will break RSA. NIST has said when it stops
+    allowing RSA, so that is the date to plan for. `SOURCE_DATE_EPOCH` fixes "today" for a
+    report that has to come out the same on another day.
+    """
+    if today is None:
+        epoch = os.environ.get("SOURCE_DATE_EPOCH", "")
+        now = datetime.fromtimestamp(int(epoch), timezone.utc) if epoch.isdigit() else datetime.now(timezone.utc)
+        today = now.date()
+    return float(max(0, PLANNING_YEAR - today.year))
+
+
+PLANNING_REASON = (
+    f"the years left until {PLANNING_YEAR}, after which NIST IR 8547 disallows RSA, elliptic curves and "
+    "Diffie-Hellman"
+)
+
+
+def resolve_horizon(years: float | None, reason: str = "set for this run") -> tuple[float, str]:
+    """The planning horizon to use, and why it is what it is."""
+    if years is None:
+        return years_to_planning_deadline(), PLANNING_REASON
+    return years, reason
+
+
 @dataclass(frozen=True)
 class OrgProfile:
     """Organization size/sector calibration for Mosca's X, Y, and Z."""
@@ -139,8 +172,17 @@ class OrgProfile:
     name: str
     data_lifetime_years: float
     migration_scale: float
-    quantum_horizon_years: float
+    fixed_horizon_years: float | None
     summary: str
+
+    @property
+    def quantum_horizon_years(self) -> float:
+        fixed = self.fixed_horizon_years
+        return years_to_planning_deadline() if fixed is None else fixed
+
+    @property
+    def horizon_reason(self) -> str:
+        return PLANNING_REASON if self.fixed_horizon_years is None else f"set by the `{self.name}` profile"
 
 
 ORG_PROFILES: dict[str, OrgProfile] = {
@@ -148,35 +190,35 @@ ORG_PROFILES: dict[str, OrgProfile] = {
         name="startup",
         data_lifetime_years=3.0,
         migration_scale=0.35,
-        quantum_horizon_years=10.0,
+        fixed_horizon_years=None,
         summary="Cloud-native small team with fast edge/CDN configuration changes.",
     ),
     "smb": OrgProfile(
         name="smb",
         data_lifetime_years=5.0,
         migration_scale=1.0,
-        quantum_horizon_years=10.0,
-        summary="Standard baseline (5y data lifetime, 10y CRQC horizon, NIST 2030/2035).",
+        fixed_horizon_years=None,
+        summary="Standard baseline (5y data lifetime, horizon at NIST's 2035 deadline).",
     ),
     "enterprise": OrgProfile(
         name="enterprise",
         data_lifetime_years=10.0,
         migration_scale=2.0,
-        quantum_horizon_years=8.0,
+        fixed_horizon_years=8.0,
         summary="Multi-team enterprise PKI and vendor dependency cycles (2029/2030 target).",
     ),
     "regulated-fin-health": OrgProfile(
         name="regulated-fin-health",
         data_lifetime_years=15.0,
         migration_scale=2.5,
-        quantum_horizon_years=7.0,
+        fixed_horizon_years=7.0,
         summary="Financial/healthcare regulated records (HIPAA/PCI/DORA/FS-ISAC) with HSM/vendor cycles.",
     ),
     "gov-defense": OrgProfile(
         name="gov-defense",
         data_lifetime_years=25.0,
         migration_scale=3.0,
-        quantum_horizon_years=5.0,
+        fixed_horizon_years=5.0,
         summary="National security / critical infrastructure long-term secrets (CNSA 2.0).",
     ),
 }
@@ -213,7 +255,8 @@ _PQC_PRIMITIVE_MARKERS: tuple[str, ...] = (
     "XMSS",
     "FN-DSA",
     "HQC",
-    "X25519MLKEM",
+    "MLKEM",
+    "sntrup761",
     "Classic McEliece",
     "FrodoKEM",
 )
@@ -264,7 +307,7 @@ def is_test_fixture_path(location: str) -> bool:
         ("_test", "-test", "_spec", ".spec", "_tests")
     )
 _PQC_SIG_MARKERS: tuple[str, ...] = ("ML-DSA", "SLH-DSA", "LMS", "XMSS", "FN-DSA")
-_PQC_KEM_MARKERS: tuple[str, ...] = ("ML-KEM", "X25519MLKEM", "HQC", "Classic McEliece", "FrodoKEM")
+_PQC_KEM_MARKERS: tuple[str, ...] = ("ML-KEM", "MLKEM", "HQC", "Classic McEliece", "FrodoKEM")
 _EPHEMERAL_JWT_RE = re.compile(r"(?i)\b(jsonwebtoken|pyjwt|jose|jwt\.|rs256|es256|ps256)\b")
 _LARGE_MODULUS_RE = re.compile(r"(?i)\b(rsa[-_ ]?(?:3072|4096)|p-?384|p-?521|secp384r1|secp521r1|x448|ed448)\b")
 
@@ -542,6 +585,13 @@ def _infer_usage_role(
     if cat is Category.KEY_EXCHANGE:
         return UsageRole.CONFIDENTIALITY_TRANSIT
 
+    if item.source == "config" and "rsa key exchange in" in detail_low:
+        return UsageRole.CONFIDENTIALITY_TRANSIT
+    if item.source == "config" and " authentication in `" in detail_low:
+        # A cipher suite names the kind of certificate a handshake is signed with. A signature
+        # that is checked once, live, is no use to somebody who recorded it.
+        return UsageRole.EPHEMERAL_AUTH
+
     if item.source in ("tls_endpoint", "pcap") and cat in (Category.KEY_EXCHANGE, Category.ASYMMETRIC):
         if "certificate" in detail_low:
             return UsageRole.LONG_TERM_SIGNING
@@ -617,7 +667,7 @@ def _infer_caraf_treatment(
 
 def _migration_safety_note(item: DiscoveryItem, role: UsageRole) -> str:
     text = f"{item.primitive} {item.finding.primitive} {item.detail}"
-    if _UNSAFE_DRAFT_PQC_RE.search(text):
+    if _UNSAFE_DRAFT_PQC_RE.search(text) or PRE_STANDARD_MARKER in item.finding.primitive:
         return (
             "Migration safety warning: deprecated/draft PQC parameter set detected; "
             "use finalized NIST FIPS 203 (ML-KEM-768/1024) or hybrid X25519MLKEM768 instead."
@@ -644,6 +694,10 @@ def _suggest_next_step(item: DiscoveryItem, role: UsageRole = UsageRole.GENERAL)
             f"Renew the soon-to-expire certificate at `{item.location}` and verify "
             "automated renewal is active."
         )
+    if PRE_STANDARD_MARKER in finding.primitive:
+        return f"Replace the draft algorithm at `{item.location}` with {finding.replacement}."
+    if NOT_ADVISED_MARKER in finding.primitive:
+        return f"Do not extend its use at `{item.location}`; choose {finding.replacement} for anything new."
     if finding.exposure is Exposure.ACCEPTABLE:
         return "No immediate migration needed; keep dependencies patched."
     if item.source == "ai_mcp":
@@ -672,6 +726,16 @@ def _suggest_next_step(item: DiscoveryItem, role: UsageRole = UsageRole.GENERAL)
                 f"Update `{item.location}` immediately to disable legacy protocols/ciphers "
                 f"and replace {finding.primitive} with {finding.replacement}."
             )
+        if BEHIND_HYBRID_NOTE in item.detail:
+            return (
+                f"Nothing to do now: `{item.location}` lists the hybrid key exchange first. Remove "
+                f"{finding.primitive} once every client can do without it."
+            )
+        if role is UsageRole.EPHEMERAL_AUTH:
+            return (
+                f"No setting in `{item.location}` changes this: it follows the server's certificate. Plan for "
+                f"{finding.replacement} when your certificate authority issues it."
+            )
         return (
             f"Update `{item.location}` to enable hybrid post-quantum key exchange "
             f"(e.g. X25519MLKEM768 / mlkem768x25519-sha256) and prefer {finding.replacement}."
@@ -697,6 +761,12 @@ def _suggest_next_step(item: DiscoveryItem, role: UsageRole = UsageRole.GENERAL)
         )
     if item.source in ("tls_endpoint", "pcap"):
         if finding.category is Category.KEY_EXCHANGE:
+            if PREFERS_CLASSICAL_NOTE in item.detail:
+                return (
+                    "The server already supports a hybrid group but picks a classical one. Put the "
+                    "hybrid group first in the server's TLS group list, for example "
+                    "`X25519MLKEM768:X25519`, and scan again."
+                )
             return (
                 "Enable TLS 1.3 with hybrid X25519MLKEM768 (or OpenSSH 9.9+ mlkem768x25519-sha256) "
                 "on your CDN, load balancer, reverse proxy, or SSH daemon."
@@ -731,7 +801,7 @@ def assess_item(
     item: DiscoveryItem,
     *,
     data_lifetime_years: float = 5.0,
-    quantum_horizon_years: float = 10.0,
+    quantum_horizon_years: float | None = None,
     org_profile: str = "smb",
     target_type: str = "app",
     data_tier: DataTier | str = DataTier.STANDARD,
@@ -740,6 +810,8 @@ def assess_item(
     include_test_paths: bool = False,
 ) -> RemediationItem:
     """Apply Scoring v2 (Mosca timing + CARAF impact + confidence + usage role + qubit tier)."""
+    if quantum_horizon_years is None:
+        quantum_horizon_years = years_to_planning_deadline()
     finding = item.finding
     profile = resolve_org_profile(org_profile)
     ttype = resolve_target_type(target_type)
@@ -834,6 +906,7 @@ def assess_item(
     confidentiality_exposed = (
         finding.exposure is Exposure.BROKEN
         and role in (UsageRole.CONFIDENTIALITY_TRANSIT, UsageRole.CONFIDENTIALITY_AT_REST)
+        and BEHIND_HYBRID_NOTE not in item.detail
     )
     hndl_at_risk = confidentiality_exposed and mosca_exceeded
 
@@ -849,6 +922,18 @@ def assess_item(
     elif "EXPIRING SOON" in item.detail and finding.exposure is Exposure.ACCEPTABLE:
         priority = Priority.P1
         reason = f"Certificate at `{item.location}` expires within 30 days."
+    elif PRE_STANDARD_MARKER in finding.primitive:
+        priority = Priority.P2
+        reason = (
+            f"{finding.primitive} resists quantum attack but was superseded by {finding.replacement}, "
+            "which it does not interoperate with."
+        )
+    elif NOT_ADVISED_MARKER in finding.primitive:
+        priority = Priority.P3
+        reason = f"{finding.primitive}: {finding.rationale}"
+    elif BEHIND_HYBRID_NOTE in item.detail and finding.exposure is Exposure.BROKEN:
+        priority = Priority.P3
+        reason = f"{finding.primitive} is only used with clients that cannot do hybrid key exchange."
     elif finding.exposure is Exposure.ACCEPTABLE:
         priority = Priority.OK
         reason = f"{finding.primitive} meets current post-quantum readiness guidance."
@@ -942,7 +1027,7 @@ def build_remediation_plan(
     items: list[DiscoveryItem] | tuple[DiscoveryItem, ...],
     *,
     data_lifetime_years: float = 5.0,
-    quantum_horizon_years: float = 10.0,
+    quantum_horizon_years: float | None = None,
     lifetime_resolver: Callable[[str], float] | None = None,
     asset_policy_resolver: Callable[[str], Any] | None = None,
     org_profile: str = "smb",
@@ -950,6 +1035,8 @@ def build_remediation_plan(
     include_test_paths: bool = False,
 ) -> tuple[RemediationItem, ...]:
     """Score, deduplicate, and rank discovered items from highest priority to lowest."""
+    if quantum_horizon_years is None:
+        quantum_horizon_years = years_to_planning_deadline()
     unique: dict[tuple[str, str, str], DiscoveryItem] = {}
     for item in items:
         key = (item.source, item.location, item.finding.primitive)

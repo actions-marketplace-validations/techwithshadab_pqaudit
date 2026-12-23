@@ -8,7 +8,10 @@ import struct
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 import pqaudit
+from pqaudit.classify import classify
 from pqaudit.cli import main
 from pqaudit.config import load_config
 from pqaudit.fleet import extract_ct_hostnames, load_targets_file, parse_targets_text
@@ -425,3 +428,17 @@ def test_audit_cli_with_targets_file_and_ct_discovery_mocked(tmp_path: Path, cap
     assert data["policy"]["passed"] is True
     assert len(data["tls_probes"]) == 2
     assert len(data["ssh_probes"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("group", "primitive"),
+    [(b"\x63\x99", "x25519kyber768draft00"), (b"\x11\xed", "secp384r1mlkem1024")],
+)
+def test_a_capture_names_the_post_quantum_group_the_client_offered(group, primitive):
+    hello = build_tls13_client_hello("old.example.com", offer_hybrid_pqc=True)
+    groups = b"\x11\xec\x11\xeb\x11\xed\x63\x99\x00\x1d"
+    assert hello.count(groups) == 1
+    hello = hello.replace(groups, group * 4 + b"\x00\x1d").replace(b"\x11\xec\x04\xc0", group + b"\x04\xc0")
+    capture = _wrap_pcap([_eth_ipv4_tcp("10.0.0.2", 54321, "93.184.216.34", 443, hello)])
+    found = {item.finding.primitive for item in parse_pcap_bytes(capture, location="old.pcap").discoveries}
+    assert found == {classify(primitive).primitive}

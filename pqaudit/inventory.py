@@ -8,6 +8,15 @@ from typing import Any
 
 from .classify import Finding, classify
 
+# Appears in a finding's detail when a TLS server supports a hybrid group but
+# picked a classical one. The recommended fix is different: an order change, not
+# an upgrade.
+PREFERS_CLASSICAL_NOTE = "server prefers it over the supported hybrid group"
+
+# Appears when a config lists a classical key exchange behind a hybrid one. That is what the
+# recommended fix looks like, so telling the reader to turn hybrid on would be wrong.
+BEHIND_HYBRID_NOTE = "comes after the hybrid one, for clients that cannot do hybrid"
+
 
 _IGNORE_RE = re.compile(r"pqaudit:\s*ignore\b(.*)$", re.IGNORECASE)
 _REASON_QUOTED_RE = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)'|(\S+))""", re.IGNORECASE)
@@ -89,3 +98,15 @@ def make_discovery(
         internet_facing=internet_facing,
         confidence=confidence,
     )
+
+
+# Sources whose locations are files. Everything else is `host:port`, where the number is no line.
+_FILE_SOURCES = frozenset(
+    "ai_mcp ai_nhi certificate cloud_iac code config lockfile manifest ssh_key".split()
+)
+
+
+def split_location(location: str, source: str) -> tuple[str, int | None]:
+    """Split `src/app.py:12` into the file and the line. A host keeps its port."""
+    match = re.fullmatch(r"(?!arn:)(.+):(\d{1,9})", location) if source in _FILE_SOURCES else None
+    return (match[1], int(match[2])) if match else (location, None)

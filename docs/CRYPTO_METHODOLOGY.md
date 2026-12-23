@@ -12,8 +12,8 @@ independent cryptographic review, reproducible audits, and transparent risk comm
 - **NIST FIPS 204** (August 2024): *Module-Lattice-Based Digital Signature Standard (ML-DSA)*: primary replacement for RSA/ECDSA/Ed25519/DSA signatures.
 - **NIST FIPS 205** (August 2024): *Stateless Hash-Based Digital Signature Standard (SLH-DSA)*: conservative hash-based signature alternative.
 - **NIST SP 800-208**: Stateful hash-based signatures (`LMS`, `XMSS`) for code and firmware signing.
-- **NIST IR 8547** (2024): *Transition to Post-Quantum Cryptography Standards*: classical public-key algorithms deprecated after 2030 and disallowed after 2035.
-- **NSA CNSA 2.0**: High-assurance transition (2025-2033) mandating `ML-KEM-1024`, `ML-DSA-87`, `LMS`/`XMSS`, `AES-256`, and `SHA-384`/`SHA-512`.
+- **NIST IR 8547** (final, October 2026): *Transition to Post-Quantum Cryptography Standards*: RSA, ECDSA, EdDSA, DH and ECDH deprecated after 2030 and disallowed after 2035, at every approved key size.
+- **NSA CNSA 2.0**: US National Security Systems (new acquisitions from 1 January 2027, phase-out of equipment that cannot support it by 31 December 2030, mandated use by 31 December 2031), requiring `ML-KEM-1024`, `ML-DSA-87`, `LMS`/`XMSS`, `AES-256`, and `SHA-384`/`SHA-512`.
 - **NIST SP 800-131A Rev. 2**: Disallowing `MD5`, `SHA-1`, `DES`, `3DES`, `RC4`, and `<2048`-bit RSA against classical attackers today.
 - **CycloneDX v1.6 Specification**: Cryptographic Bill of Materials (`cryptoProperties`, OIDs, and NIST quantum security levels).
 
@@ -23,7 +23,7 @@ independent cryptographic review, reproducible audits, and transparent risk comm
 
 1. **Fail-closed on unknown primitives**: Any primitive not matched in `_RULES` or `_ALIASES` is classified as `Exposure.UNKNOWN` (`manual review`), never assumed safe.
 2. **Classical breaks outrank quantum risks**: `MD2`, `MD4`, `MD5`, `SHA-1`, `DES`, `3DES`, `RC2`, `RC4`, `Blowfish`, `<2048`-bit RSA, expired certs, and `Plaintext / Unverified Transport` are always `P0 (Immediate)` regardless of data lifetime or horizon.
-3. **Cryptanalytic qubit-tier ordering (`T0`-`T4`)**: All classical Shor-vulnerable primitives map to `Exposure.BROKEN`, ordered by physical/logical qubit requirements (`T0_classical` > `T1_shor_ecc_rsa2048` [per Gidney 2025 <1M physical qubits for RSA-2048 and <500k for ECC-256/`secp256k1`] > `T2_shor_large` [`RSA-4096`, `P-384`] > `T3_grover` [`AES-128`, `SHA-256`] > `T4_pqc_safe`). Note: quantum annealing qubit counts (e.g., D-Wave QUBO hardware) do not run Shor's algorithm and are explicitly excluded from CRQC threat timelines.
+3. **Cryptanalytic qubit-tier ordering (`T0`-`T4`)**: All classical Shor-vulnerable primitives map to `Exposure.BROKEN`, ordered by physical/logical qubit requirements (`T0_classical` > `T1_shor_ecc_rsa2048` [per Gidney 2025 <1M physical qubits for RSA-2048 and <500k for ECC-256/`secp256k1`] > `T2_shor_large` [`RSA-4096`, `P-384`] > `T3_grover` [`AES-128`] > `T4_pqc_safe`). Note: quantum annealing qubit counts (e.g., D-Wave QUBO hardware) do not run Shor's algorithm and are explicitly excluded from CRQC threat timelines.
 4. **Migration safety guardrail (Dan Boneh principle)**: Finalized NIST PQC and standardized hybrids (`X25519MLKEM768`, `mlkem768x25519-sha256`, `ML-KEM`, `ML-DSA`, `SLH-DSA`, `LMS`/`XMSS`) earn `Exposure.ACCEPTABLE` and PQC adoption credit; deprecated or draft PQC parameter sets (`Kyber-512` draft00, `SIKE`, `Rainbow`) trigger a Migration Safety Warning and never receive PQC credit.
 
 ---
@@ -40,7 +40,7 @@ independent cryptographic review, reproducible audits, and transparent risk comm
 For each discovered asset:
 - **X (`data_lifetime_years`)**: confidentiality shelf life (default `5`y, calibrated by `--org-profile` or per-asset in `pqaudit.toml`).
 - **Y (`migration_years`)**: effort (`0.25`y Low, `0.75`y Medium, `1.5`y High) scaled by `--org-profile` (`0.35x` startup to `3.0x` gov-defense) or overridden per asset in `pqaudit.toml`.
-- **Z (`quantum_horizon_years`)**: estimated CRQC horizon (default `10`y).
+- **Z (`quantum_horizon_years`)**: the planning horizon. Nobody can say when a quantum computer will break RSA, but NIST has said when it stops allowing it. The default is therefore the whole years left until 2035, the last year in which NIST IR 8547 allows RSA, elliptic curves and Diffie-Hellman (9 in 2026). `--horizon`, `pqaudit.toml` and `--org-profile` override it, and every report prints the number with its reason. `SOURCE_DATE_EPOCH` fixes the date for reproducible reports.
 
 An asset is marked **`hndl_at_risk = True`** only when:
 1. `exposure == Exposure.BROKEN`,
@@ -58,6 +58,7 @@ Starting from **100** (when verified assets > 0), deductions are grouped by dist
 ## 4. Independent Review Checklist
 
 Reviewers evaluating `pqaudit` should verify:
-- [ ] Whether `SHA-256` in TLS 1.3 HKDF/transcript hashing should remain `WEAKENED` (conservative) or be treated as `ACCEPTABLE` for ephemeral sessions.
+- [ ] Whether `AES-128` should stay a `P2`/`P3` finding (smallest margin of the AES sizes, not accepted by CNSA 2.0) or be `ACCEPTABLE`, as NIST IR 8547 plans no transition for it.
+- [ ] The judgements behind the [accuracy figures](guides/accuracy.md).
 - [ ] Whether pure-stdlib ASN.1 DER parsing covers custom enterprise CA extensions and EC named-curve OIDs cleanly.
 - [ ] Whether `--org-profile` migration multipliers (`0.35x` to `3.0x`) match empirical migration timelines for your organization's vendor/HSM estate.

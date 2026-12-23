@@ -1,4 +1,4 @@
-"""Deep Cloud KMS, CloudFormation, and Kubernetes cert-manager PKI scanner (pure stdlib).
+"""Deep Cloud KMS, CloudFormation, Envoy, and Kubernetes cert-manager PKI scanner (pure stdlib).
 
 Inspects Terraform (.tf), AWS CloudFormation (.json/.yaml/.yml), and Kubernetes
 cert-manager manifests for quantum-vulnerable KMS keys, TLS policies, certificate
@@ -11,12 +11,14 @@ import json
 from pathlib import Path
 import re
 
+from .configs import note_fallbacks, read_groups
+from .iacfix import OLD_CLOUDFRONT, read_elb_policy
 from .inventory import DiscoveryItem, make_discovery
 
 
 _TF_RESOURCE_RE = re.compile(
-    r'resource\s+"(aws_kms_key|aws_acm_certificate|aws_lb_listener|aws_cloudfront_distribution|'
-    r'google_kms_crypto_key|azurerm_key_vault_key)"\s+"([^"]+)"\s*\{',
+    r'resource\s+"(aws_kms_key|aws_acm_certificate|aws_lb_listener|aws_alb_listener|aws_cloudfront_distribution|'
+    r'google_kms_crypto_key|google_compute_ssl_policy|azurerm_key_vault_key)"\s+"([^"]+)"\s*\{',
     re.IGNORECASE,
 )
 
@@ -29,7 +31,7 @@ _CFN_MARKERS = (
 )
 
 _K8S_CERT_MANAGER_RE = re.compile(
-    r"(?m)^\s*apiVersion:\s*cert-manager\.io/",
+    r"(?m)^[^\S\n]*apiVersion:\s*cert-manager\.io/",
     re.IGNORECASE,
 )
 
@@ -40,6 +42,10 @@ _KEYSPEC_MAP: dict[str, tuple[str, str]] = {
     "ECC_NIST_P256": ("ecdsa", "Cloud KMS ECC NIST P-256 key (broken by Shor)"),
     "ECC_NIST_P384": ("ecdsa", "Cloud KMS ECC NIST P-384 key (broken by Shor)"),
     "ECC_NIST_P521": ("ecdsa", "Cloud KMS ECC NIST P-521 key (broken by Shor)"),
+    "ECC_NIST_EDWARDS25519": ("ed25519", "Cloud KMS Ed25519 key (broken by Shor)"),
+    "ML_DSA_44": ("ml-dsa-44", "Cloud KMS ML-DSA-44 signing key (FIPS 204)"),
+    "ML_DSA_65": ("ml-dsa-65", "Cloud KMS ML-DSA-65 signing key (FIPS 204)"),
+    "ML_DSA_87": ("ml-dsa-87", "Cloud KMS ML-DSA-87 signing key (FIPS 204)"),
     "ECC_SECG_P256K1": ("secp256k1", "Cloud KMS secp256k1 key (broken by Shor)"),
     "EC_PRIME256V1": ("ecdsa", "Cloud ACM ECDSA P-256 certificate key (broken by Shor)"),
     "EC_SECP384R1": ("ecdsa", "Cloud ACM ECDSA P-384 certificate key (broken by Shor)"),
@@ -49,32 +55,101 @@ _KEYSPEC_MAP: dict[str, tuple[str, str]] = {
 }
 
 
-def _extract_brace_block(text: str, open_brace_idx: int) -> tuple[str, int]:
-    """Extract balanced {...} block starting at open_brace_idx."""
-    depth = 0
-    for idx in range(open_brace_idx, len(text)):
-        ch = text[idx]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return (text[open_brace_idx + 1 : idx], idx)
-    return (text[open_brace_idx + 1 :], len(text))
+def _brace_pairs(text: str) -> dict[int, int]:
+    """Map every `{` that is closed to the position of its `}`, in one pass."""
+    pairs: dict[int, int] = {}
+    stack: list[int] = []
+    for match in re.finditer(r"[{}]", text):
+        if match.group() == "{":
+            stack.append(match.start())
+        elif stack:
+            pairs[stack.pop()] = match.start()
+    return pairs
 
 
-def _line_of_offset(text: str, offset: int) -> int:
-    return text.count("\n", 0, offset) + 1
+def _elb_item(name: str | None, where: str, location: str) -> DiscoveryItem:
+    """Judge the TLS policy of an AWS load balancer by what its name says."""
+    policy = read_elb_policy(name or "ELBSecurityPolicy-2016-08")
+    if policy is None:
+        primitive, says = "ecdh", f"has TLS policy `{name}`, which pqaudit does not know (verify hybrid ML-KEM support)"
+    else:
+        shown = f"TLS policy `{policy.name}`" if name else f"no TLS policy, so AWS uses `{policy.name}`"
+        if policy.oldest < "1.2":
+            primitive, says = "sha-1", f"has {shown}, which allows TLS {policy.oldest}"
+        elif policy.hybrid:
+            primitive, says = "x25519mlkem768", f"has {shown}, which offers hybrid ML-KEM"
+        else:
+            primitive, says = "ecdh", f"has {shown}, which has no hybrid ML-KEM"
+        if policy.better:
+            says += f"; use `{policy.better}`"
+    return make_discovery(
+        source="cloud_iac", location=location, primitive=primitive, detail=f"{where} {says}", internet_facing=True
+    )
+
+
+def _cloudfront_item(version: str, where: str, location: str) -> DiscoveryItem:
+    """Judge a CloudFront minimum. Every CloudFront policy offers hybrid to viewers that use TLS 1.3."""
+    if version in OLD_CLOUDFRONT:
+        primitive, says = "sha-1", f"allows deprecated TLS (`{version}`); use `TLSv1.2_2021`"
+    else:
+        primitive, says = "x25519mlkem768", f"has `{version}`, and CloudFront offers hybrid ML-KEM on every policy"
+    return make_discovery(
+        source="cloud_iac", location=location, primitive=primitive, detail=f"{where} {says}", internet_facing=True
+    )
+
+
+def _scan_envoy(text: str, location: str) -> list[DiscoveryItem]:
+    """Read the TLS settings of an Envoy config: ecdh_curves, and the versions it allows."""
+    if "transport_sockets.tls.v3" not in text:
+        return []
+    items: list[DiscoveryItem] = []
+    lines = text.splitlines()
+    named = False
+    for number, line in enumerate(lines):
+        key = re.match(r"^[ ]*(?:-[ ]+)?ecdh_curves[ ]*:[ ]*([^#]*)", line)
+        if not key:
+            continue
+        named = True
+        value = key.group(1).strip()
+        if not value:
+            entries = []
+            for below in range(number + 1, len(lines)):
+                item = re.match(r"^[ ]*-[ ]+[\"']?([\w.-]+)[\"']?[ ]*(?:#.*)?$", lines[below])
+                if not item:
+                    break
+                entries.append(item.group(1))
+            value = " ".join(entries)
+        groups = read_groups("Envoy ecdh_curves", re.sub(r"[\[\],\"']+", " ", value), f"{location}:{number + 1}")
+        items.extend(note_fallbacks(groups))
+    if not named and re.search(r"(?m)^[ ]*(?:-[ ]+)?common_tls_context[ ]*:", text):
+        items.append(
+            make_discovery(
+                source="config",
+                location=location,
+                primitive="ecdh",
+                detail="Envoy TLS context names no ecdh_curves; hybrid X25519MLKEM768 is the default only from Envoy 1.40",
+                internet_facing=True,
+                confidence="low",
+            )
+        )
+    return items
 
 
 def _scan_terraform_cloud(text: str, location: str) -> list[DiscoveryItem]:
     items: list[DiscoveryItem] = []
+    resources = list(_TF_RESOURCE_RE.finditer(text))
+    pairs = _brace_pairs(text) if resources else {}
+    line_no, counted = 1, 0
 
-    for match in _TF_RESOURCE_RE.finditer(text):
+    for index, match in enumerate(resources):
         res_type = match.group(1).lower()
         res_name = match.group(2)
-        block, _ = _extract_brace_block(text, match.end() - 1)
-        line_no = _line_of_offset(text, match.start())
+        # Resources do not nest, so a block ends at its own brace or, in a broken file,
+        # where the next resource starts. Each character is then read only once.
+        following = resources[index + 1].start() if index + 1 < len(resources) else len(text)
+        block = text[match.end() : min(pairs.get(match.end() - 1, following), following)]
+        line_no += text.count("\n", counted, match.start())
+        counted = match.start()
         loc = f"{location}:{line_no} ({res_type}.{res_name})"
 
         if res_type == "aws_kms_key":
@@ -110,44 +185,44 @@ def _scan_terraform_cloud(text: str, location: str) -> list[DiscoveryItem]:
                 )
             )
 
-        elif res_type in ("aws_lb_listener", "aws_cloudfront_distribution"):
-            pol_m = re.search(r'(?:ssl_policy|minimum_protocol_version)\s*=\s*"([^"]+)"', block)
+        elif res_type in ("aws_lb_listener", "aws_alb_listener"):
+            pol_m = re.search(r'ssl_policy\s*=\s*"([^"]+)"', block)
+            serves_tls = re.search(r'(?m)^[^\S\n]*protocol\s*=\s*"(?:HTTPS|TLS)"', block)
             if pol_m:
-                pol = pol_m.group(1)
-                low = pol.lower()
-                if any(tok in low for tok in ("tlsv1_", "tlsv1.0", "tlsv1.1", "tls-1-0", "tls-1-1", "2016-08", "sslv3")):
-                    items.append(
-                        make_discovery(
-                            source="cloud_iac",
-                            location=loc,
-                            primitive="sha-1",
-                            detail=f"Terraform `{res_type}` uses legacy TLS policy `{pol}`",
-                            internet_facing=True,
-                            confidence="high",
-                        )
+                items.append(_elb_item(pol_m.group(1), f"Terraform `{res_type}`", loc))
+            elif serves_tls and not re.search(r"(?m)^[^\S\n]*ssl_policy\s*=", block):
+                items.append(_elb_item(None, f"Terraform `{res_type}`", loc))
+
+        elif res_type == "aws_cloudfront_distribution":
+            for match_ver in re.finditer(r'minimum_protocol_version\s*=\s*"([^"]+)"', block):
+                items.append(_cloudfront_item(match_ver.group(1), f"Terraform `{res_type}`", loc))
+
+        elif res_type == "google_compute_ssl_policy":
+            deferred = re.search(r'post_quantum_key_exchange\s*=\s*"DEFERRED"', block)
+            old = re.search(r'min_tls_version\s*=\s*"(TLS_1_[01])"', block)
+            if old:
+                items.append(
+                    make_discovery(
+                        source="cloud_iac",
+                        location=loc,
+                        primitive="sha-1",
+                        detail=f"Terraform `{res_type}` allows deprecated TLS (`{old.group(1)}`)",
+                        internet_facing=True,
                     )
-                elif "tls13" in low or "tlsv1.3" in low or "tls-1-3" in low:
-                    items.append(
-                        make_discovery(
-                            source="cloud_iac",
-                            location=loc,
-                            primitive="ecdh",
-                            detail=f"Terraform `{res_type}` TLS 1.3 policy `{pol}` (verify hybrid ML-KEM support)",
-                            internet_facing=True,
-                            confidence="high",
-                        )
-                    )
-                else:
-                    items.append(
-                        make_discovery(
-                            source="cloud_iac",
-                            location=loc,
-                            primitive="ecdh",
-                            detail=f"Terraform `{res_type}` TLS policy `{pol}` lacks TLS 1.3 / hybrid PQC",
-                            internet_facing=True,
-                            confidence="high",
-                        )
-                    )
+                )
+            items.append(
+                make_discovery(
+                    source="cloud_iac",
+                    location=loc,
+                    primitive="ecdh" if deferred else "x25519mlkem768",
+                    detail=(
+                        f"Terraform `{res_type}` puts hybrid X25519MLKEM768 off until October 2027"
+                        if deferred
+                        else f"Terraform `{res_type}` allows hybrid X25519MLKEM768 (the default since October 2026)"
+                    ),
+                    internet_facing=True,
+                )
+            )
 
         elif res_type == "google_kms_crypto_key":
             alg_m = re.search(r'algorithm\s*=\s*"([^"]+)"', block)
@@ -258,7 +333,7 @@ def _scan_cloudformation(text: str, location: str, suffix: str) -> list[Discover
     if suffix == ".json":
         try:
             data = json.loads(text)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             return []
         resources = data.get("Resources") if isinstance(data, dict) else None
         if not isinstance(resources, dict):
@@ -296,20 +371,11 @@ def _scan_cloudformation(text: str, location: str, suffix: str) -> list[Discover
                     )
                 )
             elif rtype == "AWS::ElasticLoadBalancingV2::Listener":
-                pol = str(props.get("SslPolicy") or "")
-                if pol:
-                    low = pol.lower()
-                    prim = "sha-1" if any(t in low for t in ("2016-08", "tls-1-0", "tls-1-1")) else "ecdh"
-                    items.append(
-                        make_discovery(
-                            source="cloud_iac",
-                            location=loc,
-                            primitive=prim,
-                            detail=f"CloudFormation ALB listener SslPolicy `{pol}`",
-                            internet_facing=True,
-                            confidence="high",
-                        )
-                    )
+                pol = props.get("SslPolicy")
+                if isinstance(pol, str) and pol:
+                    items.append(_elb_item(pol, "CloudFormation listener", loc))
+                elif pol is None and props.get("Protocol") in ("HTTPS", "TLS"):
+                    items.append(_elb_item(None, "CloudFormation listener", loc))
         return items
 
     # YAML CloudFormation template (pure stdlib line-based extraction)
@@ -334,19 +400,11 @@ def _scan_cloudformation(text: str, location: str, suffix: str) -> list[Discover
                 )
         m_pol = re.match(r"^(?:SslPolicy|MinimumProtocolVersion):\s*['\"]?([^'\"\s#]+)['\"]?", stripped)
         if m_pol:
-            pol = m_pol.group(1)
-            low = pol.lower()
-            prim = "sha-1" if any(t in low for t in ("2016-08", "tlsv1_", "tlsv1.0", "tlsv1.1", "tls-1-0", "tls-1-1")) else "ecdh"
-            items.append(
-                make_discovery(
-                    source="cloud_iac",
-                    location=f"{location}:{line_no}",
-                    primitive=prim,
-                    detail=f"CloudFormation TLS policy `{pol}`",
-                    internet_facing=True,
-                    confidence="high",
-                )
-            )
+            pol, where = m_pol.group(1), "CloudFormation"
+            if stripped.startswith("SslPolicy"):
+                items.append(_elb_item(pol, f"{where} listener", f"{location}:{line_no}"))
+            else:
+                items.append(_cloudfront_item(pol, f"{where} distribution", f"{location}:{line_no}"))
     return items
 
 
@@ -355,31 +413,34 @@ def _scan_k8s_cert_manager(text: str, location: str) -> list[DiscoveryItem]:
         return []
 
     items: list[DiscoveryItem] = []
-    docs = re.split(r"(?m)^---\s*$", text)
+    docs = re.split(r"(?m)^---[^\S\n]*$", text)
     line_offset = 0
     for doc in docs:
-        kind_m = re.search(r"(?m)^\s*kind:\s*(\S+)", doc)
-        name_m = re.search(r"(?m)^\s*name:\s*['\"]?([^'\"\s#]+)['\"]?", doc)
+        kind_m = re.search(r"(?m)^[^\S\n]*kind:\s*(\S+)", doc)
+        name_m = re.search(r"(?m)^[^\S\n]*name:\s*['\"]?([^'\"\s#]+)['\"]?", doc)
         kind = kind_m.group(1) if kind_m else ""
         res_name = name_m.group(1) if name_m else "unnamed"
         if kind == "Certificate":
-            alg_m = re.search(r"(?m)^\s*algorithm:\s*['\"]?([A-Za-z0-9_-]+)['\"]?", doc)
-            size_m = re.search(r"(?m)^\s*size:\s*(\d+)", doc)
-            dur_m = re.search(r"(?m)^\s*duration:\s*['\"]?(\d+)h['\"]?", doc)
+            alg_m = re.search(r"(?m)^[^\S\n]*algorithm:\s*['\"]?([A-Za-z0-9_-]+)['\"]?", doc)
+            size_m = re.search(r"(?m)^[^\S\n]*size:\s*(\d+)", doc)
+            dur_m = re.search(r"(?m)^[^\S\n]*duration:\s*['\"]?(\d+)h['\"]?", doc)
             alg = (alg_m.group(1) if alg_m else "RSA").upper()
             size = int(size_m.group(1)) if size_m else None
             dur_hours = int(dur_m.group(1)) if dur_m else None
 
-            prim = {"RSA": "rsa", "ECDSA": "ecdsa", "ED25519": "ed25519"}.get(alg, alg.lower())
+            prim = {"RSA": "rsa", "ECDSA": "ecdsa", "ED25519": "ed25519", "MLDSA": f"ml-dsa-{size or 44}"}.get(
+                alg, alg.lower()
+            )
             notes: list[str] = []
-            if size is not None:
+            if size is not None and alg != "MLDSA":
                 notes.append(f"{size}-bit")
                 if prim == "rsa" and size < 2048:
                     notes.append("classically weak < 2048 bits")
             if dur_hours is not None and dur_hours > 8760:
                 notes.append(f"long-lived duration {dur_hours}h (>365d; reduces crypto-agility)")
             note_str = f" ({'; '.join(notes)})" if notes else ""
-            loc_line = line_offset + (alg_m.start() and doc.count("\n", 0, alg_m.start()) + 1 if alg_m else 1)
+            anchor = alg_m or kind_m
+            loc_line = line_offset + 1 + (doc.count("\n", 0, anchor.start()) if anchor else 0)
             items.append(
                 make_discovery(
                     source="k8s_pki",
@@ -390,7 +451,8 @@ def _scan_k8s_cert_manager(text: str, location: str) -> list[DiscoveryItem]:
                     confidence="high",
                 )
             )
-        line_offset += doc.count("\n") + 1
+        # The newline that ends the `---` line is still there, at the start of the next document.
+        line_offset += doc.count("\n")
 
     return items
 
@@ -409,5 +471,6 @@ def scan_cloud_text(path: Path, text: str, location: str) -> list[DiscoveryItem]
     if suffix in (".yaml", ".yml"):
         items = _scan_cloudformation(text, location, suffix)
         items.extend(_scan_k8s_cert_manager(text, location))
+        items.extend(_scan_envoy(text, location))
         return items
     return []

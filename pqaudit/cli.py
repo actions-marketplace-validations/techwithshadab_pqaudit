@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 import json
 from pathlib import Path
 import sys
@@ -21,11 +22,13 @@ from .aggregate import (
     render_portfolio_markdown,
     render_portfolio_text,
 )
-from .cbom import render_cbom
+from .cbom import CBOM_SPECS, DEFAULT_CBOM_SPEC, render_cbom
 from .classify import classify, list_primitives
 from .config import PQAuditConfig, STARTER_PROFILES, load_config, render_starter_config
 from .diff import (
     diff_report_files,
+    diff_reports,
+    load_report,
     render_diff_json,
     render_diff_markdown,
     render_diff_text,
@@ -38,12 +41,13 @@ from .mcp import serve_mcp_stdio
 from .pcap import audit_pcap_file
 from .policy import (
     COMPLIANCE_POLICIES,
-    CustomPolicyRules,
     evaluate_policy,
     list_policies,
     resolve_policy_id,
 )
-from .remediate import apply_remediation_patches, generate_remediation_patches
+from .iacfix import ManualStep
+from .policyrules import BASELINE
+from .remediate import generate_manual_steps, generate_remediation_patches
 from .report import (
     REPORT_VIEWS,
     AuditReport,
@@ -57,17 +61,22 @@ from .report import (
 from .risk import (
     ORG_PROFILES,
     TARGET_TYPES,
+    RemediationItem,
     build_remediation_plan,
     filter_plan_by_confidence,
     resolve_org_profile,
     resolve_target_type,
 )
+from .rulefiles import check_rule, load_rules, read_rule_file
+from .safeapply import LEFT_ALONE, ROLLED_BACK, FixResult, apply_safely
 from .sarif import render_sarif
 from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
+from .servertest import server_name
 from .ssh import SSHProbeResult, discover_ssh_endpoint, parse_ssh_target
 from .standards import render_standards_json, render_standards_text
-from .tls import TLSProbeResult, discover_tls_endpoint, parse_endpoint_target
+from .tls import TLSProbeResult, describe_tls_probe, discover_tls_endpoint, parse_endpoint_target
+from .verify import FIXED, NOT_CHECKED, FixCheck, verify_host, verify_path
 
 
 def _pq_kex_gate_fails(
@@ -187,10 +196,15 @@ def _run_scan(args: argparse.Namespace) -> int:
     result = scan_environment()
     extra_discoveries: list[DiscoveryItem] = []
     tls_probes: list[TLSProbeResult] = []
+    try:
+        rules = load_rules(args.rules)
+    except (ValueError, OSError) as exc:
+        print(f"scan: {exc}", file=sys.stderr)
+        return 2
 
     for path_str in args.path:
         try:
-            extra_discoveries.extend(scan_path(path_str, include_tests=args.include_tests))
+            extra_discoveries.extend(scan_path(path_str, include_tests=args.include_tests, rules=rules))
         except FileNotFoundError as exc:
             print(f"scan: {exc}", file=sys.stderr)
             return 2
@@ -243,14 +257,9 @@ def _run_scan(args: argparse.Namespace) -> int:
             if probe.error:
                 print(f"  {prefix}{probe.host}:{probe.port} -> ERROR: {probe.error}")
             else:
-                cert_info = probe.cert_key_algorithm or "unknown-cert"
-                group_note = f", group: {probe.negotiated_group}" if probe.negotiated_group else ""
-                srv_note = f", server: {probe.server_hint}" if probe.server_hint else ""
-                drop_note = " [WARNING: ML-KEM ClientHello dropped by middlebox]" if probe.middlebox_intolerance else ""
-                print(
-                    f"  {prefix}{probe.host}:{probe.port} -> {probe.protocol} "
-                    f"{probe.cipher_name} (cert: {cert_info}{group_note}{srv_note}){drop_note}"
-                )
+                print(f"  {prefix}{probe.host}:{probe.port} -> {describe_tls_probe(probe)}")
+                if probe.hybrid_gap:
+                    print(f"    Why no hybrid: {probe.hybrid_gap}")
 
     if ssh_probes:
         print("SSH endpoints:")
@@ -266,6 +275,8 @@ def _run_scan(args: argparse.Namespace) -> int:
                 print(
                     f"  ssh://{probe.host}:{probe.port} -> {probe.banner or 'SSH-2.0'} ({kex_info})"
                 )
+                if probe.hybrid_gap:
+                    print(f"    Why no ML-KEM: {probe.hybrid_gap}")
 
     if extra_discoveries:
         print("Discovered cryptographic assets:")
@@ -291,6 +302,12 @@ def _run_audit(args: argparse.Namespace) -> int:
     elif Path("pqaudit.toml").is_file():
         cfg = load_config("pqaudit.toml")
 
+    try:
+        rules = load_rules([*cfg.rules, *args.rules])
+    except (ValueError, OSError) as exc:
+        print(f"audit: {exc}", file=sys.stderr)
+        return 2
+
     paths = list(cfg.paths) + list(args.path)
     hosts = list(cfg.hosts) + list(args.host)
     ssh_hosts = list(cfg.ssh_hosts) + list(args.ssh)
@@ -312,16 +329,24 @@ def _run_audit(args: argparse.Namespace) -> int:
         data_lifetime = cfg.data_lifetime_years
 
     if args.horizon is not None:
-        horizon = args.horizon
-    elif args.org_profile is not None:
-        horizon = profile.quantum_horizon_years
+        horizon, horizon_reason = args.horizon, "set with --horizon"
+    elif args.org_profile is None and cfg.quantum_horizon_years is not None:
+        horizon, horizon_reason = cfg.quantum_horizon_years, "set in the configuration file"
     else:
-        horizon = cfg.quantum_horizon_years
+        horizon, horizon_reason = profile.quantum_horizon_years, profile.horizon_reason
 
     if data_lifetime < 0 or horizon < 0:
         print("audit: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
         return 2
     fail_on = args.fail_on or cfg.fail_on
+
+    baseline: dict[str, Any] | None = None
+    if args.baseline:
+        try:
+            baseline = load_report(args.baseline)
+        except (OSError, ValueError) as exc:
+            print(f"audit: {exc}", file=sys.stderr)
+            return 2
 
     if args.probe_mcp:
         for path_str in paths:
@@ -353,9 +378,17 @@ def _run_audit(args: argparse.Namespace) -> int:
 
     for path_str in paths:
         try:
-            discoveries.extend(
-                scan_path(path_str, include_tests=args.include_tests, suppressed_out=suppressed)
+            skipped: list[SuppressedFinding] = []
+            found = scan_path(
+                path_str, include_tests=args.include_tests, suppressed_out=skipped, rules=rules
             )
+            if len(paths) > 1:
+                # Locations are relative to the path given, so `a/app.py` and `b/app.py` would both
+                # be `app.py`, and one of two findings on the same line would be taken for a repeat.
+                found = tuple(replace(i, location=_under(path_str, i.location)) for i in found)
+                skipped = [replace(i, location=_under(path_str, i.location)) for i in skipped]
+            discoveries.extend(found)
+            suppressed.extend(skipped)
         except FileNotFoundError as exc:
             print(f"audit: {exc}", file=sys.stderr)
             return 2
@@ -418,6 +451,7 @@ def _run_audit(args: argparse.Namespace) -> int:
         environment=env_result,
         data_lifetime_years=data_lifetime,
         quantum_horizon_years=horizon,
+        horizon_reason=horizon_reason,
         plan=plan,
         scanned_paths=tuple(paths),
         tls_probes=tuple(tls_probes),
@@ -432,19 +466,17 @@ def _run_audit(args: argparse.Namespace) -> int:
             policy_id=policy_id,
             custom_rules=cfg.policy if not cfg.policy.is_empty else None,
         )
-        report = AuditReport(
-            environment=report.environment,
-            data_lifetime_years=report.data_lifetime_years,
-            quantum_horizon_years=report.quantum_horizon_years,
-            plan=report.plan,
-            scanned_paths=report.scanned_paths,
-            tls_probes=report.tls_probes,
-            ssh_probes=report.ssh_probes,
-            suppressed_findings=report.suppressed_findings,
-            policy_evaluation=policy_eval,
-            org_profile=report.org_profile,
-            target_type=report.target_type,
-        )
+        report = replace(report, policy_evaluation=policy_eval)
+    if baseline is not None:
+        report = replace(report, baseline=diff_reports(baseline, report.to_dict()))
+        made_by = str(baseline.get("version") or "")
+        if made_by and made_by != __version__:
+            print(
+                f"audit: {args.baseline} was written by pqaudit {made_by} and this is {__version__}. "
+                "Anything this version finds and that one did not counts as new. "
+                "Write the baseline again after an upgrade.",
+                file=sys.stderr,
+            )
 
     view = args.view
     if view == "agent":
@@ -454,7 +486,7 @@ def _run_audit(args: argparse.Namespace) -> int:
     elif args.format == "markdown":
         rendered = render_markdown(report, view=view)
     elif args.format == "cbom":
-        rendered = render_cbom(report)
+        rendered = render_cbom(report, args.cbom_spec)
     elif args.format == "sarif":
         rendered = render_sarif(report)
     elif args.format == "html":
@@ -476,13 +508,42 @@ def _run_audit(args: argparse.Namespace) -> int:
     else:
         print(rendered)
 
-    if exceeds_fail_threshold(plan, fail_on):
+    if exceeds_fail_threshold(_not_in_baseline(report), fail_on):
         return 2
     if _pq_kex_gate_fails(args, tls_probes, ssh_probes):
         return 2
-    if report.policy_evaluation is not None and not report.policy_evaluation.passed:
+    if _policy_fails(report):
         return 2
     return 0
+
+
+def _under(path: str, location: str) -> str:
+    folder = Path(path) if Path(path).is_dir() else Path(path).parent
+    return location if location.startswith("arn:") or Path(location).is_absolute() else str(folder / location)
+
+
+def _not_in_baseline(report: AuditReport) -> tuple[RemediationItem, ...]:
+    """The findings that can fail a build: all of them, or the new ones when there is a baseline."""
+    diff = report.baseline
+    if diff is None:
+        return report.plan
+    return tuple(
+        entry
+        for entry in report.plan
+        if diff.is_new(entry.item.source, entry.item.location, entry.item.finding.primitive)
+    )
+
+
+def _policy_fails(report: AuditReport) -> bool:
+    """With a baseline, a violation at a finding that was already there does not fail the build."""
+    policy = report.policy_evaluation
+    if policy is None or policy.passed:
+        return False
+    if report.baseline is None:
+        return True
+    new = {id(entry) for entry in _not_in_baseline(report)}
+    known = {(e.item.location, e.item.finding.primitive) for e in report.plan if id(e) not in new}
+    return any((v.location, v.primitive) not in known for v in policy.violations)
 
 
 def _run_init(args: argparse.Namespace) -> int:
@@ -529,7 +590,7 @@ def _run_standards(args: argparse.Namespace) -> int:
 
 
 def _run_enrich_sbom(args: argparse.Namespace) -> int:
-    if args.data_lifetime < 0 or args.horizon < 0:
+    if args.data_lifetime < 0 or (args.horizon is not None and args.horizon < 0):
         print("enrich-sbom: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
         return 2
     policy_id: str | None = None
@@ -550,15 +611,7 @@ def _run_enrich_sbom(args: argparse.Namespace) -> int:
         return 2
 
     if policy_id is not None:
-        pe = evaluate_policy(report, policy_id=policy_id)
-        report = AuditReport(
-            environment=report.environment,
-            data_lifetime_years=report.data_lifetime_years,
-            quantum_horizon_years=report.quantum_horizon_years,
-            plan=report.plan,
-            scanned_paths=report.scanned_paths,
-            policy_evaluation=pe,
-        )
+        report = replace(report, policy_evaluation=evaluate_policy(report, policy_id=policy_id))
 
     if args.format == "json":
         rendered = render_json(report)
@@ -571,7 +624,7 @@ def _run_enrich_sbom(args: argparse.Namespace) -> int:
     elif args.format == "html":
         rendered = render_html(report)
     else:
-        rendered = render_cbom(report)
+        rendered = render_cbom(report, args.cbom_spec)
 
     if args.output:
         out_path = Path(args.output)
@@ -589,7 +642,7 @@ def _run_enrich_sbom(args: argparse.Namespace) -> int:
 
 
 def _run_pcap(args: argparse.Namespace) -> int:
-    if args.data_lifetime < 0 or args.horizon < 0:
+    if args.data_lifetime < 0 or (args.horizon is not None and args.horizon < 0):
         print("pcap: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
         return 2
     policy_id: str | None = None
@@ -610,15 +663,7 @@ def _run_pcap(args: argparse.Namespace) -> int:
         return 2
 
     if policy_id is not None:
-        pe = evaluate_policy(report, policy_id=policy_id)
-        report = AuditReport(
-            environment=report.environment,
-            data_lifetime_years=report.data_lifetime_years,
-            quantum_horizon_years=report.quantum_horizon_years,
-            plan=report.plan,
-            scanned_paths=report.scanned_paths,
-            policy_evaluation=pe,
-        )
+        report = replace(report, policy_evaluation=evaluate_policy(report, policy_id=policy_id))
 
     if args.format == "json":
         payload = report.to_dict()
@@ -632,7 +677,7 @@ def _run_pcap(args: argparse.Namespace) -> int:
     elif args.format == "markdown":
         rendered = render_markdown(report)
     elif args.format == "cbom":
-        rendered = render_cbom(report)
+        rendered = render_cbom(report, args.cbom_spec)
     elif args.format == "sarif":
         rendered = render_sarif(report)
     elif args.format == "html":
@@ -681,6 +726,9 @@ def _run_policies(args: argparse.Namespace) -> int:
         print(f"  authority: {p['authority']}")
         print(f"  deadline:  {p['deadline']}")
         print(f"  summary:   {p['summary']}")
+        for rule in p["rules"]:
+            own = "a pqaudit check, see " if rule["basis"] == BASELINE else ""
+            print(f"    - {rule['asks']} ({own}{rule['source']}: {rule['url']})")
     return 0
 
 
@@ -696,7 +744,7 @@ def _run_aggregate(args: argparse.Namespace) -> int:
     elif args.format == "markdown":
         rendered = render_portfolio_markdown(portfolio)
     elif args.format == "cbom":
-        rendered = render_portfolio_cbom(portfolio)
+        rendered = render_portfolio_cbom(portfolio, spec_version=args.cbom_spec)
     elif args.format == "html":
         rendered = render_portfolio_html(portfolio)
     else:
@@ -715,43 +763,79 @@ def _run_aggregate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _fix_lines(result: FixResult) -> list[str]:
+    """Describe what happened to one file, for people."""
+    lines = [f"{result.path} ({server_name(result.config_type)}): {result.status.replace('_', ' ')}", f"  {result.detail}"]
+    mark = "tried, then taken back:" if result.status == ROLLED_BACK else "*"
+    lines += [f"  {mark} {change}" for change in result.changes]
+    lines += [f"  gone from the scan: {finding}" for finding in result.fixed]
+    if result.test_command:
+        lines.append(f"  tested with: {result.test_command}")
+    if result.server_message and not result.done:
+        lines += ["  the server said:", *(f"    {line}" for line in result.server_message.splitlines())]
+    if result.backup:
+        lines.append(f"  old file: {result.backup}")
+    return lines
+
+
+def _step_lines(step: ManualStep) -> list[str]:
+    return [
+        f"{step.location}",
+        f"  {step.title}",
+        f"  Not done for you: {step.why_manual}",
+        *(f"    {line}" for line in step.snippet.splitlines()),
+        f"  Source: {step.source}",
+    ]
+
+
 def _run_remediate(args: argparse.Namespace) -> int:
     try:
         patches = generate_remediation_patches(args.path)
-    except (FileNotFoundError, OSError) as exc:
+        steps = generate_manual_steps(args.path)
+        results: tuple[FixResult, ...] = ()
+        if args.apply:
+            results = apply_safely(
+                patches,
+                root=args.path,
+                backup=not args.no_backup,
+                test=not args.no_test,
+                any_folder=args.test,
+                require_test=args.require_test,
+            )
+    except (ValueError, OSError) as exc:
         print(f"remediate: {exc}", file=sys.stderr)
         return 2
 
-    applied: tuple[str, ...] = ()
-    if args.apply and patches:
-        applied = apply_remediation_patches(
-            patches, backup=not args.no_backup, root=args.path
-        )
-
+    changed = [r for r in results if r.status not in (ROLLED_BACK, LEFT_ALONE)]
     if args.format == "json":
         payload = {
             "path": args.path,
             "applied": bool(args.apply),
-            "applied_files": list(applied),
+            "applied_files": [r.path for r in changed],
             "patch_count": len(patches),
             "patches": [p.to_dict() for p in patches],
+            "results": [r.to_dict() for r in results],
+            "manual_steps": [step.to_dict() for step in steps],
         }
         rendered = json.dumps(payload, indent=2)
     elif args.format == "text":
-        if not patches:
-            rendered = "No supported TLS/SSH config remediation patches needed."
-        else:
-            blocks: list[str] = []
-            for p in patches:
-                hdr = f"=== {p.path} ({p.config_type}) ==="
-                bullets = "\n".join(f"  * {c}" for c in p.changes)
-                blocks.append(f"{hdr}\n{bullets}\n\n{p.unified_diff}")
-            rendered = "\n".join(blocks)
+        blocks = [
+            "\n".join([
+                f"=== {p.path} ({p.config_type}) ===",
+                *(f"  * {c}" for c in p.changes),
+                *([f"  Needs {p.needs}"] if p.needs else []),
+                "",
+                p.unified_diff,
+            ])
+            for p in patches
+        ] or ["No supported TLS/SSH config remediation patches needed."]
+        if steps:
+            blocks.append("\n\n".join(["=== Needs a decision from you ===", *("\n".join(_step_lines(s)) for s in steps)]))
+        rendered = "\n".join(blocks)
+    elif not patches:
+        rendered = "# No supported TLS/SSH config remediation patches needed."
     else:
-        if not patches:
-            rendered = "# No supported TLS/SSH config remediation patches needed."
-        else:
-            rendered = "\n".join(p.unified_diff for p in patches)
+        rendered = "\n".join(p.unified_diff for p in patches)
 
     if args.output:
         out_path = Path(args.output)
@@ -761,9 +845,86 @@ def _run_remediate(args: argparse.Namespace) -> int:
     else:
         print(rendered)
 
-    if args.apply and applied:
-        print(f"Applied {len(applied)} remediation patch(es).", file=sys.stderr)
-    return 0
+    # The report goes to standard error, so that a diff or JSON on standard output stays clean.
+    if steps and args.format == "diff":
+        print(f"{len(steps)} more fix(es) need a decision from you. See them with --format text.", file=sys.stderr)
+    for result in results:
+        print("\n".join(_fix_lines(result)), file=sys.stderr)
+    if changed:
+        print(
+            f"Changed {len(changed)} of {len(results)} file(s). No server was reloaded. Reload yours when you are "
+            "ready, then check it with `pqaudit verify-fix --host <host>`.",
+            file=sys.stderr,
+        )
+        if any(r.config_type == "openssh" for r in changed):
+            print("Keep your current SSH session open until a new one works.", file=sys.stderr)
+    return 0 if all(r.done for r in results) else 1
+
+
+def _run_verify_fix(args: argparse.Namespace) -> int:
+    """Answer 0 when every fix holds, 1 when one does not, and 2 when one could not be checked."""
+    if not args.path and not args.host:
+        print("verify-fix: name what you changed with --path, or the server with --host", file=sys.stderr)
+        return 2
+    try:
+        before = load_report(args.baseline) if args.baseline else None
+        checks: list[FixCheck] = [verify_path(p, primitive=args.primitive, before=before) for p in args.path]
+        checks += [verify_host(host, timeout=args.timeout) for host in args.host]
+    except (ValueError, OSError) as exc:
+        print(f"verify-fix: {exc}", file=sys.stderr)
+        return 2
+
+    if args.format == "json":
+        print(json.dumps({"checks": [check.to_dict() for check in checks]}, indent=2))
+    else:
+        for check in checks:
+            print(f"{check.target}: {check.status.replace('_', ' ')}")
+            print(f"  {check.summary}")
+            for finding in check.gone:
+                print(f"  gone: [{finding.priority}] {finding.primitive}: {finding.detail}")
+            for finding in check.open:
+                print(f"  open: [{finding.priority}] {finding.primitive} at {finding.location}: {finding.detail}")
+    if any(check.status == NOT_CHECKED for check in checks):
+        return 2
+    return 0 if all(check.status == FIXED for check in checks) else 1
+
+
+def _run_check_rules(args: argparse.Namespace) -> int:
+    """Run every rule in the files on its own examples. Answers 1 when one does not hold."""
+    failed = 0
+    for path in args.files:
+        try:
+            rules = read_rule_file(path)
+        except (ValueError, OSError) as exc:
+            print(f"check-rules: {exc}", file=sys.stderr)
+            return 2
+        for number, rule in enumerate(rules, start=1):
+            problems = check_rule(rule)
+            failed += bool(problems)
+            print(f"{'FAIL' if problems else 'ok  '} {path}, rule {number}: {', '.join(rule.languages)} `{rule.name}`")
+            for problem in problems:
+                print(f"       {problem}")
+    print(f"{failed} rule(s) need work." if failed else "Every rule holds.")
+    return 1 if failed else 0
+
+
+def _add_rules_option(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--rules",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="JSON file with detection rules of your own, for example for an in-house library (repeatable)",
+    )
+
+
+def _add_cbom_spec(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--cbom-spec",
+        choices=CBOM_SPECS,
+        default=DEFAULT_CBOM_SPEC,
+        help="CycloneDX version for --format cbom (default: 1.6). 1.7 adds algorithm families and curves",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -819,13 +980,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument(
         "--require-pq-kex",
         action="store_true",
-        help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
+        help="Exit with code 2 unless every probed TLS endpoint negotiates, and every SSH endpoint offers, hybrid/pure PQC key exchange",
     )
     s.add_argument(
         "--require-mlkem",
         action="store_true",
-        help="Stricter form of --require-pq-kex: SSH must offer FIPS 203 ML-KEM, "
-        "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
+        help="Stricter form of --require-pq-kex: only FIPS 203 ML-KEM counts, "
+        "not sntrup761 or a Kyber draft (required for CNSA 2.0 and NIST IR 8547)",
     )
     s.add_argument(
         "--scan-tests",
@@ -839,6 +1000,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     s.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
+    _add_rules_option(s)
     s.add_argument("--format", choices=("text", "json"), default="text", help="Output format")
 
     a = sub.add_parser(
@@ -951,13 +1113,13 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument(
         "--require-pq-kex",
         action="store_true",
-        help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
+        help="Exit with code 2 unless every probed TLS endpoint negotiates, and every SSH endpoint offers, hybrid/pure PQC key exchange",
     )
     a.add_argument(
         "--require-mlkem",
         action="store_true",
-        help="Stricter form of --require-pq-kex: SSH must offer FIPS 203 ML-KEM, "
-        "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
+        help="Stricter form of --require-pq-kex: only FIPS 203 ML-KEM counts, "
+        "not sntrup761 or a Kyber draft (required for CNSA 2.0 and NIST IR 8547)",
     )
     a.add_argument(
         "--scan-tests",
@@ -989,8 +1151,9 @@ def main(argv: list[str] | None = None) -> int:
         "--horizon",
         type=float,
         default=None,
-        help="Estimated years to a CRQC (Mosca's Z, default: 10 or pqaudit.toml value)",
+        help="Planning horizon in years (Mosca's Z, default: pqaudit.toml value, or the years left until 2035)",
     )
+    _add_rules_option(a)
     a.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
     a.add_argument(
         "--format",
@@ -999,7 +1162,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Report output format (text, markdown, json, cbom, sarif, html)",
     )
     a.add_argument("--output", help="Optional path to write the rendered report")
+    _add_cbom_spec(a)
     a.add_argument("--badge", help="Optional path to write a Shields-style readiness SVG badge")
+    a.add_argument(
+        "--baseline",
+        help="Earlier JSON report of the same target: --fail-on and --policy then only count what is new",
+    )
     a.add_argument(
         "--fail-on",
         type=str.lower,
@@ -1049,9 +1217,22 @@ def main(argv: list[str] | None = None) -> int:
         help="Output format",
     )
 
-    sub.add_parser(
+    mcp = sub.add_parser(
         "mcp",
         help="Run zero-dependency Model Context Protocol (MCP) JSON-RPC server over stdio",
+    )
+    mcp.add_argument(
+        "--root",
+        action="append",
+        default=[],
+        metavar="FOLDER",
+        help="Also let the file tools read this folder (repeatable). The folder the server is "
+        "started in is always included, unless that is the root of the disk",
+    )
+    mcp.add_argument(
+        "--allow-private",
+        action="store_true",
+        help="Let probe_tls and probe_ssh reach loopback, private, link-local and metadata addresses",
     )
 
     es = sub.add_parser(
@@ -1068,8 +1249,8 @@ def main(argv: list[str] | None = None) -> int:
     es.add_argument(
         "--horizon",
         type=float,
-        default=10.0,
-        help="Estimated years to a CRQC (Mosca's Z, default: 10)",
+        default=None,
+        help="Planning horizon in years (Mosca's Z, default: the years left until 2035)",
     )
     es.add_argument(
         "--format",
@@ -1078,6 +1259,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Output format (default: cbom)",
     )
     es.add_argument("--output", help="Optional path to write the enriched report")
+    _add_cbom_spec(es)
     es.add_argument(
         "--policy",
         help="Compliance policy pack to enforce on enriched findings",
@@ -1103,8 +1285,8 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument(
         "--horizon",
         type=float,
-        default=10.0,
-        help="Estimated years to a CRQC (Mosca's Z, default: 10)",
+        default=None,
+        help="Planning horizon in years (Mosca's Z, default: the years left until 2035)",
     )
     pc.add_argument(
         "--policy",
@@ -1117,6 +1299,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Report output format (default: text)",
     )
     pc.add_argument("--output", help="Optional path to write the PCAP audit report")
+    _add_cbom_spec(pc)
     pc.add_argument(
         "--fail-on",
         type=str.lower,
@@ -1160,6 +1343,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Portfolio output format (default: text)",
     )
     agg.add_argument("--output", help="Optional path to write the portfolio report")
+    _add_cbom_spec(agg)
     agg.add_argument(
         "--fail-on",
         type=str.lower,
@@ -1169,13 +1353,32 @@ def main(argv: list[str] | None = None) -> int:
 
     rem = sub.add_parser(
         "remediate",
-        help="Generate dry-run hardening patches for Nginx, Caddy, Apache, HAProxy, OpenSSH, and PostgreSQL configs",
+        help="Show or safely apply fixes for nginx, Caddy, Apache, HAProxy, OpenSSH, PostgreSQL, Envoy, "
+        "Terraform and CloudFormation",
     )
     rem.add_argument("path", help="Config file or directory to inspect for TLS/SSH remediation patches")
     rem.add_argument(
         "--apply",
         action="store_true",
-        help="Write generated patches in place (default is dry-run unified diff)",
+        help="Write the patches, let the installed server test each file, and put back any it refuses "
+        "(default: only show the changes)",
+    )
+    tested = rem.add_mutually_exclusive_group()
+    tested.add_argument(
+        "--test",
+        action="store_true",
+        help="With --apply: also test files outside the server's own config folder. A config can load code, "
+        "so use this only for files you trust",
+    )
+    tested.add_argument(
+        "--no-test",
+        action="store_true",
+        help="With --apply: write the patches without asking the server",
+    )
+    rem.add_argument(
+        "--require-test",
+        action="store_true",
+        help="With --apply: leave a file alone when no server here can test it",
     )
     rem.add_argument(
         "--no-backup",
@@ -1189,6 +1392,32 @@ def main(argv: list[str] | None = None) -> int:
         help="Output format (default: diff)",
     )
     rem.add_argument("--output", help="Optional path to write the patch output")
+
+    chk = sub.add_parser(
+        "check-rules",
+        help="Check detection rule files: every rule is run on its own examples",
+    )
+    chk.add_argument("files", nargs="+", metavar="FILE", help="JSON rule file")
+
+    ver = sub.add_parser(
+        "verify-fix",
+        help="Check that a fix worked: scan the changed file again, or probe the server again",
+    )
+    ver.add_argument("--path", action="append", default=[], help="Changed file or folder to scan again (repeatable)")
+    ver.add_argument(
+        "--host",
+        action="append",
+        default=[],
+        help="Server to probe again: example.com, example.com:8443 or ssh://example.com:22 (repeatable)",
+    )
+    ver.add_argument(
+        "--baseline",
+        metavar="REPORT",
+        help="Earlier JSON audit report. Its findings for each --path have to be gone",
+    )
+    ver.add_argument("--primitive", help="With --path: look only at this algorithm, such as sha-1")
+    ver.add_argument("--timeout", type=float, default=5.0, help="Probe timeout in seconds (default: 5)")
+    ver.add_argument("--format", choices=("text", "json"), default="text", help="Output format")
 
     args = parser.parse_args(argv)
 
@@ -1205,7 +1434,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "standards":
         return _run_standards(args)
     if args.command == "mcp":
-        return serve_mcp_stdio()
+        try:
+            return serve_mcp_stdio(roots=args.root, allow_private=args.allow_private)
+        except ValueError as exc:
+            print(f"mcp: {exc}", file=sys.stderr)
+            return 2
     if args.command == "enrich-sbom":
         return _run_enrich_sbom(args)
     if args.command == "pcap":
@@ -1216,5 +1449,9 @@ def main(argv: list[str] | None = None) -> int:
         return _run_aggregate(args)
     if args.command == "remediate":
         return _run_remediate(args)
+    if args.command == "check-rules":
+        return _run_check_rules(args)
+    if args.command == "verify-fix":
+        return _run_verify_fix(args)
 
     return 1

@@ -8,11 +8,13 @@ authentication or login.
 from __future__ import annotations
 
 from dataclasses import dataclass
-import socket
+import re
 import struct
 from typing import Any
 
+from .hybridgap import HybridGap, ssh_gap
 from .inventory import DiscoveryItem, make_discovery
+from .netutil import DeadlineSocket, open_socket
 
 
 _SSH_MSG_KEXINIT = 20
@@ -88,6 +90,15 @@ class SSHProbeResult:
         """
         return bool(self.mlkem_kex_algorithms)
 
+    @property
+    def hybrid_gap(self) -> HybridGap | None:
+        """The one reason this server offers no ML-KEM key exchange, or None when it does."""
+        if self.error:
+            return None
+        return ssh_gap(
+            banner=self.banner, mlkem=self.mlkem_kex_supported, post_quantum=self.pq_kex_algorithms
+        )
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "host": self.host,
@@ -102,6 +113,7 @@ class SSHProbeResult:
             "mlkem_kex_supported": self.mlkem_kex_supported,
             "mlkem_kex_algorithms": list(self.mlkem_kex_algorithms),
             "pq_kex_family": self.pq_kex_family,
+            "hybrid_gap": self.hybrid_gap.to_dict() if self.hybrid_gap else None,
             "error": self.error,
         }
 
@@ -159,7 +171,7 @@ def parse_ssh_kexinit_payload(
     return (kex, host_keys, ciphers, macs)
 
 
-def _recv_exact(sock: socket.socket, size: int) -> bytes:
+def _recv_exact(sock: DeadlineSocket, size: int) -> bytes:
     buf = bytearray()
     while len(buf) < size:
         chunk = sock.recv(size - len(buf))
@@ -169,7 +181,7 @@ def _recv_exact(sock: socket.socket, size: int) -> bytes:
     return bytes(buf)
 
 
-def _read_ssh_banner(sock: socket.socket) -> str:
+def _read_ssh_banner(sock: DeadlineSocket) -> str:
     """Read lines until the RFC 4253 'SSH-...' identification string arrives."""
     for _ in range(32):
         chunks: list[bytes] = []
@@ -192,11 +204,13 @@ def probe_ssh_endpoint(
     host: str,
     port: int = 22,
     timeout: float = 5.0,
+    *,
+    addresses: tuple[str, ...] | None = None,
 ) -> SSHProbeResult:
     """Connect to an SSHv2 server, inspect its KEXINIT algorithms, and disconnect cleanly."""
     try:
-        with socket.create_connection((host, port), timeout=timeout) as sock:
-            sock.settimeout(timeout)
+        with open_socket(host, port, timeout, addresses) as raw_sock:
+            sock = DeadlineSocket(raw_sock, timeout)
             banner = _read_ssh_banner(sock)
             sock.sendall(b"SSH-2.0-pqaudit_1.0\r\n")
             header = _recv_exact(sock, 5)
@@ -262,6 +276,26 @@ def _map_ssh_kex_primitive(alg: str) -> str | None:
     return None
 
 
+_KEX_NAME_RE = re.compile(
+    r"(?:gss-)?(?:diffie-hellman-group(?:1|14|15|16|17|18|-exchange)-sha(?:1|256|512)|ecdh-sha2-nistp(?:256|384|521)"
+    r"|curve(?:25519|448)-sha(?:256|512)|sntrup761x25519-sha512|mlkem768x25519-sha256|mlkem768nistp256-sha256"
+    r"|mlkem1024nistp384-sha384)(?:-\*)?(?:@[a-z.]{3,20})?"
+)
+
+
+def ssh_kex_in_string(value: str) -> list[tuple[str, str]]:
+    """[(name, primitive)] for a string that is an SSH key exchange name or a list of them.
+
+    The names are unlike anything else, so in source code a string that consists of them is
+    a setting. A sentence that mentions one is not, and gives an empty list.
+    """
+    names = value.split(",") if len(value) < 2000 else []
+    if "-sha" not in value or any(not re.fullmatch(r"\s*[\w@.*-]{1,60}\s*", name) for name in names):
+        return []
+    found = [(name.strip(), _map_ssh_kex_primitive(name.strip())) for name in names if _KEX_NAME_RE.fullmatch(name.strip())]
+    return [(name, primitive) for name, primitive in found if primitive]
+
+
 def _map_ssh_hostkey_primitive(alg: str) -> str | None:
     low = alg.lower()
     if "ml-dsa" in low or "mldsa" in low:
@@ -298,14 +332,14 @@ def _map_ssh_cipher_primitive(alg: str) -> str | None:
 
 def _map_ssh_mac_primitive(alg: str) -> str | None:
     low = alg.lower()
+    # A MAC is a keyed hash. SHA-1's collisions do not break it, so an OpenSSH server
+    # with its default list is not using broken cryptography.
     if "md5" in low:
-        return "md5"
+        return "hmac-md5"
     if "sha1" in low:
-        return "sha-1"
-    if "sha2-512" in low:
-        return "sha-512"
-    if "sha2-256" in low:
-        return "sha-256"
+        return "hmac-sha-1"
+    if "sha2-" in low:
+        return "hmac"
     return None
 
 
@@ -393,8 +427,10 @@ def discoveries_from_ssh_probe(probe: SSHProbeResult) -> tuple[DiscoveryItem, ..
 def discover_ssh_endpoint(
     target: str,
     timeout: float = 5.0,
+    *,
+    addresses: tuple[str, ...] | None = None,
 ) -> tuple[SSHProbeResult, tuple[DiscoveryItem, ...]]:
     """Probe a live SSHv2 target and return (SSHProbeResult, DiscoveryItems)."""
     host, port = parse_ssh_target(target)
-    probe = probe_ssh_endpoint(host, port, timeout=timeout)
+    probe = probe_ssh_endpoint(host, port, timeout=timeout, addresses=addresses)
     return (probe, discoveries_from_ssh_probe(probe))

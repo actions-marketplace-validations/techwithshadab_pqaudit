@@ -61,13 +61,13 @@ def _scan_member_bytes(
         _parse_openssh_private_key_type,
         _parse_pkcs8_private_key_algorithm,
         parse_x509_metadata,
+        pem_blocks,
     )
 
     clean_member = member_name.lstrip("./")
     if not clean_member:
         return
     loc = f"{archive_loc}!/{clean_member}"
-    lower = clean_member.lower()
     basename = Path(clean_member).name.lower()
     suffix = Path(clean_member).suffix.lower()
 
@@ -128,12 +128,7 @@ def _scan_member_bytes(
 
     if is_cert_or_key:
         if "-----BEGIN CERTIFICATE-----" in text:
-            blocks = re.findall(
-                r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----",
-                text,
-                flags=re.DOTALL,
-            )
-            for block in blocks:
+            for block in pem_blocks(text, "CERTIFICATE"):
                 try:
                     der = base64.b64decode("".join(block.split()), validate=True)
                 except Exception:

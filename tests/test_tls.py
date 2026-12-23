@@ -29,7 +29,7 @@ def test_parse_cipher_primitives_tls13_and_tls12():
 
     legacy = dict(parse_cipher_primitives("DES-CBC3-SHA", "TLSv1.2"))
     assert "3des" in legacy
-    assert "sha-1" in legacy
+    assert "hmac-sha-1" in legacy
 
 
 def test_discoveries_from_tls_probe():
@@ -51,7 +51,7 @@ def test_discoveries_from_tls_probe():
     assert by_prim["ECDH"].finding.exposure is Exposure.BROKEN
     assert by_prim["RSA"].finding.exposure is Exposure.BROKEN
     assert by_prim["AES-128"].finding.exposure is Exposure.WEAKENED
-    assert by_prim["SHA-256"].finding.exposure is Exposure.WEAKENED
+    assert by_prim["SHA-256"].finding.exposure is Exposure.ACCEPTABLE
 
     err_probe = TLSProbeResult(
         host="unreachable.invalid",

@@ -44,6 +44,7 @@
       "properties": {
         "data_lifetime_years": { "type": "number", "minimum": 0 },
         "quantum_horizon_years": { "type": "number", "minimum": 0 },
+        "quantum_horizon_reason": { "type": "string" },
         "scanned_paths": { "type": "array", "items": { "type": "string" } }
       }
     },
@@ -120,6 +121,11 @@
           "detail": { "type": "string" }
         }
       }
+    },
+    "baseline": {
+      "description": "Only with --baseline: the comparison, in the format of diff-v1.schema.json",
+      "type": "object",
+      "required": ["has_regressions", "counts", "added"]
     }
   }
 }

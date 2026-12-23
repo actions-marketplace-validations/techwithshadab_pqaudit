@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .classify import Category, Exposure, classify
+from .policyrules import POLICY_RULES, RuleResult, rule_results
 from .risk import Priority
-from .tls import is_hybrid_pqc_group
 
 if TYPE_CHECKING:
     from .report import AuditReport
@@ -65,6 +65,7 @@ class PolicyEvaluation:
     passed: bool
     violations: tuple[PolicyViolation, ...] = ()
     warnings: tuple[PolicyViolation, ...] = ()
+    rules: tuple[RuleResult, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -75,6 +76,7 @@ class PolicyEvaluation:
             "passed": self.passed,
             "violation_count": len(self.violations),
             "warning_count": len(self.warnings),
+            "rules": [r.to_dict() for r in self.rules],
             "violations": [v.to_dict() for v in self.violations],
             "warnings": [w.to_dict() for w in self.warnings],
         }
@@ -105,7 +107,7 @@ COMPLIANCE_POLICIES: dict[str, _PolicySpec] = {
         policy_id="cnsa-2.0",
         name="NSA CNSA 2.0 Suite Policy",
         authority="NSA (US National Security Systems)",
-        deadline="2025-2033 phased transition",
+        deadline="2027 acquisitions / 2030 phase-out / 2031 mandated use",
         summary=(
             "Enforces strict NSA CNSA 2.0 algorithm compliance: denies prohibited and "
             "deprecated-transition primitives (RSA, ECDSA, ECDH, X25519, Ed25519, AES-128, "
@@ -218,7 +220,7 @@ def resolve_policy_id(name: str) -> str:
     return canonical
 
 
-def list_policies() -> tuple[dict[str, str], ...]:
+def list_policies() -> tuple[dict[str, Any], ...]:
     """Return metadata dictionaries for all built-in compliance policy packs."""
     return tuple(
         {
@@ -227,6 +229,10 @@ def list_policies() -> tuple[dict[str, str], ...]:
             "authority": spec.authority,
             "deadline": spec.deadline,
             "summary": spec.summary,
+            "rules": [
+                {"rule": r.rule, "asks": r.asks, "basis": r.basis, "source": r.source, "url": r.url}
+                for r in POLICY_RULES[spec.policy_id]
+            ],
         }
         for spec in COMPLIANCE_POLICIES.values()
     )
@@ -341,6 +347,41 @@ def evaluate_policy(
                         message=(
                             f"{prim} has CNSA 2.0 status '{status}'; replace with "
                             f"{finding.replacement}."
+                        ),
+                    )
+                )
+            elif status == "transition-hybrid":
+                signature = "ML-DSA" in prim
+                strong = "1024" in prim or "ML-DSA-87" in prim
+                warnings.append(
+                    PolicyViolation(
+                        rule="CNSA2_NOT_APPROVED",
+                        severity="warn",
+                        primitive=prim,
+                        location=item.location,
+                        message=(
+                            f"{prim} resists quantum attack but is not a CNSA 2.0 algorithm: "
+                            + (
+                                "NSA's FAQ advises against hybrids outside the profiles it recommends."
+                                if strong
+                                else "the suite requires ML-DSA-87, and this uses a smaller parameter set."
+                                if signature
+                                else "the suite requires ML-KEM-1024, and this uses ML-KEM-768."
+                            )
+                        ),
+                    )
+                )
+            elif status == "conditional":
+                warnings.append(
+                    PolicyViolation(
+                        rule="CNSA2_CHECK_STRENGTH",
+                        severity="warn",
+                        primitive=prim,
+                        location=item.location,
+                        message=(
+                            f"{prim} is approved only with "
+                            + ("256-bit keys" if prim.startswith("AES") else "SHA-384 or SHA-512")
+                            + ". Check which one this uses."
                         ),
                     )
                 )
@@ -569,7 +610,7 @@ def evaluate_policy(
             for probe in report.tls_probes:
                 if probe.error:
                     continue
-                if probe.hybrid_pqc_supported is not True and not is_hybrid_pqc_group(probe.negotiated_group):
+                if not (probe.mlkem_kex_negotiated if mlkem_only else probe.pq_kex_negotiated):
                     violations.append(
                         PolicyViolation(
                             rule=f"{spec.policy_id.upper()}_TLS_HYBRID_REQUIRED",
@@ -578,7 +619,13 @@ def evaluate_policy(
                             location=f"tls://{probe.host}:{probe.port}",
                             message=(
                                 f"Live TLS endpoint {probe.host}:{probe.port} does not negotiate "
-                                "hybrid ML-KEM key exchange."
+                                "hybrid ML-KEM key exchange"
+                                + (
+                                    f", although it supports {probe.pq_group_supported}; put the "
+                                    "hybrid group first in its group list."
+                                    if probe.pq_group_supported
+                                    else "."
+                                )
                             ),
                         )
                     )
@@ -644,4 +691,11 @@ def evaluate_policy(
         passed=len(violations) == 0,
         violations=tuple(violations),
         warnings=tuple(warnings),
+        rules=rule_results(
+            spec.policy_id,
+            [v.rule for v in violations],
+            [w.rule for w in warnings],
+            tls=any(not probe.error for probe in report.tls_probes),
+            ssh=any(not probe.error for probe in report.ssh_probes),
+        ),
     )

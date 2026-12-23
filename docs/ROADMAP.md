@@ -43,7 +43,12 @@ Every audit answers three practical questions:
 
 ## Future Roadmap (`v1.1.0+`)
 
-- [ ] Tree-sitter-free semantic parsers for Go, TypeScript, and Java (mirroring `pqaudit/astscan.py` for multi-line key-size and usage-role precision)
+- [x] Read Go, TypeScript, Java and eight more languages by the library calls they make, with key sizes, aliases, constants and one level of helper function (`pqaudit/apiscan.py`, `pqaudit/rules/`)
+- [ ] Raise the share of uses found in C, C++ and Python, the weakest in the [accuracy measurement](guides/accuracy.md)
+- [ ] An independent accuracy score
 - [ ] Live cloud control-plane read-only inventory connectors (opt-in AWS KMS/ACM, GCP Cloud KMS, Azure Key Vault API adapters with zero required base dependencies)
 - [ ] Re-benchmark flagship open-source repositories under Scoring v2 (`--target-type library` / `protocol` / `ai-agent`) and publish updated benchmark report
-- [ ] Extended remediation patch recipes for Terraform (`aws_kms_key`, `aws_lb_listener`), Kubernetes `cert-manager`, and Envoy YAML
+- [x] Fixes for Terraform, CloudFormation and Envoy, and steps for `cert-manager` and KMS keys (`pqaudit/iacfix.py`)
+- [x] Fixes that the server itself tests, with a rollback (`pqaudit/safeapply.py`), and `pqaudit verify-fix`
+- [x] Detection rules as JSON files, for contributors and in-house libraries (`pqaudit/rulefiles.py`)
+- [x] CycloneDX 1.7 output, and the TLS probe checked against a published scanner lab in CI

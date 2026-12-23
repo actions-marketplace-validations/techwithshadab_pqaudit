@@ -1,0 +1,98 @@
+{
+  "about": "Google Tink for Java: the key templates that the built-in rules leave out. Names from PredefinedHybridParameters, PredefinedSignatureParameters, PredefinedStreamingAeadParameters, PredefinedAeadParameters and PredefinedMacParameters in github.com/tink-crypto/tink-java.",
+  "rules": [
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedHybridParameters.HPKE_XWING_*",
+      "finds": "x-wing",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedHybridParameters.HPKE_XWING_HKDF_SHA256_CHACHA20_POLY1305)"],
+      "not_found": ["KeysetHandle.generateNew(PredefinedHybridParameters.HPKE_X25519_HKDF_SHA256_AES_128_GCM)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedHybridParameters.HPKE_X25519_*",
+      "finds": "x25519",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedHybridParameters.HPKE_X25519_HKDF_SHA256_AES_128_GCM)"],
+      "not_found": ["OtherParameters.HPKE_X25519_HKDF_SHA256_AES_128_GCM"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedHybridParameters.HPKE_P256_*",
+      "finds": "ecdh",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedHybridParameters.HPKE_P256_HKDF_SHA256_AES_128_GCM)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedHybridParameters.ECIES_P256_*",
+      "finds": "ecies",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedHybridParameters.ECIES_P256_HKDF_HMAC_SHA256_AES128_GCM)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedSignatureParameters.ECDSA_*",
+      "finds": "ecdsa",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedSignatureParameters.ECDSA_P256)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedSignatureParameters.RSA_SSA_*",
+      "finds": "rsa",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedSignatureParameters.RSA_SSA_PSS_3072_SHA256_SHA256_32_F4)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedSignatureParameters.ML_DSA_65*",
+      "finds": "ml-dsa-65",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedSignatureParameters.ML_DSA_65_NO_PREFIX)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedSignatureParameters.SLH_DSA_*",
+      "finds": "slh-dsa",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedSignatureParameters.SLH_DSA_SHA2_128S)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedStreamingAeadParameters.AES128_*",
+      "finds": "aes-128",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedStreamingAeadParameters.AES128_GCM_HKDF_4KB)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedStreamingAeadParameters.AES256_*",
+      "finds": "aes-256",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedStreamingAeadParameters.AES256_CTR_HMAC_SHA256_1MB)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedAeadParameters.XAES_256_*",
+      "finds": "aes-256",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedAeadParameters.XAES_256_GCM_192_BIT_NONCE)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedAeadParameters.XCHACHA20_POLY1305",
+      "finds": "xchacha20-poly1305",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedAeadParameters.XCHACHA20_POLY1305)"]
+    },
+    {
+      "language": ["java", "kotlin"],
+      "name": "PredefinedMacParameters.HMAC_*",
+      "finds": "hmac",
+      "called": false,
+      "examples": ["KeysetHandle.generateNew(PredefinedMacParameters.HMAC_SHA256_128BITTAG)"]
+    }
+  ]
+}

@@ -10,6 +10,10 @@ and immediately protects new traffic against future quantum decryption while rem
 
 ---
 
+**Let pqaudit do it:** `sudo pqaudit remediate /etc/nginx --apply` (or `/etc/apache2`, `/etc/haproxy`) makes the change, runs the server's own test and undoes what the server refuses. After a reload, `pqaudit verify-fix --host your-portal.example` shows whether clients get hybrid, and if not, the one thing to fix. The [guide](../guides/remediation-portfolio.md) has the details.
+
+---
+
 ## Option A: Cloudflare (Fastest, < 10 minutes)
 
 1. Put your domain behind Cloudflare (orange-cloud proxy).

@@ -115,7 +115,7 @@ def architecture():
     W, PAD = 1600, 64
     stages = [
         ("01", "Discover", "What cryptography exists", [
-            "11 languages, with a Python AST pass",
+            "Source code in 12 languages",
             "9 manifests, 7 transitive lockfiles",
             "Terraform, CloudFormation, cert-manager",
             "X.509, SSH and PKCS#8 keys",
@@ -125,7 +125,7 @@ def architecture():
             "MCP, RAG, model weights, NHI",
         ]),
         ("02", "Classify", "What it means", [
-            "65+ primitive rules",
+            "95+ primitive rules",
             "FIPS 203/204/205, SP 800-208",
             "NIST IR 8547, NSA CNSA 2.0",
             "ML-KEM separated from sntrup761",

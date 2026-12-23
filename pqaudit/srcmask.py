@@ -163,7 +163,7 @@ def _is_data_string(text: str, start: int) -> bool:
     # so only a genuine assignment reaches here. Guard against `==` and `=>`.
     if text[k] == "=" and k > 0 and text[k - 1] in "=!<>":
         return False
-    line_start = text.rfind("\n", 0, start) + 1
-    if "import" in text[line_start:start]:
-        return False
-    return True
+    # Look back a fixed distance: a minified file is one line, and reading all of it
+    # again for every string in it took time squared in its size.
+    before = text[max(0, start - 200) : start]
+    return "import" not in before[before.rfind("\n") + 1 :]

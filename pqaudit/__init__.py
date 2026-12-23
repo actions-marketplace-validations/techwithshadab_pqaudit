@@ -1,6 +1,6 @@
 """pqaudit: post-quantum readiness auditing for small organisations, by Shadab Hussain."""
 
-__version__ = "1.0.5"
+__version__ = "1.1.0.dev0"
 ORGANIZATION = "Shadab Hussain"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
@@ -50,8 +50,11 @@ from .fleet import (
     parse_targets_text,
 )
 from .htmlreport import render_badge_svg, render_html
+from .hybridgap import HybridGap
+from .iacfix import ManualStep
 from .inventory import DiscoveryItem, SuppressedFinding, extract_ignore_reason, make_discovery
 from .mcp import MCP_TOOLS, handle_mcp_request, serve_mcp_stdio
+from .mcpguard import MCPAccess
 from .pcap import (
     PcapAnalysisResult,
     PcapSSHFlow,
@@ -75,6 +78,7 @@ from .remediate import (
     apply_remediation_patches,
     detect_config_type,
     generate_config_patch,
+    generate_manual_steps,
     generate_remediation_patches,
 )
 from .report import (
@@ -114,6 +118,8 @@ from .risk import (
     resolve_usage_role,
 )
 from .sarif import build_sarif, render_sarif
+from .rulefiles import RuleSet, load_rules
+from .safeapply import FixResult, apply_safely
 from .sbom import discover_from_sbom_dict, enrich_sbom_file
 from .scan import (
     InstalledPackage,
@@ -143,6 +149,7 @@ from .standards import (
 )
 from .tls import (
     TLS_NAMED_GROUPS,
+    KeyExchangeProbe,
     TLSProbeResult,
     build_tls13_client_hello,
     discover_tls_endpoint,
@@ -150,9 +157,11 @@ from .tls import (
     is_hybrid_pqc_group,
     parse_endpoint_target,
     parse_tls_server_hello,
+    probe_key_exchange,
     probe_tls13_hybrid_group,
     probe_tls_endpoint,
 )
+from .verify import FixCheck, verify_host, verify_path
 
 __all__ = [
     "__version__",
@@ -223,13 +232,25 @@ __all__ = [
     "detect_config_type",
     "generate_config_patch",
     "generate_remediation_patches",
+    "generate_manual_steps",
+    "ManualStep",
+    "apply_safely",
+    "FixResult",
+    "verify_path",
+    "verify_host",
+    "FixCheck",
+    "HybridGap",
+    "load_rules",
+    "RuleSet",
     "apply_remediation_patches",
     "TLS_NAMED_GROUPS",
+    "KeyExchangeProbe",
     "TLSProbeResult",
     "is_hybrid_pqc_group",
     "parse_endpoint_target",
     "build_tls13_client_hello",
     "parse_tls_server_hello",
+    "probe_key_exchange",
     "probe_tls13_hybrid_group",
     "probe_tls_endpoint",
     "discoveries_from_tls_probe",
@@ -243,6 +264,7 @@ __all__ = [
     "probe_ssh_endpoint",
     "discoveries_from_ssh_probe",
     "discover_ssh_endpoint",
+    "MCPAccess",
     "MCP_TOOLS",
     "handle_mcp_request",
     "serve_mcp_stdio",

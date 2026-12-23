@@ -21,6 +21,14 @@ ssh -V
 
 ## Step 2: Harden `/etc/ssh/sshd_config`
 
+pqaudit can make this change for you. It uses the best key exchange your version has, runs `sshd -t`, checks with `sshd -T` that no included file overrides it, and puts the old file back if either fails:
+
+```bash
+sudo pqaudit remediate /etc/ssh/sshd_config --apply
+```
+
+To do it yourself, use the lines below. `KexAlgorithms` must come before the first `Match` line. Written as `KexAlgorithms ^mlkem768x25519-sha256`, it goes first and the defaults stay, which is the safer choice when older clients connect.
+
 ```sshdconfig
 # Prefer NIST hybrid ML-KEM key exchange, disable SHA-1 and legacy DH groups
 KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256

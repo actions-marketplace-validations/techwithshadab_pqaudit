@@ -35,10 +35,11 @@
 ### Usage-Role Separation
 - **`confidentiality_transit` & `confidentiality_at_rest`**: triggers active **HNDL** when Mosca's threshold ($X + Y \ge Z$) is exceeded.
 - **`long_term_signing`**: tracked for Forge-Later / `ML-DSA` agility rather than confidentiality HNDL.
-- **`ephemeral_auth`**: short-lived JWTs (`RS256`/`ES256`) are not HNDL-vulnerable today and do not trigger false `P0` HNDL alarms.
+- **`ephemeral_auth`**: short-lived JWTs (`RS256`/`ES256`) are not HNDL-vulnerable today and do not trigger false `P0` HNDL alarms. The same goes for RSA and ECDSA named in a cipher suite, which only sign the handshake.
+- **Classical groups behind a hybrid one** in a config file are `P3`: only clients that cannot do hybrid use them. When the classical group comes first, it is what everybody gets, and it is scored in full.
 
 ### Cryptanalytic Qubit Tiers (`T0`-`T4`) & Migration Safety
-- Orders urgency by cryptanalytic resource thresholds: `T0_classical` (broken today) > `T1_shor_ecc_rsa2048` (`secp256k1`, `P-256`, `RSA-2048` under Gidney 2025 <1M physical qubits) > `T2_shor_large` (`RSA-4096`, `P-384`) > `T3_grover` (`AES-128`, `SHA-256`) > `T4_pqc_safe`.
+- Orders urgency by cryptanalytic resource thresholds: `T0_classical` (broken today) > `T1_shor_ecc_rsa2048` (`secp256k1`, `P-256`, `RSA-2048` under Gidney 2025 <1M physical qubits) > `T2_shor_large` (`RSA-4096`, `P-384`) > `T3_grover` (`AES-128`) > `T4_pqc_safe`.
 - **Dan Boneh Migration Safety Guardrail**: draft/broken PQC (`Kyber-512` draft00, `SIKE`, `Rainbow`) never receives the `+8` PQC credit and triggers a Migration Safety Warning; finalized hybrid KEM (`X25519MLKEM768`) earns full credit.
 
 ---
@@ -96,6 +97,6 @@ under the application rubric the same repository scores 40/100 (D).
 
 | Flag | Options | Effect |
 |---|---|---|
-| `--org-profile` | `startup`, `smb` *(default)*, `enterprise`, `regulated-fin-health`, `gov-defense` | Calibrates Mosca's default `X`, migration multiplier `Y`, and threat horizon `Z`. |
+| `--org-profile` | `startup`, `smb` *(default)*, `enterprise`, `regulated-fin-health`, `gov-defense` | Calibrates Mosca's default `X`, migration multiplier `Y`, and planning horizon `Z`. `startup` and `smb` use the years left until 2035; the others set 8, 7 and 5 years. |
 | `--target-type` | `app` *(default)*, `library`, `crypto-library`, `protocol`, `infra`, `ai-agent`, `consensus-bound` | Opt-in context tuning (e.g., fairer code-implementation weighting for PQC-capable crypto libraries; elevated HNDL lifetimes for `ai-agent` model weights and RAG stores). |
 | `--min-confidence` | `high`, `medium`, `low` | Filter scoring and CI gating to higher-confidence findings. |
