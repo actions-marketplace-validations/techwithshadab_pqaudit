@@ -29,16 +29,16 @@ Discover what cryptography you run, score post-quantum readiness and crypto-agil
 
 Most post-quantum migration tooling requires heavy enterprise servers or dozens of third-party dependencies. **pqaudit** runs anywhere with **zero runtime dependencies** and answers three practical questions:
 
-1. **What cryptography am I actually using?** Scans Python source with a real parser and ten more languages by pattern, 9 manifests + 7 transitive lockfiles + SBOMs, Cloud KMS/CloudFormation/K8s `cert-manager`, 6 server/DB configs, `.jar`/`.whl`/OCI `.tar` archives, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS and SSHv2 `KEXINIT`, bulk CT fleet discovery, offline `.pcap`/`.pcapng`, and AI/Agentic MCP/RAG/NHI stacks.
-2. **How exposed is it?** Classifies 85+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 8 built-in compliance policy packs.
+1. **What cryptography am I actually using?** Scans source code in twelve languages ([measured accuracy](https://github.com/techwithshadab/pqaudit/blob/main/docs/guides/accuracy.md)), 9 manifests + 7 transitive lockfiles + SBOMs, Cloud KMS/CloudFormation/K8s `cert-manager`, 7 server/DB configs, `.jar`/`.whl`/OCI `.tar` archives, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS and SSHv2 `KEXINIT`, bulk CT fleet discovery, offline `.pcap`/`.pcapng`, and AI/Agentic MCP/RAG/NHI stacks.
+2. **How exposed is it?** Classifies 95+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 8 built-in compliance policy packs.
 3. **What should I fix first?** Outputs an itemized **Score Waterfall**, **What-If Highest-ROI Quick Wins Simulator**, dry-run/apply config hardening patches (`pqaudit remediate`), org-wide portfolio dashboards (`pqaudit aggregate`), CycloneDX 1.6 CBOM, SARIF 2.1.0, interactive HTML, official GitHub Action, and a built-in MCP server.
 
 ### How It Works
 
 | Stage | Capability |
 |---|---|
-| **1. Discover** | Python parsed + 10 languages by pattern, 9 manifests + 7 lockfiles + SBOMs, Cloud KMS/K8s/Archives, 6 server/DB configs, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS & SSHv2, fleet CT discovery, offline PCAP/PCAPNG, and AI/MCP/RAG/NHI stacks |
-| **2. Classify** | 85+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 8 built-in compliance policy packs (`--policy`) |
+| **1. Discover** | Source code in 12 languages, 9 manifests + 7 lockfiles + SBOMs, Cloud KMS/K8s/Archives, 7 server/DB configs, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS & SSHv2, fleet CT discovery, offline PCAP/PCAPNG, and AI/MCP/RAG/NHI stacks |
+| **2. Classify** | 95+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 8 built-in compliance policy packs (`--policy`) |
 | **3. Score v2** | Four orthogonal metrics (`Readiness 0-100 / N/A`, `Crypto-Agility`, `Coverage`, `Maturity L0-L4`), confidence weighting (`usedforsecurity=False` -> `0` pts), usage roles, qubit tiers (`T0`-`T4`), CARAF tiers, Score Waterfall, and What-If Quick Wins |
 | **4. Act & Gate** | Interactive dark-mode HTML, Markdown, CycloneDX 1.6 CBOM, SARIF 2.1.0, SVG badge, `pqaudit remediate` config patches, `pqaudit aggregate` org dashboards, `pqaudit diff` score/maturity deltas, reusable GitHub Action, and MCP server |
 
@@ -51,7 +51,7 @@ welcome as an issue or pull request.
 
 | | Live probe | Reads source code | Machine-readable output | Runs as |
 |---|---|---|---|---|
-| **pqaudit** (this project) | TLS, mail STARTTLS, SSH, and PCAP files offline | Python parsed; ten more languages matched against a short list of calls ([what that means](#supported-languages-tools-and-infrastructure)) | CycloneDX 1.6 CBOM, SARIF, JSON | Python standard library only |
+| **pqaudit** (this project) | TLS, mail STARTTLS, SSH, and PCAP files offline | 12 languages, Python parsed and the others by the library calls they make, with [measured accuracy](#how-accurate-is-it) | CycloneDX 1.6 CBOM, SARIF, JSON | Python standard library only |
 | [PQCWorld/pqaudit](https://github.com/PQCWorld/pqaudit) | TLS, SSH | JavaScript and TypeScript parsed, others by pattern | CycloneDX 1.6 CBOM, SARIF, JSON | Node.js |
 | [YasogaN/pqaudit](https://github.com/YasogaN/pqaudit) | TLS, mail STARTTLS, with cipher suite enumeration | No | CycloneDX 1.6 CBOM, SARIF, JSON | Rust binary |
 | [quantakrypto](https://github.com/quantakrypto/pqc-tools) | TLS, SSH | 14 languages, plus infrastructure files | CBOM, SARIF, OpenVEX, JSON | Node.js, no dependencies |
@@ -63,8 +63,8 @@ welcome as an issue or pull request.
 | [Cloudflare Radar](https://radar.cloudflare.com/post-quantum) | One host at a time, plus internet-wide statistics | No | No | Hosted |
 
 **Which one to use.** For a complete TLS posture review, sslyze and testssl.sh test far more than key
-exchange. For source code in Java, C# or Python, CBOMkit recognises more of each crypto library than
-pqaudit does. For only the network half, pqcutils, pqdoctor and YasogaN/pqaudit are focused tools.
+exchange. For source code in Java, C# or Python, look at CBOMkit too: it publishes which calls of each
+library it knows. For only the network half, pqcutils, pqdoctor and YasogaN/pqaudit are focused tools.
 pqaudit is for the case where you want one command, nothing to install, and one report that covers
 the handshake, the codebase, the configuration and the certificates together.
 
@@ -125,6 +125,9 @@ pqaudit audit --path . --format html --output audit.html --badge pqc-badge.svg
 # Track remediation burn-down over time (fails CI on regressions)
 pqaudit audit --path . --format json --output q1.json
 pqaudit diff baseline.json q1.json --fail-on-regression
+
+# In CI: fail only on findings that were not there before
+pqaudit audit --path . --baseline baseline.json --fail-on p1
 
 # Enrich an existing CycloneDX or SPDX JSON SBOM into a CycloneDX 1.6 CBOM
 pqaudit enrich-sbom sbom.json --format cbom --output cbom.json
@@ -195,8 +198,8 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 |---|---|---|---|
 | MD2/MD4/MD5, SHA-1, DES, 3DES, RC2/RC4, Blowfish | **Classically broken (`P0`)** | SHA-384+ / AES-256-GCM immediately | Prohibited |
 | RSA, DSA, DH, ECDSA, ECDH, Ed25519, X25519, secp256k1, BLS12-381 | **Broken by Shor** | ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), Hybrid `X25519MLKEM768` | `ML-KEM-1024`, `ML-DSA-87`, `LMS`/`XMSS` (firmware) |
-| AES-128, SHA-256, SHA3-256, SHAKE128, Camellia-128 | **Weakened by Grover** | AES-256 / SHA-384+ for long-lived data | `AES-256`, `SHA-384`/`SHA-512` |
-| AES-256, ChaCha20-Poly1305, SHA-384/512, Argon2id, ML-KEM, ML-DSA, SLH-DSA, LMS/XMSS | **Acceptable (`OK`)** | None required | Approved (at required parameter sets) |
+| AES-128, Camellia-128, SHA-224, SHA3-224, RIPEMD-160 | **Smallest margin (`P2`/`P3`)** | AES-128 stays approved. 112-bit hashes are disallowed in 2030 | `AES-256`, `SHA-384`/`SHA-512` |
+| AES-256, ChaCha20-Poly1305, SHA-256, SHA3-256, SHA-384/512, Argon2id, ML-KEM, ML-DSA, SLH-DSA, LMS/XMSS | **Acceptable (`OK`)** | None required | `AES-256`, `SHA-384`/`SHA-512`, `ML-KEM-1024`, `ML-DSA-87` and `LMS`/`XMSS` only |
 
 ---
 
@@ -204,13 +207,42 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 
 | Surface | Supported Technologies |
 |---|---|
-| **Python source** | Parsed with the standard library `ast` module: aliased imports, key sizes, `usedforsecurity=False`, FIPS 203 `MLKEM` and FIPS 204 `MLDSA` |
-| **Source in ten more languages** | JavaScript / TypeScript, Go, C / C++, Rust, C# / .NET, Java / Kotlin, Solidity, PHP, Ruby, Swift. Matched line by line against a short list of well-known calls and imports. **Expect misses:** most cryptography written any other way is not recognised yet, so a clean result here means nothing was recognised, not that nothing is there |
+| **Source code** | Python, Java, Kotlin, Go, C, C++, JavaScript, TypeScript, Rust, C#, PHP, Ruby, Swift and Solidity. Python is parsed. In the others pqaudit follows imports, constants, variables and one level of helper function to the library call. It knows each language's standard crypto library and the common packages, among them OpenSSL, Bouncy Castle, libsodium, wolfSSL, mbedTLS, liboqs, CIRCL, Tink, RustCrypto, ring, rustls, CryptoKit, WebCrypto, noble and the main JWT libraries, plus TLS versions, suites and groups and SSH key exchange names set in code. **It does not find everything:** see [how accurate it is](#how-accurate-is-it) |
 | **IaC, Cloud, and Containers** | Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `google_kms_crypto_key`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML, Kubernetes `cert-manager` & Envoy YAML, Dockerfiles, plus `.jar`/`.war`/`.whl`/`.zip`/OCI container `.tar` archive scanning |
 | **Manifests, Lockfiles & SBOMs** | `requirements*.txt`, `pyproject.toml`, `uv.lock`, `poetry.lock`, `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `go.mod`, `go.sum`, `Cargo.toml`, `Cargo.lock`, `pom.xml`, `build.gradle(.kts)`, `*.csproj`, `Gemfile`, `composer.json`, plus CycloneDX / SPDX SBOM enrichment (`pqaudit enrich-sbom`) |
-| **Server and DB Configs (6 tools)** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`) |
+| **Server and DB Configs (7 tools)** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`), OpenSSL (`openssl.cnf`) |
 | **Live Network Probing (Zero Deps)** | Raw TLS 1.3 hybrid ML-KEM ClientHello (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00` + middlebox drop detection, works even on OpenSSL < 3.5; tells a server that supports hybrid but prefers a classical group apart from one that has no hybrid support, and reports an untrusted certificate without hiding the key exchange), mail STARTTLS (`smtp://`, `imap://`, `pop3://`, `smtps://`, `imaps://`, `pop3s://`), live SSHv2 RFC 4253 `KEXINIT` (`--ssh`, no login), parallel multi-endpoint probing, `--require-pq-kex` CI gate, CDN/server fingerprinting |
 | **Keys, Certs, and AI / Agentic Systems** | X.509 PEM certificates (ASN.1 DER + expiry + chain), OpenSSH keys, PKCS#8 private keys, AI/Agentic MCP configs (`mcp.json`, `--probe-mcp`), RAG / vector DB endpoints, model weights pipelines, Non-Human Identities (service-account keys & long-lived JWT/A2A tokens), and built-in zero-dependency MCP server (`pqaudit mcp`) |
+
+---
+
+## How accurate is it?
+
+Measured on 35 open-source projects that nobody looked at while writing the rules. Every judgement is
+published with its file and line. The [accuracy page](https://github.com/techwithshadab/pqaudit/blob/main/docs/guides/accuracy.md)
+has the method, the projects and the limits.
+
+<!-- accuracy-table -->
+| Language | Findings that are right | Uses that are found |
+|---|---|---|
+| Python | **100%** (at least 94%) | **59%** (43% to 73%) |
+| Java | **100%** (at least 94%) | **94%** (75% to 99%) |
+| Kotlin | **100%** | **67%** |
+| Go | **93%** (at least 84%) | **72%** (58% to 82%) |
+| C and C++ | **100%** (at least 94%) | **33%** (14% to 59%) |
+| JavaScript and TypeScript | **100%** | **92%** |
+| Rust | **100%** (at least 94%) | **87%** (54% to 98%) |
+| C#, first measurement | **53%** (at least 41%) | **81%** (62% to 92%) |
+| C#, after the fix | **100%** | **76%** (63% to 86%) |
+| PHP | **100%** (at least 94%) | **96%** (92% to 98%) |
+| Ruby | **95%** (at least 86%) | **90%** (76% to 96%) |
+| Swift | **100%** (at least 94%) | **92%** (74% to 98%) |
+<!-- /accuracy-table -->
+
+Read it like this: a finding is nearly always right, and some cryptography is missed in every language, most
+of all in C, C++ and Python. A clean result means nothing was recognised, not that nothing is there.
+These figures are not an independent score. To get one, there is an
+[adapter](https://github.com/techwithshadab/pqaudit/blob/main/scripts/groundtruth_adapter.py) for the groundtruth-pqc benchmark.
 
 ---
 
@@ -231,13 +263,13 @@ Every report includes a point-by-point **Score Waterfall** and a **"What-If" Hig
 Each discovered asset is weighted by:
 - **`X` (`data_lifetime_years`)**: how long the protected data must remain confidential (configurable globally or per-asset in `pqaudit.toml`, default `5` years)
 - **`Y` (`migration_years`)**: estimated migration effort (`0.25y` Low, `0.75y` Medium, `1.5y` High)
-- **`Z` (`quantum_horizon_years`)**: estimated years to a cryptographically relevant quantum computer (default `10` years)
+- **`Z` (`quantum_horizon_years`)**: the planning horizon. The default is the years left until 2035, after which NIST IR 8547 disallows RSA, elliptic curves and Diffie-Hellman. Every report prints the number and where it came from
 
 | Priority | When Assigned |
 |---|---|
 | **`P0` (Immediate)** | Classically broken algorithms (`MD5`, `SHA-1`, `DES`, `3DES`, `RC4`), expired certificates, or internet-facing Shor-broken confidentiality primitives exceeding Mosca's threshold (**active HNDL risk**) |
 | **`P1` (Near-term)** | Internal HNDL-exposed asymmetric assets, internet-facing Shor-broken/unknown assets, or certificates expiring within 30 days |
-| **`P2` (Planned)** | Shor-broken internal signatures/keys, superseded drafts of the NIST algorithms (Kyber, Dilithium, SPHINCS+), unknown primitives pending review, or Grover-weakened (`AES-128`, `SHA-256`, `RIPEMD-160`) assets exceeding Mosca's threshold |
+| **`P2` (Planned)** | Shor-broken internal signatures/keys, superseded drafts of the NIST algorithms (Kyber, Dilithium, SPHINCS+), unknown primitives pending review, or Grover-weakened (`AES-128`, `RIPEMD-160`) assets exceeding Mosca's threshold |
 | **`P3` (Monitor)** | Grover-weakened primitives protecting short-lived data, and algorithms a national authority advises against for new systems (Classic McEliece) |
 | **`OK` (Acceptable)** | NIST PQC and hybrid standards (`ML-KEM`, `ML-DSA`, `SLH-DSA`, `LMS`/`XMSS`, `X25519MLKEM768`), `AES-256`, `ChaCha20-Poly1305`, `SHA-384`/`512`, `Argon2id` |
 
@@ -269,21 +301,25 @@ Run `pqaudit audit --path . --target-type ai-agent --probe-mcp --view agent` to 
 
 ## Real-World OSS Benchmark (11 Repositories, Scoring v2)
 
-Audited across 11 flagship organizations and core infrastructure packages in **0.09-14.83 seconds each** (`X = 10y`, `Z = 10y`, `pqaudit v1.0.5`). **These scores are provisional:** outside Python pqaudit recognises only part of what is there, so a high score for a Go, Rust, C or C++ project can mean that little was recognised. Full Score Waterfalls, contextual `--target-type` comparisons, and reproduction commands live in **[docs/reports/oss-benchmark-2026.md](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)**.
+Eleven well-known projects, scanned with pqaudit 1.1.0 at fixed commits (`X = 10y`, `Z = 10y`), in under
+ten seconds each. **A score describes what a scan found, not how well a project is run.** A library that implements
+RSA for others gets findings for it, and what is missed is not in the score: see
+[how accurate it is](#how-accurate-is-it). The [full report](https://github.com/techwithshadab/pqaudit/blob/main/docs/reports/oss-benchmark-2026.md)
+explains each change since 1.0.5 and how to repeat it.
 
-| Project | Repository | Readiness (`app`) | Contextual (`--target-type`) | Agility | Maturity | P0 | P1 | P2 | OK | Key Scoring v2 Signal |
+| Project | Repository | Readiness (`app`) | Contextual (`--target-type`) | Agility | Maturity | P0 | P1 | P2 | OK | What stands out |
 |---|---|---:|---|---:|:---:|---:|---:|---:|---:|---|
-| **Caddy** | `caddyserver/caddy` | **96/100 (A)** | `infra`: **96/A** | 100/A | **L3** | 0 | 2 | 0 | **2** | Ships Cloudflare CIRCL hybrid PQC (`X25519MLKEM768`) |
-| **Rustls** | `rustls/rustls` | **96/100 (A)** | `library`: **96/A** | 100/A | **L3** | 0 | 5 | 0 | **4** | Default `aws-lc-rs` provider supports native `X25519MLKEM768` |
-| **Cloudflare** | `cloudflare/circl` | **93/100 (A)** | `library`: **96/A** | 85/B | **L3** | 0 | 21 | 0 | **4** | 4 hybrid `X25519MLKEM768` modules + library weighting for pairing code |
-| **Requests** | `psf/requests` | **88/100 (B)** | `library`: **88/B** | 100/A | **L2** | 0 | 1 | 0 | **3** | AST + Scoring v2 gives `0` deduction to 3 `usedforsecurity=False` hashes |
-| **Auth0** | `auth0/node-jsonwebtoken` | **88/100 (B)** | `library`: **88/B** | 100/A | **L2** | 0 | 1 | 0 | 0 | Asymmetric `jws` token signing (`RS*`/`ES*`) tracked for ML-DSA |
-| **Anthropic (Claude)** | `anthropics/anthropic-sdk-python` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | **1** | Clean SDK + lockfile TLS; its one Git blob SHA-1 is recognised as non-security |
-| **OpenAI** | `openai/openai-python` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | 0 | Clean SDK; lockfile TLS (`httpx`/`aiohttp`/`urllib3`) + ephemeral JWT (`P2`) |
-| **Microsoft** | `microsoft/semantic-kernel` | **77/100 (B)** | `ai-agent`: **77/B** | 100/A | **L2** | 0 | 8 | 2 | **3** | .NET JWT + Python MCP/OAuth `pyjwt`/`httpx`/`aiohttp` (0 P0s) |
-| **Bitcoin** | `bitcoin/bitcoin` | **63/100 (C)** | `protocol`: **63/C** | 70/C | **L1** | 9 | 185 | 14 | **9** | Shor-broken `secp256k1` and `Schnorr`, plus `RIPEMD-160` and `OP_SHA1` in the consensus rules |
-| **Ethereum** | `ethereum/go-ethereum` | **53/100 (D)** | `protocol`: **53/D** | 70/C | **L1** | 0 | 204 | 0 | **4** | Shor-broken `secp256k1`, `Schnorr`, `BLS12-381`, `ECDSA` and `ECDH` |
-| **Paramiko** | `paramiko/paramiko` | **20/100 (F)** | `library`: **30/F** | 70/C | **L1** | 4 | 9 | 0 | **2** | Python AST caught 4 aliased `SHA-1`/`MD5` calls locking `+8` ML-KEM credit |
+| **Auth0** | `auth0/node-jsonwebtoken` | **88/100 (B)** | `library`: **88/B** | 100/A | **L2** | 0 | 1 | 0 | 0 | Signs through the `jws` package, so the algorithm is chosen by whoever calls it |
+| **Requests** | `psf/requests` | **88/100 (B)** | `library`: **88/B** | 100/A | **L2** | 0 | 1 | 0 | 5 | TLS through `urllib3`; its MD5 and SHA-1 are marked `usedforsecurity=False` and cost nothing |
+| **Anthropic (Claude)** | `anthropics/anthropic-sdk-python` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | 7 | TLS through its dependencies; its one SHA-1 names Git blobs and is not a security use |
+| **OpenAI** | `openai/openai-python` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | 6 | TLS through its dependencies, plus token signing in `pyjwt` |
+| **Caddy** | `caddyserver/caddy` | **78/100 (B)** | `infra`: **78/B** | 75/B | **L3** | 0 | 11 | 1 | 13 | Offers `X25519MLKEM768` first, and still offers classical groups, RSA and ECDSA suites for older clients |
+| **Microsoft** | `microsoft/semantic-kernel` | **77/100 (B)** | `ai-agent`: **77/B** | 100/A | **L2** | 0 | 8 | 2 | 9 | TLS and token libraries in .NET and Python |
+| **Rustls** | `rustls/rustls` | **69/100 (C)** | `library`: **82/B** | 75/B | **L3** | 0 | 157 | 17 | 129 | A TLS library implements every algorithm it supports: RSA and ECDSA next to ML-KEM and ML-DSA |
+| **Bitcoin** | `bitcoin/bitcoin` | **60/100 (C)** | `protocol`: **60/C** | 70/C | **L1** | 1 | 255 | 8 | 28 | `secp256k1` and Schnorr signatures; `OP_SHA1` and RIPEMD-160 are part of the consensus rules |
+| **Cloudflare CIRCL** | `cloudflare/circl` | **60/100 (C)** | `library`: **78/B** | 70/C | **L1** | 0 | 65 | 15 | 58 | A cryptography library: classical curves and pairings next to ML-KEM, ML-DSA, X-Wing and the older Kyber draft |
+| **Ethereum** | `ethereum/go-ethereum` | **47/100 (D)** | `protocol`: **47/D** | 65/C | **L1** | 0 | 300 | 1 | 66 | `secp256k1`, Schnorr and BLS12-381 signatures |
+| **Paramiko** | `paramiko/paramiko` | **14/100 (F)** | `library`: **21/F** | 70/C | **L1** | 12 | 42 | 1 | 38 | Has hybrid ML-KEM key exchange, and keeps SHA-1 and MD5 for old servers. Those hold back the ML-KEM credit |
 
 ---
 

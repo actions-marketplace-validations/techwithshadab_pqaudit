@@ -6,7 +6,7 @@
 |---|---|
 | `audit` | Full discovery, Scoring v2 assessment, policy enforcement, and report export |
 | `scan` | Fast cryptographic inventory across local paths, fleet files, CT logs, TLS, and SSH |
-| `classify` | Look up any primitive against 85+ NIST FIPS 203/204/205 and NSA CNSA 2.0 rules |
+| `classify` | Look up any primitive against 95+ NIST FIPS 203/204/205 and NSA CNSA 2.0 rules |
 | `standards` | Display the living registry of authoritative PQC standards and deadlines |
 | `policies` | List all 8 built-in compliance policy packs |
 | `pcap` | Passively inspect `.pcap` and `.pcapng` captures offline for TLS & SSH handshakes |
@@ -35,7 +35,8 @@ Key flags:
 - `--org-profile PROFILE`: Calibrate Mosca's `X`, `Y`, `Z` (`startup`, `smb`, `enterprise`, `regulated-fin-health`, `gov-defense`)
 - `--target-type TYPE`: Opt-in target context (`app`, `library`, `crypto-library`, `protocol`, `infra`, `ai-agent`, `consensus-bound`; default `app`)
 - `--include-test-paths`: Score cryptography in test, fixture, example and documentation paths. Excluded by default
-- `--data-lifetime YEARS` / `--horizon YEARS`: Override Mosca's `X` and `Z`
+- `--data-lifetime YEARS` / `--horizon YEARS`: Override Mosca's `X` and `Z`. Without `--horizon`, `Z` is the years left until 2035, after which NIST IR 8547 disallows RSA, elliptic curves and Diffie-Hellman
+- `--baseline REPORT.json`: Compare with an earlier `--format json` report of the same paths. `--fail-on` and `--policy` then fail only on findings that were not in it. A finding that only moved to another line is not new, and the report lists what is. Live endpoint checks (`--require-pq-kex`) always count
 - `--policy PACK`: Enforce a compliance pack (`nist-ir-8547`, `cnsa-2.0`, `omb-m-23-02`, `eu-pqc`, `uk-ncsc`, `hyperscaler-2029`)
 - `--min-confidence LEVEL`: Minimum discovery confidence (`high`, `medium`, `low`)
 - `--view VIEW`: Persona output (`developer`, `executive`, `auditor`, `agent`)

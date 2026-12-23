@@ -2,9 +2,26 @@
 
 `pqaudit` inspects **6 cryptographic planes** with zero external runtime dependencies.
 
-## 1. Source Code & Python AST Semantic Analyzer
-- **Python AST (`pqaudit/astscan.py`)**: parses Python via stdlib `ast` to resolve aliased imports (`from hashlib import md5 as h`), multi-line calls, exact RSA key sizes (`RSA-1024` escalated to `P0`), `SECP256K1`, 16-byte `AES-128` literals, `usedforsecurity=False` (`0` point deduction), and FIPS 203 `MLKEM` / FIPS 204 `MLDSA` APIs.
-- **10 Additional Languages (`pqaudit/codescan.py`)**: JavaScript / TypeScript, Go, C / C++, Rust, C# / .NET, Java / Kotlin, Solidity (`ecrecover`), PHP, Ruby, and Swift. These are matched line by line against a short list of well-known calls and imports, not parsed. Cryptography written any other way is often missed, so read a clean result as "nothing recognised", not "nothing there".
+## 1. Source Code
+- **How well it works is measured**, per language, on projects nobody had looked at before: see [accuracy](accuracy.md). In short, a finding is nearly always right, and some cryptography is missed in every language. Read a clean result as "nothing recognised", not "nothing there".
+- **Python (`pqaudit/astscan.py`)** is parsed with the standard library `ast` module: aliased imports (`from hashlib import md5 as h`), calls over several lines, RSA key sizes (`RSA-1024` is `P0`), AES key lengths, `usedforsecurity=False` (no deduction), algorithm tables, and FIPS 203 `MLKEM` and FIPS 204 `MLDSA`. A file that uses syntax newer than the Python running pqaudit loses only the lines it cannot read.
+- **Java, Kotlin, Go, C, C++, JavaScript, TypeScript, Rust, C#, PHP, Ruby, Swift and Solidity (`pqaudit/apiscan.py`, `pqaudit/rules/`)** are read by the library calls they make. pqaudit follows imports and their aliases, constants, variables and one level of helper function to the algorithm, key size and curve.
+- **What it knows** in each language is the standard crypto library plus the common packages:
+
+    | Language | Standard library and packages |
+    |---|---|
+    | Python | `hashlib`, `hmac`, `ssl`, `cryptography`, PyCryptodome, PyNaCl, PyJWT, python-jose, pyOpenSSL, Paramiko, `ecdsa`, liboqs |
+    | Java, Kotlin | JCA/JCE, JSSE, Bouncy Castle, Spring Security, Tink, jjwt, Auth0 java-jwt, Nimbus JOSE |
+    | Go | `crypto/*`, `x/crypto`, CIRCL, Tink, go-jose, golang-jwt, btcec, liboqs-go |
+    | C, C++ | OpenSSL, BoringSSL, libsodium, wolfSSL, mbedTLS, liboqs, GnuTLS, libgcrypt, Nettle, PKCS#11, libsecp256k1 |
+    | JavaScript, TypeScript | Node `crypto`, WebCrypto, noble, `jsonwebtoken`, `jose`, node-forge, elliptic, tweetnacl, CryptoJS |
+    | Rust | RustCrypto, ring, aws-lc-rs, rustls, dalek, p256 and k256, `openssl`, `jsonwebtoken` |
+    | C# | `System.Security.Cryptography`, Bouncy Castle, IdentityModel, NSec, ASP.NET key derivation |
+    | PHP, Ruby, Swift | openssl, hash and sodium functions, phpseclib; Ruby `OpenSSL`, `Digest`, `jwt`; CryptoKit, CommonCrypto, Security |
+    | Solidity | `ecrecover`, hash built-ins, OpenZeppelin ECDSA |
+
+- **Protocol settings in code**: TLS versions, cipher suites and key exchange groups, and SSH key exchange names.
+- **What it leaves out on purpose**: code that only asks about an algorithm, such as a comparison, a `case`, a map keyed by algorithm or a list named `unsupportedProtocols`.
 - **Smart test filtering**: automatically skips test/fixture directories by default (opt in with `--include-tests`).
 
 ## 2. Manifests, Transitive Lockfiles, SBOMs & Archives
@@ -15,8 +32,8 @@
 
 ## 3. Cloud KMS, Kubernetes PKI & Server / DB Configs
 - **Cloud IaC & Kubernetes (`pqaudit/cloudscan.py`)**: Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `aws_cloudfront_distribution`, `google_kms_crypto_key` including GCP native `PQ_SIGN_ML_DSA`/`SLH_DSA`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML, Kubernetes `cert-manager` `Certificate` manifests (flagging `>365d` lifetimes), Envoy YAML, and Dockerfiles.
-- **6 Server & Database Configs (`pqaudit/configs.py`)**: OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), and PostgreSQL (`postgresql.conf`).
-- **Pure-Stdlib Keys & Certificates (`pqaudit/filescan.py`)**: X.509 DER/PEM ASN.1 parser (key algorithm, bit size, signature hash, expiry, chain depth), OpenSSH keys, and PKCS#8 private key OID inspection (never reads or exposes private key scalars).
+- **7 Server & Database Configs (`pqaudit/configs.py`)**: OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`) and OpenSSL (`openssl.cnf`). A group list that changes OpenSSL's `DEFAULT` gets a low-confidence finding for CVE-2026-2673, because the file cannot say which OpenSSL reads it.
+- **Pure-Stdlib Keys & Certificates (`pqaudit/filescan.py`)**: X.509 DER/PEM ASN.1 parser (key algorithm, bit size, signature hash, expiry, chain depth, RFC 10073 composite ML-DSA keys), OpenSSH keys, and PKCS#8 private key OID inspection (never reads or exposes private key scalars).
 
 ## 4. Wire-Level Live Probing, Fleet CT Discovery & Offline PCAP
 - **Raw TLS 1.3 Hybrid ML-KEM Prober (`pqaudit/tls.py`)**: constructs a spec-compliant FIPS 203 `X25519MLKEM768` ClientHello over raw sockets so hybrid PQC support and middlebox fragmentation drops are detected accurately even on hosts running OpenSSL < 3.5. Supports mail STARTTLS (`smtp://`, `imap://`, `pop3://`, `smtps://`, `imaps://`, `pop3s://`) and CDN/server fingerprinting.
