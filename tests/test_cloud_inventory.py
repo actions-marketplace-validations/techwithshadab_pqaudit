@@ -106,6 +106,7 @@ def azure() -> Recorded:
         "/keys/sign": {"key": {"kty": "EC-HSM", "crv": "P-384"}},
         "/keys/chain": {"key": {"kty": "EC", "crv": "P-256K"}},
         "/keys/old": {"key": {"kty": "RSA", "n": number(1024)}},
+        "/keys/tls": {"key": {"kty": "RSA", "n": number(2048)}},  # listed with its certificate
         "/certificates": {"value": [{"id": f"{vault}/certificates/tls", "attributes": {"enabled": True}}]},
         "/certificates/tls": {"policy": {"key_props": {"kty": "RSA", "key_size": 2048}}, "cer": "AAAA"},
     })  # fmt: skip
