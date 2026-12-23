@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/techwithshadab/pqaudit/docs/schemas/diff-v1.schema.json",
-  "title": "Quantum Ready Commons Remediation Diff (v1.0.0)",
+  "title": "pqaudit Remediation Diff (v1.0.0)",
   "type": "object",
   "required": [
     "schema_version",

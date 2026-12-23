@@ -309,6 +309,16 @@ def is_test_fixture_path(location: str) -> bool:
 _PQC_SIG_MARKERS: tuple[str, ...] = ("ML-DSA", "SLH-DSA", "LMS", "XMSS", "FN-DSA")
 _PQC_KEM_MARKERS: tuple[str, ...] = ("ML-KEM", "MLKEM", "HQC", "Classic McEliece", "FrodoKEM")
 _EPHEMERAL_JWT_RE = re.compile(r"(?i)\b(jsonwebtoken|pyjwt|jose|jwt\.|rs256|es256|ps256)\b")
+# The same in what a finding says, where the names of token algorithms and libraries mean nothing else.
+_TOKEN_RE = re.compile(
+    r"(?i)\b(?:jsonwebtoken|pyjwt|jjwt|identitymodel\.tokens|jose|jw[ast]|(?:rs|es|ps)(?:256|384|512)|es256k)\b"
+    r"|`eddsa` \((?:in a list of algorithms|named as the algorithm)\)"
+)
+# RSA both encrypts and signs. A signature cannot be read later, however long somebody keeps it.
+_ENCRYPTS_RE = re.compile(r"(?i)oaep|rsa1_5|encrypt|decrypt|encipher|wrap|key exchange")
+_SIGNS_RE = re.compile(
+    r"\bsign|_sign|Sign|SIGN|[Vv]erif|VERIF|(?i:withrsa|rsassa|rsa[-_]?pss|\bpss|_pss|pkcs1_(?:\d+_)*sha|rsa-sha\d)"
+)
 _LARGE_MODULUS_RE = re.compile(r"(?i)\b(rsa[-_ ]?(?:3072|4096)|p-?384|p-?521|secp384r1|secp521r1|x448|ed448)\b")
 
 
@@ -585,9 +595,11 @@ def _infer_usage_role(
     if cat is Category.KEY_EXCHANGE:
         return UsageRole.CONFIDENTIALITY_TRANSIT
 
-    if item.source == "config" and "rsa key exchange in" in detail_low:
+    if item.source in ("config", "code", "cloud_iac") and "rsa key exchange in" in detail_low:
         return UsageRole.CONFIDENTIALITY_TRANSIT
-    if item.source == "config" and " authentication in `" in detail_low:
+    if item.source in ("config", "code", "cloud_iac") and (
+        " authentication in `" in detail_low or "(tls cipher suite)" in detail_low
+    ) and cat in (Category.SIGNATURE, Category.ASYMMETRIC):
         # A cipher suite names the kind of certificate a handshake is signed with. A signature
         # that is checked once, live, is no use to somebody who recorded it.
         return UsageRole.EPHEMERAL_AUTH
@@ -608,11 +620,15 @@ def _infer_usage_role(
     if target_type == "protocol" and item.source in ("code", "manifest") and cat in (Category.SIGNATURE, Category.ASYMMETRIC):
         return UsageRole.LONG_TERM_SIGNING
 
-    if _EPHEMERAL_JWT_RE.search(item.detail) or _EPHEMERAL_JWT_RE.search(loc_low):
-        if "long-lived" not in detail_low and "forge-later" not in detail_low:
+    encrypts = _ENCRYPTS_RE.search(item.detail) is not None
+    if _TOKEN_RE.search(item.detail) or _EPHEMERAL_JWT_RE.search(loc_low):
+        if "long-lived" not in detail_low and "forge-later" not in detail_low and not (encrypts and item.source == "code"):
             return UsageRole.EPHEMERAL_AUTH
 
     if cat is Category.SIGNATURE or item.source in ("certificate", "k8s_pki", "ssh_key"):
+        return UsageRole.LONG_TERM_SIGNING
+
+    if cat is Category.ASYMMETRIC and not encrypts and _SIGNS_RE.search(item.detail):
         return UsageRole.LONG_TERM_SIGNING
 
     if cat is Category.ASYMMETRIC:
@@ -1389,6 +1405,7 @@ def _score_plan_core(
     total_deduction = 0
     distinct_high = 0
     has_p0_actionable = False
+    at_p1: set[str] = set()  # what costs points at P1 is not charged again for its less urgent uses
 
     for prio in (Priority.P0, Priority.P1, Priority.P2, Priority.P3):
         first_base, extra_base, cap = tier_params[prio]
@@ -1404,8 +1421,22 @@ def _score_plan_core(
             distinct_high += len(classes)
 
         prio_running = 0
-        for idx, (prim, entries) in enumerate(classes):
-            raw_unit = first_base if idx == 0 else extra_base
+        first = True
+        for prim, entries in classes:
+            if prim in at_p1:
+                waterfall.append(
+                    ScoreWaterfallStep(
+                        label=f"{prio.value}: {prim}",
+                        delta=0,
+                        category="deduction",
+                        detail=f"{len(entries)} asset(s), role={entries[0].usage_role.value}, already counted at P1",
+                    )
+                )
+                continue
+            if prio is Priority.P1:
+                at_p1.add(prim)
+            raw_unit = first_base if first else extra_base
+            first = False
             # Use strongest verified confidence x impact weight across call sites of this primitive
             best_weight = max(e.confidence_weight * e.data_tier.weight for e in entries)
             # Apply gentle library-mode discount for non-P0 code implementations when library ships PQC

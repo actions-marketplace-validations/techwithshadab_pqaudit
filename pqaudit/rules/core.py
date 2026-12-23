@@ -14,7 +14,7 @@ from ..algnames import (
     parse_jose,
     read_group_list,
 )
-from ..apiscan import TLS_SUITE, Arg, Call, Hit, Source
+from ..apiscan import Arg, Call, Hit, Source, read_suites
 from ..kmsnames import read_key_name
 
 Resolver = Callable[[Call], Iterable[Hit]]
@@ -411,8 +411,7 @@ def legacy_tls(value: str) -> Iterable[Hit]:
 def suites_in(value: str) -> Iterable[Hit]:
     """The parts of the TLS cipher suites in a list: key exchange, signature, cipher and MAC."""
     if "-" in value or "_" in value:
-        for primitive, _ in parse_cipher_list(value):
-            yield Hit(primitive, TLS_SUITE)
+        yield from read_suites(value)
 
 
 def suite_constants(owners: str) -> tuple[str, Callable[[re.Match[str]], Rule]]:

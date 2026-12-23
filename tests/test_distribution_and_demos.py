@@ -125,3 +125,10 @@ def test_a_release_is_not_half_prepared():
 def test_a_tag_that_does_not_match_the_version_is_not_published():
     workflow = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert workflow.index("Check that the tag matches the version") < workflow.index("Build sdist and wheel")
+
+
+def test_readme_links_work_on_pypi():
+    """PyPI shows the same README and resolves no relative link. The release workflow rewrites only the images."""
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    relative = re.findall(r"\]\((?!https?://|#|mailto:|docs/assets/)([^)\s]+)", readme)
+    assert not relative
