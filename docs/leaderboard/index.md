@@ -8,7 +8,7 @@
 |---|---|---|
 | **Public HTTPS / TLS 1.3 ML-KEM** | **34 / 36 (94%)** probed domains negotiate hybrid ML-KEM | `uvx pqaudit scan --host cloudflare.com` |
 | **Developer Git SSHv2 KEX** | **4 / 5** SSH hosts advertise hybrid PQC KEX, 4 of them ML-KEM | `uvx pqaudit scan --ssh github.com:22` |
-| **Top Open-Source Repositories** | **20** flagship repos audited (`X=10y, Z=10y`, Scoring v2) | `uvx pqaudit audit --no-env --path .` |
+| **Top Open-Source Repositories** | **19** projects audited (`X=10y, Z=10y`, Scoring v2) | `uvx pqaudit audit --no-env --path .` |
 
 !!! tip "Test Your Own Domain or Repository in 1 Second"
     ```bash
@@ -142,7 +142,7 @@ Signature and hash choices are fixed by network consensus and cannot be migrated
 | 2 | **Ethereum (go-ethereum)** | [`ethereum/go-ethereum`](https://github.com/ethereum/go-ethereum) | Go | **56/100 (D)** | **65/100 (C)** | **L1** | 0 | 295 | 3 | 67 |
 
 !!! note "Self-audit: `techwithshadab/pqaudit`"
-    pqaudit reports `N/A` (`L3`) on itself because it contains zero classical cryptographic calls and no third-party crypto dependencies. It is listed here for transparency and excluded from the ranked tables, since a tool should not rank itself against the projects it scores.
+    pqaudit gives itself 100/100 (`L3`). What it finds are mostly the names of algorithms it looks for: Hybrid sntrup761x25519 (11), Hybrid X25519MLKEM768 (5), HMAC (4). It has no dependencies to check. It is listed here for transparency and left out of the ranked tables, since a tool should not rank itself against the projects it scores.
 
 ---
 

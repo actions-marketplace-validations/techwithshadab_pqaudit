@@ -228,6 +228,24 @@ _CLASS_GROUPS: tuple[tuple[str, tuple[str, ...], str], None] | tuple = (
 )
 
 
+SELF = "techwithshadab/pqaudit"
+
+
+def _about_itself(row: dict[str, Any]) -> str:
+    """What the page says about pqaudit's own score, from the numbers it was measured with."""
+    if row.get("readiness_score") is None:
+        result = f"pqaudit reports `N/A` (`{row['maturity_level']}`) on itself, because it finds no cryptography to rate."
+    else:
+        result = (
+            f"pqaudit gives itself {row['readiness_score']}/100 (`{row['maturity_level']}`). What it finds are mostly "
+            f"the names of algorithms it looks for: {row.get('top_primitives') or 'none'}. It has no dependencies to check."
+        )
+    return (
+        f"{result} It is listed here for transparency and left out of the ranked tables, since a tool "
+        "should not rank itself against the projects it scores."
+    )
+
+
 def _class_of(target_type: str) -> int:
     for idx, (_, types, _desc) in enumerate(_CLASS_GROUPS):
         if target_type in types:
@@ -381,7 +399,7 @@ def _render_markdown(payload: dict[str, Any]) -> str:
             f"SSH hosts advertise hybrid PQC KEX, {len(ssh_mlkem)} of them ML-KEM | `uvx pqaudit scan --ssh github.com:22` |"
         ),
         (
-            f"| **Top Open-Source Repositories** | **{len(oss_ok)}** flagship repos audited "
+            f"| **Top Open-Source Repositories** | **{sum(r['repo'] != SELF for r in oss_ok)}** projects audited "
             f"(`X=10y, Z=10y`, Scoring v2) | `uvx pqaudit audit --no-env --path .` |"
         ),
         "",
@@ -492,8 +510,8 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         ]
     )
 
-    self_rows = [r for r in oss_sorted if r["repo"] == "techwithshadab/pqaudit"]
-    ranked = [r for r in oss_sorted if r["repo"] != "techwithshadab/pqaudit"]
+    self_rows = [r for r in oss_sorted if r["repo"] == SELF]
+    ranked = [r for r in oss_sorted if r["repo"] != SELF]
 
     for gidx, (title, types, blurb) in enumerate(_CLASS_GROUPS):
         members = [r for r in ranked if r.get("target_type", "app") in types]
@@ -533,13 +551,7 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         lines.extend(
             [
                 "",
-                (
-                    f"!!! note \"Self-audit: `{r['repo']}`\"\n"
-                    f"    pqaudit reports `N/A` (`{r['maturity_level']}`) on itself because it contains "
-                    "zero classical cryptographic calls and no third-party crypto dependencies. It is "
-                    "listed here for transparency and excluded from the ranked tables, since a tool "
-                    "should not rank itself against the projects it scores."
-                ),
+                f"!!! note \"Self-audit: `{r['repo']}`\"\n    {_about_itself(r)}",
             ]
         )
 
