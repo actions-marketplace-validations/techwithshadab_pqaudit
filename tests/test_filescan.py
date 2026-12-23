@@ -202,3 +202,25 @@ def test_certificate_subject_is_read_from_the_certificate():
     )
     assert _format_der_name(name) == "countryName=DE, organizationName=Müller, commonName=a.example[31m"
     assert _format_der_name(b"") is None
+
+
+@pytest.mark.parametrize(
+    ("last_arc", "primitive"),
+    [
+        *((n, "Composite ML-DSA-44") for n in range(37, 41)),
+        *((n, "Composite ML-DSA-65") for n in range(41, 49)),
+        *((n, "Composite ML-DSA-87") for n in range(49, 55)),
+    ],
+)
+def test_composite_certificates_from_rfc_10073(tmp_path: Path, last_arc: int, primitive: str):
+    # 1.3.6.1.5.5.7.6.<last_arc>
+    oid = bytes([0x2B, 6, 1, 5, 5, 7, 6, last_arc])
+    (tmp_path / "server.pem").write_text(_pem_cert(_build_synthetic_x509_der(oid, oid)), encoding="utf-8")
+    assert [i.finding.primitive for i in scan_path(tmp_path)] == [primitive]
+    assert classify(primitive).exposure is Exposure.ACCEPTABLE
+
+
+def test_neighbouring_identifiers_are_not_composites(tmp_path: Path):
+    for arc in (36, 55):
+        oid = bytes([0x2B, 6, 1, 5, 5, 7, 6, arc])
+        assert parse_x509_der(_build_synthetic_x509_der(oid, oid))[0] == f"1.3.6.1.5.5.7.6.{arc}"

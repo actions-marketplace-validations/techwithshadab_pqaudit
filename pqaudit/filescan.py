@@ -87,6 +87,10 @@ _PUBKEY_OIDS: dict[str, str] = {
     "2.16.840.1.101.3.4.3.33": "ml-dsa-65",
     "2.16.840.1.101.3.4.3.34": "ml-dsa-87",
     **{f"2.16.840.1.101.3.4.3.{n}": "slh-dsa" for n in (*range(20, 32), *range(35, 47))},
+    # RFC 10073: one key made of an ML-DSA key and a classical one, 1.3.6.1.5.5.7.6.37 to .54.
+    **{f"1.3.6.1.5.5.7.6.{n}": "composite-ml-dsa-44" for n in range(37, 41)},
+    **{f"1.3.6.1.5.5.7.6.{n}": "composite-ml-dsa-65" for n in range(41, 49)},
+    **{f"1.3.6.1.5.5.7.6.{n}": "composite-ml-dsa-87" for n in range(49, 55)},
 }
 
 _SUBJECT_ATTRIBUTES: dict[str, str] = {
@@ -1051,6 +1055,7 @@ class _FileKinds:
     code: bool
     ai: bool
     key_or_cert: bool
+    tests: bool = False
 
 
 def _collect(items: list[DiscoveryItem], rel_str: str, scan: Callable[[], Iterable[DiscoveryItem]]) -> None:
@@ -1088,7 +1093,9 @@ def _scan_text_file(
         yield from scan_cloud_text(file_path, text, rel_str)
 
     if kinds.code:
-        yield from scan_source_text(file_path, text, rel_str, suppressed_out=suppressed_out)
+        yield from scan_source_text(
+            file_path, text, rel_str, suppressed_out=suppressed_out, include_tests=kinds.tests
+        )
 
     if kinds.ai:
         yield from scan_ai_text(text, rel_str, suppressed_out=suppressed_out)
@@ -1247,7 +1254,8 @@ def scan_path(
             continue
 
         kinds = _FileKinds(
-            infra_config=is_infra_config, cloud_iac=is_cloud_iac, code=is_code, ai=is_ai, key_or_cert=is_key_or_cert
+            infra_config=is_infra_config, cloud_iac=is_cloud_iac, code=is_code, ai=is_ai, key_or_cert=is_key_or_cert,
+            tests=include_tests,
         )
         _collect(items, rel_str, partial(_scan_text_file, file_path, text, rel_str, base, kinds, suppressed_out))
 
