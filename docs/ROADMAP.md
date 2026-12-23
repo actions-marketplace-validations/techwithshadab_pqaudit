@@ -59,6 +59,6 @@ Every audit answers three practical questions:
 
 ## Future Roadmap
 
-- [ ] Raise the share of uses found in C, C++ and Python, the weakest in the [accuracy measurement](guides/accuracy.md)
+- [ ] Raise the share of uses found in C, C++ and Python, the weakest in the [accuracy measurement](guides/accuracy.md). In C, a name that `#define` gives to an algorithm is not followed yet
 - [ ] An independent accuracy score
 - [ ] Try that inventory on real accounts, and drop its experimental label

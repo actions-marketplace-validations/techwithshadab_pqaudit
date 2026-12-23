@@ -40,6 +40,9 @@ jobs:
           git checkout -B "$BRANCH"
           git add docs/leaderboard/index.md docs/leaderboard/data.json
           git commit -m "docs: refresh the Post-Quantum Readiness Leaderboard"
+          # The checkout has only the main branch. Without the branch that an open pull request
+          # uses, git cannot tell that nobody else changed it, and refuses the push.
+          git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" || true
           git push --force-with-lease origin "$BRANCH"
           {
             echo "A scheduled check found verdicts or scores that differ from the published page:"
@@ -50,7 +53,7 @@ jobs:
           } > "$RUNNER_TEMP/body.md"
           NUMBER="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -n "$NUMBER" ]; then
-            gh pr edit "$NUMBER" --body-file "$RUNNER_TEMP/body.md"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" -F "body=@$RUNNER_TEMP/body.md" --jq .html_url
           else
             gh pr create \
               --base main \

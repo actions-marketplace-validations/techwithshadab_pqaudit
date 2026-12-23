@@ -1049,6 +1049,38 @@ def _only_compared(source: Source, start: int, end: int) -> bool:
     return bool(_CASE_RE.search(re.split(r"[;{}]|(?<!:):(?!:)|->|=>", before)[-1]))
 
 
+# `"VersionTLS10": tls.VersionTLS10`, `"X" => X`, `{ "X", X }` and `Map.entry("X", X)`
+_NAMED_BEFORE_RE = re.compile(
+    r"[\"'`]([\w. -]{1,80})[\"'`]\s*(?::(?!:)|=>|\bto\b)\s*&?$"
+    r"|(?:\{|\b(?:put|entry|Pair|make_pair)\()\s*\"([\w. -]{1,80})\"\s*,\s*&?$"
+)
+_WRAPPED_BEFORE_RE = re.compile(r"(?:\b([A-Z][A-Z0-9_]*)\(\s*\w+\s*\)\s*,\s*)?\b([A-Z][A-Z0-9_]*)\(\s*$")
+_WRAPPED_AFTER_RE = re.compile(r"\s*\)\s*,\s*([A-Z][A-Z0-9_]*)\(\s*\w+\s*\)")
+_DEFINE_RE = re.compile(r"(?m)^[ \t]*#[ \t]*define[ \t]+(\w+)[^\n]*$")
+
+
+def _only_names(source: Source, name: str, start: int, end: int) -> bool:
+    """True where code turns a name into the constant of that name, so that a user can choose it."""
+    before = _NAMED_BEFORE_RE.search(source.code[max(0, start - 120) : start])
+    if before and _letters(before[1] or before[2]) == _letters(name):
+        return True
+    if source.language.label != "C/C++":
+        return False
+    # `NV(CURL_SSLVERSION_SSLv2), NV(CURL_SSLVERSION_SSLv3),`: a macro makes the pair from one word.
+    wrapped = _WRAPPED_BEFORE_RE.search(source.bare[max(0, start - 200) : start])
+    if wrapped:
+        after = _WRAPPED_AFTER_RE.match(source.bare, end)
+        if wrapped[2] == wrapped[1] or after and after[1] == wrapped[2]:
+            return True
+    # `#define CURL_SSLVERSION_MAX_TLSv1_0 (CURL_SSLVERSION_TLSv1_0 << 16)`: a library defines its own names.
+    define = _DEFINE_RE.search(source.bare[max(0, start - 200) : start])
+    return define is not None and define[1].split("_")[:2] == name.split("_")[:2] and "_" in name
+
+
+def _letters(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
 def _keys_a_table(source: Source, literal: re.Match[str]) -> bool:
     """`{ "curve25519-sha256": "x25519" }` says what belongs to a name. It offers nothing."""
     return bool(
@@ -1131,6 +1163,8 @@ def scan_api_calls(
                 and _only_compared(source, starts[0], end)
                 or language.family == "go"
                 and _is_own_or_asked(source, parts, starts[0], end)
+                or open_paren is None
+                and _only_names(source, parts[-1], starts[0], end)
             )
             if asked or _defines(call):
                 break

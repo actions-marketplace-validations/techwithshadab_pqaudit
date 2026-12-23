@@ -317,7 +317,7 @@ explains each change since 1.0.5 and how to repeat it.
 | **Anthropic (Claude)** | `anthropics/anthropic-sdk-python` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | 7 | TLS through its dependencies; its one SHA-1 names Git blobs and is not a security use |
 | **OpenAI** | `openai/openai-python` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | 6 | TLS through its dependencies, plus token signing in `pyjwt` |
 | **Microsoft** | `microsoft/semantic-kernel` | **83/100 (B)** | `ai-agent`: **83/B** | 100/A | **L2** | 0 | 7 | 3 | 9 | TLS and token libraries in .NET and Python |
-| **Caddy** | `caddyserver/caddy` | **82/100 (B)** | `infra`: **82/B** | 75/B | **L3** | 0 | 9 | 3 | 14 | Offers `X25519MLKEM768` first, and still offers classical groups, RSA and ECDSA suites for older clients |
+| **Caddy** | `caddyserver/caddy` | **82/100 (B)** | `infra`: **82/B** | 75/B | **L3** | 0 | 8 | 3 | 13 | Offers `X25519MLKEM768` first, and still offers classical groups, RSA and ECDSA suites for older clients |
 | **Rustls** | `rustls/rustls` | **70/100 (C)** | `library`: **83/B** | 75/B | **L3** | 0 | 152 | 22 | 129 | A TLS library implements every algorithm it supports: RSA and ECDSA next to ML-KEM and ML-DSA |
 | **Cloudflare CIRCL** | `cloudflare/circl` | **62/100 (C)** | `library`: **81/B** | 70/C | **L1** | 0 | 53 | 15 | 58 | A cryptography library: classical curves and pairings next to ML-KEM, ML-DSA, X-Wing and the older Kyber draft |
 | **Bitcoin** | `bitcoin/bitcoin` | **60/100 (C)** | `protocol`: **60/C** | 70/C | **L1** | 1 | 255 | 8 | 28 | `secp256k1` and Schnorr signatures; `OP_SHA1` and RIPEMD-160 are part of the consensus rules |
