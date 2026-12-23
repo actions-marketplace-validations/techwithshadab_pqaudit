@@ -1,6 +1,6 @@
 # Post-Quantum Readiness Leaderboard (Live 2026)
 
-> Measured with **`pqaudit v1.0.5`** (pure Python 3.10+ stdlib, Scoring v2). Every host and project is checked on a schedule; this page was last updated on **`2026-12-22 13:32 UTC`**, and is only republished when a verdict or a score changes. Machine-readable snapshot: [data.json](data.json).
+> Measured with **`pqaudit v1.1.0`** (pure Python 3.10+ stdlib, Scoring v2). Every host and project is checked on a schedule; this page was last updated on **`2026-12-23 20:11 UTC`**, and is only republished when a verdict or a score changes. Machine-readable snapshot: [data.json](data.json).
 
 ## Snapshot Summary
 
@@ -58,8 +58,8 @@ Probed live using `pqaudit`'s pure-stdlib FIPS 203 `X25519MLKEM768` ClientHello 
 | **Mozilla** | `mozilla.org` | Standards & Security | **Hybrid PQC Ready** | `X25519MLKEM768` | TLSv1.3 | `rsa-2048` |
 | **NIST** | `nist.gov` | Standards & Security | **Hybrid PQC Ready** | `X25519MLKEM768` | TLSv1.3 | `ecdsa` |
 | **Signal** | `signal.org` | Standards & Security | **Hybrid PQC Ready** | `X25519MLKEM768` | TLSv1.3 | `ecdsa` |
-| **GitHub** | `github.com` | AI & Developer | Classical negotiated | `X25519` | TLSv1.3 | `ecdsa` |
-| **Netflix** | `netflix.com` | Enterprise & SaaS | Classical negotiated | `X25519` | TLSv1.3 | `ecdsa` |
+| **GitHub** | `github.com` | AI & Developer | No hybrid support found | `X25519` | TLSv1.3 | `ecdsa` |
+| **Netflix** | `netflix.com` | Enterprise & SaaS | No hybrid support found | `X25519` | TLSv1.3 | `ecdsa` |
 
 ---
 
@@ -83,8 +83,8 @@ Inspected passively via RFC 4253 `SSH_MSG_KEXINIT` (zero login or auth attempts)
 
 Audited with `X = 10y` data lifetime and `Z = 10y` quantum horizon. Projects are grouped by what they are and graded against the rubric for that class, because the same finding means different things in a protocol implementation, a cryptographic library and a consensus-bound chain. Ranking is within a class, never across classes.
 
-!!! warning "These scores are provisional"
-    pqaudit parses Python properly. In the other ten languages it matches a short list of well-known calls and libraries, and misses much of the cryptography written any other way. A high score for a project in Go, Rust, C or Java can therefore mean that little was recognised, not that little is there. Read the finding counts as a minimum, and do not quote a score as a statement about the project. Measured accuracy per language will be published here with the next detection release.
+!!! warning "A score describes what a scan found, not how well a project is run"
+    A library that implements RSA for other people to use gets findings for it, and a scan does not find everything. [The accuracy page](../guides/accuracy.md) says how much is missed in each language. Take the counts as a minimum, and do not quote a score as a judgement of the project.
 
 
 ### 3.1 Protocol Implementations & Infrastructure
@@ -93,9 +93,9 @@ Graded on what they negotiate on the wire. Hybrid ML-KEM support is the question
 
 | # | Project | Repository | Language | Readiness | Agility | Maturity | P0 | P1 | P2 | OK |
 |---:|---|---|---|---:|---:|:---:|---:|---:|---:|---:|
-| 1 | **Caddy** | [`caddyserver/caddy`](https://github.com/caddyserver/caddy) | Go | **96/100 (A)** | **100/100 (A)** | **L3** | 0 | 2 | 0 | 2 |
-| 2 | **Nginx** | [`nginx/nginx`](https://github.com/nginx/nginx) | C | **78/100 (B)** | **80/100 (B)** | **L1** | 7 | 2 | 0 | 0 |
-| 3 | **Traefik** | [`traefik/traefik`](https://github.com/traefik/traefik) | Go | **60/100 (C)** | **80/100 (B)** | **L1** | 2 | 9 | 0 | 0 |
+| 1 | **Caddy** | [`caddyserver/caddy`](https://github.com/caddyserver/caddy) | Go | **82/100 (B)** | **75/100 (B)** | **L3** | 0 | 8 | 3 | 13 |
+| 2 | **Nginx** | [`nginx/nginx`](https://github.com/nginx/nginx) | C | **75/100 (B)** | **80/100 (B)** | **L1** | 7 | 1 | 7 | 27 |
+| 3 | **Traefik** | [`traefik/traefik`](https://github.com/traefik/traefik) | Go | **55/100 (D)** | **70/100 (C)** | **L1** | 2 | 12 | 2 | 14 |
 
 ### 3.2 Applications & SDKs
 
@@ -103,12 +103,12 @@ Graded on call-site hygiene and crypto-agility: what the project relies on.
 
 | # | Project | Repository | Language | Readiness | Agility | Maturity | P0 | P1 | P2 | OK |
 |---:|---|---|---|---:|---:|:---:|---:|---:|---:|---:|
-| 1 | **MCP Python SDK** | [`modelcontextprotocol/python-sdk`](https://github.com/modelcontextprotocol/python-sdk) | Python | **90/100 (A)** | **100/100 (A)** | **L2** | 0 | 4 | 1 | 0 |
-| 2 | **MCP TypeScript SDK** | [`modelcontextprotocol/typescript-sdk`](https://github.com/modelcontextprotocol/typescript-sdk) | TypeScript | **88/100 (B)** | **100/100 (A)** | **L2** | 0 | 2 | 2 | 0 |
-| 3 | **Anthropic Python SDK** | [`anthropics/anthropic-sdk-python`](https://github.com/anthropics/anthropic-sdk-python) | Python | **85/100 (B)** | **100/100 (A)** | **L2** | 0 | 7 | 1 | 1 |
-| 4 | **OpenAI Python SDK** | [`openai/openai-python`](https://github.com/openai/openai-python) | Python | **85/100 (B)** | **100/100 (A)** | **L2** | 0 | 7 | 1 | 0 |
-| 5 | **FastAPI** | [`fastapi/fastapi`](https://github.com/fastapi/fastapi) | Python | **80/100 (B)** | **100/100 (A)** | **L2** | 0 | 7 | 1 | 0 |
-| 6 | **Microsoft Semantic Kernel** | [`microsoft/semantic-kernel`](https://github.com/microsoft/semantic-kernel) | C# / Python | **77/100 (B)** | **100/100 (A)** | **L2** | 0 | 8 | 2 | 3 |
+| 1 | **MCP TypeScript SDK** | [`modelcontextprotocol/typescript-sdk`](https://github.com/modelcontextprotocol/typescript-sdk) | TypeScript | **89/100 (B)** | **90/100 (A)** | **L2** | 0 | 0 | 7 | 13 |
+| 2 | **MCP Python SDK** | [`modelcontextprotocol/python-sdk`](https://github.com/modelcontextprotocol/python-sdk) | Python | **88/100 (B)** | **90/100 (A)** | **L2** | 0 | 4 | 2 | 26 |
+| 3 | **Anthropic Python SDK** | [`anthropics/anthropic-sdk-python`](https://github.com/anthropics/anthropic-sdk-python) | Python | **85/100 (B)** | **100/100 (A)** | **L2** | 0 | 7 | 1 | 7 |
+| 4 | **OpenAI Python SDK** | [`openai/openai-python`](https://github.com/openai/openai-python) | Python | **85/100 (B)** | **100/100 (A)** | **L2** | 0 | 7 | 1 | 6 |
+| 5 | **Microsoft Semantic Kernel** | [`microsoft/semantic-kernel`](https://github.com/microsoft/semantic-kernel) | C# / Python | **83/100 (B)** | **100/100 (A)** | **L2** | 0 | 7 | 3 | 9 |
+| 6 | **FastAPI** | [`fastapi/fastapi`](https://github.com/fastapi/fastapi) | Python | **80/100 (B)** | **100/100 (A)** | **L2** | 0 | 7 | 1 | 8 |
 | 7 | **Flask** | [`pallets/flask`](https://github.com/pallets/flask) | Python | **68/100 (C)** | **90/100 (A)** | **L1** | 1 | 3 | 0 | 0 |
 
 ### 3.3 Cryptographic Libraries
@@ -117,9 +117,9 @@ Projects that *provide* primitives. A legacy algorithm here is inventory, not de
 
 | # | Project | Repository | Language | Readiness | Agility | Maturity | P0 | P1 | P2 | OK |
 |---:|---|---|---|---:|---:|:---:|---:|---:|---:|---:|
-| 1 | **Cloudflare CIRCL** | [`cloudflare/circl`](https://github.com/cloudflare/circl) | Go | **96/100 (A)** | **85/100 (B)** | **L3** | 0 | 21 | 0 | 4 |
-| 2 | **Rustls** | [`rustls/rustls`](https://github.com/rustls/rustls) | Rust | **96/100 (A)** | **100/100 (A)** | **L3** | 0 | 5 | 0 | 4 |
-| 3 | **PyCA Cryptography** | [`pyca/cryptography`](https://github.com/pyca/cryptography) | Python / Rust | **88/100 (B)** | **55/100 (D)** | **L1** | 7 | 3 | 0 | 320 |
+| 1 | **Cloudflare CIRCL** | [`cloudflare/circl`](https://github.com/cloudflare/circl) | Go | **96/100 (A)** | **70/100 (C)** | **L1** | 0 | 53 | 15 | 58 |
+| 2 | **PyCA Cryptography** | [`pyca/cryptography`](https://github.com/pyca/cryptography) | Python / Rust | **96/100 (A)** | **55/100 (D)** | **L1** | 34 | 19 | 39 | 465 |
+| 3 | **Rustls** | [`rustls/rustls`](https://github.com/rustls/rustls) | Rust | **96/100 (A)** | **75/100 (B)** | **L3** | 0 | 152 | 22 | 129 |
 
 ### 3.4 Libraries & Clients
 
@@ -127,10 +127,10 @@ Projects that *consume* cryptography. Graded normally on what they rely on.
 
 | # | Project | Repository | Language | Readiness | Agility | Maturity | P0 | P1 | P2 | OK |
 |---:|---|---|---|---:|---:|:---:|---:|---:|---:|---:|
-| 1 | **Auth0 JWT** | [`auth0/node-jsonwebtoken`](https://github.com/auth0/node-jsonwebtoken) | JavaScript | **95/100 (A)** | **100/100 (A)** | **L2** | 0 | 0 | 1 | 0 |
-| 2 | **Requests** | [`psf/requests`](https://github.com/psf/requests) | Python | **88/100 (B)** | **100/100 (A)** | **L2** | 0 | 1 | 0 | 3 |
-| 3 | **curl** | [`curl/curl`](https://github.com/curl/curl) | C | **76/100 (B)** | **90/100 (A)** | **L1** | 2 | 0 | 0 | 0 |
-| 4 | **Paramiko** | [`paramiko/paramiko`](https://github.com/paramiko/paramiko) | Python | **30/100 (F)** | **70/100 (C)** | **L1** | 4 | 9 | 0 | 2 |
+| 1 | **Auth0 JWT** | [`auth0/node-jsonwebtoken`](https://github.com/auth0/node-jsonwebtoken) | JavaScript | **92/100 (A)** | **80/100 (B)** | **L2** | 0 | 0 | 12 | 2 |
+| 2 | **Requests** | [`psf/requests`](https://github.com/psf/requests) | Python | **88/100 (B)** | **100/100 (A)** | **L2** | 0 | 1 | 0 | 5 |
+| 3 | **curl** | [`curl/curl`](https://github.com/curl/curl) | C | **59/100 (D)** | **70/100 (C)** | **L1** | 12 | 5 | 0 | 11 |
+| 4 | **Paramiko** | [`paramiko/paramiko`](https://github.com/paramiko/paramiko) | Python | **21/100 (F)** | **70/100 (C)** | **L1** | 12 | 36 | 1 | 38 |
 
 ### 3.5 Consensus-Bound Projects
 
@@ -138,11 +138,11 @@ Signature and hash choices are fixed by network consensus and cannot be migrated
 
 | # | Project | Repository | Language | Readiness | Agility | Maturity | P0 | P1 | P2 | OK |
 |---:|---|---|---|---:|---:|:---:|---:|---:|---:|---:|
-| 1 | **Bitcoin Core** | [`bitcoin/bitcoin`](https://github.com/bitcoin/bitcoin) | C++ | **75/100 (B)** | **70/100 (C)** | **L1** | 9 | 185 | 14 | 9 |
-| 2 | **Ethereum (go-ethereum)** | [`ethereum/go-ethereum`](https://github.com/ethereum/go-ethereum) | Go | **58/100 (D)** | **70/100 (C)** | **L1** | 0 | 204 | 0 | 4 |
+| 1 | **Bitcoin Core** | [`bitcoin/bitcoin`](https://github.com/bitcoin/bitcoin) | C++ | **76/100 (B)** | **70/100 (C)** | **L1** | 1 | 255 | 8 | 28 |
+| 2 | **Ethereum (go-ethereum)** | [`ethereum/go-ethereum`](https://github.com/ethereum/go-ethereum) | Go | **56/100 (D)** | **65/100 (C)** | **L1** | 0 | 295 | 3 | 67 |
 
 !!! note "Self-audit: `techwithshadab/pqaudit`"
-    pqaudit reports `N/A` (`L0`) on itself because it contains zero classical cryptographic calls and no third-party crypto dependencies. It is listed here for transparency and excluded from the ranked tables, since a tool should not rank itself against the projects it scores.
+    pqaudit reports `N/A` (`L3`) on itself because it contains zero classical cryptographic calls and no third-party crypto dependencies. It is listed here for transparency and excluded from the ranked tables, since a tool should not rank itself against the projects it scores.
 
 ---
 
