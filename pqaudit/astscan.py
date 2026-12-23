@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import ast
 import re
+from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 
 from .algnames import (
     WEAK_HASHES,
@@ -26,8 +28,17 @@ from .inventory import (
     extract_ignore_reason,
     make_discovery,
 )
-from .rules.python import CONSUMES_HASH, HASH_CALLS, MODULE_CALLS, NAMED_CALLS, PLAIN_CALLS
+from .rules.python import (
+    CONSUMES_HASH,
+    HASH_CALLS,
+    MODULE_CALLS,
+    NAMED_CALLS,
+    PLAIN_CALLS,
+)
 from .ssh import ssh_kex_in_string
+
+# No library call is this deep. Without a limit, `a.a.a...` makes every step read the rest of the chain.
+_MAX_NAME_PARTS = 32
 
 
 def _resolve_dotted_name(
@@ -41,6 +52,8 @@ def _resolve_dotted_name(
     while isinstance(cur, ast.Attribute):
         parts.append(cur.attr)
         cur = cur.value
+        if len(parts) > _MAX_NAME_PARTS:
+            return None
     if not isinstance(cur, ast.Name):
         return None
     root = cur.id
@@ -100,40 +113,37 @@ def _match_git_prefix(texts: list[str]) -> str | None:
     return None
 
 
-def _git_object_scopes(tree: ast.AST) -> list[tuple[int, int, str]]:
-    """Line ranges of functions that build a Git object header, innermost last.
+def _git_object_scopes(module: _Module) -> dict[int, str]:
+    """Which Git object each function builds the header of: id(function) -> object type.
 
     Real Git code usually assembles the header in a statement before the hash
     call, so the evidence is scoped to the enclosing function rather than to the
     call arguments alone. The literal must still be present: a function is never
     matched on its name.
     """
-    scopes: list[tuple[int, int, str]] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    scopes: dict[int, str] = {}
+    for node in ast.walk(module.tree):
+        if not isinstance(node, ast.Constant) or not isinstance(node.value, str | bytes):
             continue
-        obj = _match_git_prefix(_literal_strings(node))
-        if obj:
-            start = getattr(node, "lineno", 0)
-            end = getattr(node, "end_lineno", start)
-            scopes.append((start, end, obj))
+        function = module.owner.get(id(node))
+        obj = _match_git_prefix(_literal_strings(node)) if function is not None else None
+        # A function around this one holds the literal too. The first literal decides.
+        while obj and function is not None and id(function) not in scopes:
+            scopes[id(function)] = obj
+            function = module.owner.get(id(function))
     return scopes
 
 
-def _git_object_type(call: ast.Call, scopes: list[tuple[int, int, str]]) -> str | None:
+def _git_object_type(module: _Module, call: ast.Call, scopes: dict[int, str]) -> str | None:
     """Return the Git object type when a hash call demonstrably computes an object ID."""
     args = list(call.args) + [kw.value for kw in call.keywords if kw.arg != "usedforsecurity"]
     direct = _match_git_prefix([t for a in args for t in _literal_strings(a)])
     if direct:
         return direct
-    line = getattr(call, "lineno", None)
-    if line is None:
-        return None
-    match: str | None = None
-    for start, end, obj in scopes:
-        if start <= line <= end:
-            match = obj
-    return match
+    function = module.owner.get(id(call)) if scopes else None
+    while function is not None and id(function) not in scopes:
+        function = module.owner.get(id(function))
+    return None if function is None else scopes[id(function)]
 
 
 def _const_bool(node: ast.AST | None) -> bool | None:
@@ -165,6 +175,9 @@ def _suppression_for_node(node: ast.AST, lines: list[str]) -> str | None:
 _FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 _LEGACY_TLS = frozenset({"PROTOCOL_TLSv1", "PROTOCOL_TLSv1_1", "PROTOCOL_SSLv23", "PROTOCOL_SSLv3"})
 _MAX_CALLERS = 200
+_MAX_CHOICES = 8  # of `a or b or "sha256"`, counted from the end, where the default is
+_MAX_STRINGS = 200  # one argument can stand for
+_MAX_NEARBY = 100  # parts of a call that are looked through for a hash
 # A file that names none of these uses no library in the tables, and needs no further work.
 _RELEVANT_RE = re.compile(
     r"(?i)hashlib|hmac|crypt|nacl|\boqs\b|\bjw[ts]\b|\bjose\b|\bssl\b|\brsa\b|ecdsa|fernet|argon2|passlib|blake3|paramiko|-sha\d"
@@ -186,6 +199,12 @@ class _Module:
     owner: dict[int, _FunctionNode] = field(default_factory=dict)  # id(node) -> function around it
     variables: set[str] = field(default_factory=set)
     packages: set[str] = field(default_factory=set)
+    # What was worked out before. Without it, a file that uses one long constant a thousand
+    # times has it read a thousand times.
+    _strings: dict[tuple[int, int], list[tuple[str, ast.AST | None]]] = field(default_factory=dict)
+    _passed: dict[tuple[int, str, int], list[tuple[str, ast.AST | None]]] = field(default_factory=dict)
+    _parameters: dict[int, dict[str, tuple[int, ast.expr | None]]] = field(default_factory=dict)
+    _in_function: dict[tuple[str, int], list[tuple[int, ast.expr]]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         stack: list[tuple[ast.AST, _FunctionNode | None]] = [(self.tree, None)]
@@ -196,8 +215,10 @@ class _Module:
             self._record(node, function)
             inside = node if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) else function
             stack.extend((child, inside) for child in ast.iter_child_nodes(node))
-        for found in self.values.values():
+        for name, found in self.values.items():
             found.sort(key=lambda v: v[0])
+            for line, value, owner in found:
+                self._in_function.setdefault((name, id(owner)), []).append((line, value))
 
     def _record(self, node: ast.AST, function: _FunctionNode | None) -> None:
         if isinstance(node, ast.Import):
@@ -245,6 +266,12 @@ class _Module:
         """Which strings an expression can be: [(string, node to report instead or None)]."""
         if node is None or depth > 4:
             return []
+        key = (id(node), depth)
+        if key not in self._strings:
+            self._strings[key] = self._read_strings(node, depth)[:_MAX_STRINGS]
+        return self._strings[key]
+
+    def _read_strings(self, node: ast.AST, depth: int) -> list[tuple[str, ast.AST | None]]:
         if isinstance(node, ast.Constant):
             return [(node.value, None)] if isinstance(node.value, str) else []
         if isinstance(node, ast.JoinedStr | ast.BinOp):  # f"aes-{bits}-cbc", "aes-" + bits
@@ -254,7 +281,9 @@ class _Module:
         if isinstance(node, ast.IfExp):
             return self.strings(node.body, depth + 1) + self.strings(node.orelse, depth + 1)
         if isinstance(node, ast.BoolOp):
-            return [found for value in node.values for found in self.strings(value, depth + 1)]
+            return [
+                found for value in node.values[-_MAX_CHOICES:] for found in self.strings(value, depth + 1)
+            ]
         if isinstance(node, ast.Call):
             return self._default_of(node, depth)
         if isinstance(node, ast.Name | ast.Attribute):
@@ -279,18 +308,24 @@ class _Module:
         name = node.attr if isinstance(node, ast.Attribute) else node.id
         line = getattr(node, "lineno", 0)
         function = self.owner.get(id(node))
-        known = self.values.get(name, [])
         while function is not None and isinstance(node, ast.Name):
-            local = [value for at, value, owner in known if owner is function and at < line]
-            if local:
-                return [found for value in local[-4:] for found in self.strings(value, depth + 1)]
-            position, default = _parameter(function, name)
-            if position is not None:
+            local = self._in_function.get((name, id(function)), [])
+            before = bisect_left(local, line, key=lambda v: v[0])
+            if before:
+                last = local[max(0, before - 4) : before]
+                return [found for _, value in last for found in self.strings(value, depth + 1)]
+            if id(function) not in self._parameters:
+                self._parameters[id(function)] = _parameters(function)
+            if name in self._parameters[id(function)]:
+                position, default = self._parameters[id(function)][name]
                 passed = self._from_callers(function, position, name, depth)
                 return passed + self.strings(default, depth + 1)
             function = self.owner.get(id(function))
-        outside = [value for _, value, owner in known if owner is None or isinstance(node, ast.Attribute)]
-        found = [found for value in outside[-4:] for found in self.strings(value, depth + 1)]
+        if isinstance(node, ast.Attribute):
+            outside = [value for _, value, _ in self.values.get(name, [])[-4:]]
+        else:
+            outside = [value for _, value in self._in_function.get((name, id(None)), [])[-4:]]
+        found = [found for value in outside for found in self.strings(value, depth + 1)]
         # A constant from another file still says what it is: `settings.HASH_SHA256`.
         return found or [(value, None) for value in constant_name(name)]
 
@@ -298,6 +333,9 @@ class _Module:
         self, function: _FunctionNode, position: int, keyword: str, depth: int
     ) -> list[tuple[str, ast.AST | None]]:
         """What callers in this file pass for a parameter, reported where they pass it."""
+        key = (id(function), keyword, depth)
+        if key in self._passed:
+            return self._passed[key]
         found: list[tuple[str, ast.AST | None]] = []
         for call in self.calls.get(function.name, [])[:_MAX_CALLERS]:
             if self.owner.get(id(call)) is function:
@@ -306,21 +344,24 @@ class _Module:
             if argument is None and position < len(call.args):
                 argument = call.args[position]
             found += [(value, at or argument) for value, at in self.strings(argument, depth + 1)]
+        self._passed[key] = found
         return found
 
 
-def _parameter(function: _FunctionNode, name: str) -> tuple[int | None, ast.expr | None]:
-    """Where a parameter stands in a call (ignoring `self`), and its default."""
+def _parameters(function: _FunctionNode) -> dict[str, tuple[int, ast.expr | None]]:
+    """Where each parameter stands in a call (ignoring `self`), and its default."""
     positional = [*function.args.posonlyargs, *function.args.args]
     defaults = [None] * (len(positional) - len(function.args.defaults)) + list(function.args.defaults)
     skip = 1 if positional and positional[0].arg in ("self", "cls") else 0
-    for index, (argument, default) in enumerate(zip(positional, defaults)):
-        if argument.arg == name:
-            return index - skip, default
+    found = {a.arg: (index - skip, d) for index, (a, d) in enumerate(zip(positional, defaults))}
     for argument, default in zip(function.args.kwonlyargs, function.args.kw_defaults):
-        if argument.arg == name:
-            return len(positional) + 100, default  # by keyword only
-    return None, None
+        found[argument.arg] = (len(positional) + 100, default)  # by keyword only
+    return found
+
+
+def _nearby(node: ast.AST) -> Iterator[ast.AST]:
+    """The parts of a call, nearest first. `a.sign().sign()...` holds every call before it."""
+    return islice(ast.walk(node), _MAX_NEARBY)
 
 
 @dataclass(frozen=True)
@@ -371,7 +412,12 @@ def _hmac_use(module: _Module, call: ast.Call, target: str) -> Iterator[_Use]:
 
 
 def _hash_use(
-    call: ast.Call, name: str, primitive: str, scopes: list[tuple[int, int, str]], at: ast.AST | None = None
+    module: _Module,
+    call: ast.Call,
+    name: str,
+    primitive: str,
+    scopes: dict[int, str],
+    at: ast.AST | None = None,
 ) -> _Use:
     """A hash, scored as harmless where the code shows it is not a security control."""
     if _const_bool(_get_kw(call, "usedforsecurity")) is False:
@@ -381,7 +427,7 @@ def _hash_use(
             at,
             confidence="non_security",
         )
-    git_object = _git_object_type(call, scopes) if primitive == "sha-1" else None
+    git_object = _git_object_type(module, call, scopes) if primitive == "sha-1" else None
     if git_object:
         return _Use(
             primitive,
@@ -487,7 +533,7 @@ def _looked_at(node: ast.AST) -> list[ast.AST]:
     return []
 
 
-def _uses(module: _Module, call: ast.Call, scopes: list[tuple[int, int, str]]) -> Iterator[_Use]:
+def _uses(module: _Module, call: ast.Call, scopes: dict[int, str]) -> Iterator[_Use]:
     """Everything one call says about cryptography."""
     target = module.name_of(call.func)
     if (
@@ -497,7 +543,7 @@ def _uses(module: _Module, call: ast.Call, scopes: list[tuple[int, int, str]]) -
         if module.name_of(call.func.args[0] if call.func.args else None) == "hashlib" and chosen:
             for value, at in module.strings(chosen[0]):
                 for primitive in parse_algorithm(value):
-                    yield _hash_use(call, f"hashlib.{value}", primitive, scopes, at)
+                    yield _hash_use(module, call, f"hashlib.{value}", primitive, scopes, at)
         return
     if call_name(call) in ("generate_key", "sign") and "OpenSSL" in module.packages:
         yield from _pyopenssl_uses(module, call)
@@ -509,6 +555,7 @@ def _uses(module: _Module, call: ast.Call, scopes: list[tuple[int, int, str]]) -
 
     if target in ("hashlib.md5", "hashlib.sha1"):
         yield _hash_use(
+            module,
             call,
             "hashlib " + ("MD5" if short.endswith("md5") else "SHA-1"),
             "md5" if short.endswith("md5") else "sha-1",
@@ -517,11 +564,11 @@ def _uses(module: _Module, call: ast.Call, scopes: list[tuple[int, int, str]]) -
     elif target == "hashlib.new":
         for value, at in module.strings(_argument(call, 0, "name")):
             for primitive in parse_algorithm(value):
-                yield _hash_use(call, f"hashlib.new('{value}')", primitive, scopes, at)
+                yield _hash_use(module, call, f"hashlib.new('{value}')", primitive, scopes, at)
     elif short in ("hashes.MD5", "hashes.SHA1"):
         yield _Use("md5" if short.endswith("MD5") else "sha-1", f"Python cryptography {short}() usage")
     elif short in HASH_CALLS and (short[:7] != "hashlib" or target.startswith("hashlib")):
-        yield _hash_use(call, f"`{short}`", HASH_CALLS[short], scopes)
+        yield _hash_use(module, call, f"`{short}`", HASH_CALLS[short], scopes)
     elif short in ("hmac.new", "hmac.digest", "hmac.HMAC", "HMAC.new"):
         yield from _hmac_use(module, call, target)
     elif short in (
@@ -683,7 +730,7 @@ def scan_python_ast(
     module = _Module(tree)
     items: list[DiscoveryItem] = []
     seen: set[tuple[int, str]] = set()
-    scopes = _git_object_scopes(tree)
+    scopes = _git_object_scopes(module)
     consumed: set[int] = set()  # hashes that are a parameter of something already reported
     called: set[int] = set()  # names that are the function of a call, not a value
     compared: set[int] = set()  # names that are only looked at: `if name == "curve25519-sha256"`
@@ -720,20 +767,20 @@ def scan_python_ast(
             called.add(id(node.func))
             short = _short(module.name_of(node.func) or "")
             if short in CONSUMES_HASH:
-                consumed.update(id(child) for child in ast.walk(node) if child is not node)
+                consumed.update(id(child) for child in _nearby(node) if child is not node)
             elif (
                 short == "ec.ECDSA"
                 or call_name(node) in ("sign", "verify")
                 and any(
                     _short(module.name_of(child.func) or "") in _SIGNERS
-                    for child in ast.walk(node)
+                    for child in _nearby(node)
                     if isinstance(child, ast.Call)
                 )
             ):
                 # The hash is part of the signature, and worth its own line only if it is weak.
                 consumed.update(
                     id(child)
-                    for child in ast.walk(node)
+                    for child in _nearby(node)
                     if isinstance(child, ast.Call)
                     and HASH_CALLS.get(_short(module.name_of(child.func) or ""), "md5") not in WEAK_HASHES
                 )

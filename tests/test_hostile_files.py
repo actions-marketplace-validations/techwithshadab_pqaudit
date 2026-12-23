@@ -28,7 +28,10 @@ HOSTILE = {
     "openssl-blank-lines": ("openssl.cnf", "\n" * 120_000),
     "openssl-spaces": ("openssl.cnf", "Groups" + " " * 200_000),
     "openssl-groups": ("openssl.cnf", "Groups = " + "X25519MLKEM768:DEFAULT:" * 20_000),
-    "go-set": ("a.go", 'package a\nimport "crypto"\nvar x = map[crypto.Hash]struct{}{' + "crypto.MD5: {},\n" * 20_000),
+    "go-set": (
+        "a.go",
+        'package a\nimport "crypto"\nvar x = map[crypto.Hash]struct{}{' + "crypto.MD5: {},\n" * 20_000,
+    ),
     "go-refused": ("a.go", 'package a\nimport "crypto"\nvar x = ' + "unsupported = {crypto.MD5,\n" * 15_000),
     "yaml-blank-lines": ("stack.yaml", "\n" * 120_000),
     "cargo-toml-blank-lines": ("Cargo.toml", "\n" * 120_000),
@@ -103,6 +106,77 @@ def test_python_the_parser_gives_up_on_is_read_line_by_line(source, tmp_path):
     (tmp_path / "other.py").write_text("import hashlib\nhashlib.sha1(b'')\n", encoding="utf-8")
     found = {(item.location, item.finding.primitive) for item in scan_path(tmp_path)}
     assert {("deep.py:2", "MD5"), ("other.py:2", "SHA-1")} <= found
+
+
+# One thing used many times. Every use used to read the whole constant, chain or file again:
+# 200 KB of the first one took over five minutes.
+USED_OFTEN = {
+    "python-long-constant": ("a.py", "X = f'" + "{a}" * 33_000 + "'\n" + "hashlib.new(X)\n" * 6_600),
+    "python-long-choice": (
+        "a.py",
+        "X = " + " or ".join(["'a'"] * 12_000) + "\n" + "hashlib.new(X)\n" * 6_600,
+    ),
+    "python-long-names": ("a.py", ("x = " + "a." * 900 + "b\n") * 100),
+    "python-one-longer-name": ("a.py", "x = " + "a." * 60_000 + "b\n"),
+    "python-call-chains": ("a.py", ("x = a" + ".sign(1)" * 600 + "\n") * 20),
+    "python-assigned-again": (
+        "a.py",
+        "def f():\n" + "  X = 'md5'\n" * 10_000 + "  hashlib.new(X)\n" * 10_000,
+    ),
+    "python-git-objects": ("a.py", "def f(): x = b'blob '\n" * 9_000 + "hashlib.sha1(b)\n" * 12_000),
+    "java-many-wrappers": (
+        "a.java",
+        "".join(f"void w{i}(String p) {{ MessageDigest.getInstance(p); }}\n" for i in range(6_000)),
+    ),
+    "java-constants-of-constants": (
+        "a.java",
+        "static final String X = Y;\nstatic final String Y = X;\n" * 2_000
+        + "MessageDigest.getInstance(X);\n" * 6_000,
+    ),
+    "ruby-functions-without-end": (
+        "a.rb",
+        "require 'openssl'\n" + "".join(f"def w{i}(p)\n  OpenSSL::Digest.new(p)\n" for i in range(12_000)),
+    ),
+    "c-many-calls": ("a.c", "MD5();\n" * 30_000),
+}
+
+
+@pytest.mark.parametrize("name", USED_OFTEN)
+def test_what_is_used_often_is_read_once(name):
+    file_name, text = USED_OFTEN[name]
+    if file_name.endswith(".py"):
+        text = "import hashlib\n" + text
+    started = time.perf_counter()
+    scan_source_text(Path(file_name), text, file_name)
+    assert time.perf_counter() - started < BUDGET_SECONDS
+
+
+def test_ruby_wrappers_whose_names_end_in_a_mark():
+    text = (
+        "require 'openssl'\ndef digest!(alg)\n  OpenSSL::Digest.new(alg)\nend\ndigest!('MD5')\n"
+        "def ok?(alg)\n  OpenSSL::Digest.new(alg)\nend\nok?('SHA1')\n"
+    )
+    found = {(i.location, i.finding.primitive) for i in scan_source_text(Path("a.rb"), text, "a.rb")}
+    assert found == {("a.rb:5", "MD5"), ("a.rb:9", "SHA-1")}
+
+
+def test_the_nearest_function_with_a_git_header_decides():
+    text = (
+        "import hashlib\n"
+        "def outer(x):\n"
+        "    head = b'tree 1'\n"
+        "    def inner(y):\n"
+        "        return hashlib.sha1(y)\n"
+        "    def other(y):\n"
+        "        return hashlib.sha1(b'commit 1' + y)\n"
+        "    return hashlib.sha1(x)\n"
+        "hashlib.sha1(z)\n"
+    )
+    details = {i.location: i.finding for i in scan_source_text(Path("a.py"), text, "a.py")}
+    notes = {i.location: i.detail for i in scan_source_text(Path("a.py"), text, "a.py")}
+    assert set(details) == {"a.py:5", "a.py:7", "a.py:8", "a.py:9"}
+    assert "`tree`" in notes["a.py:5"] and "`tree`" in notes["a.py:8"]
+    assert "`commit`" in notes["a.py:7"] and "Git" not in notes["a.py:9"]
 
 
 def test_one_file_that_breaks_a_scanner_costs_only_itself(tmp_path, monkeypatch):

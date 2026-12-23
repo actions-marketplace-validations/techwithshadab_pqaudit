@@ -125,6 +125,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   enough ended the scan with a traceback. That matters when pqaudit runs on pull
   requests from people you do not know. Scan time now grows in line with file size, and a file a
   scanner cannot cope with is named in a warning while the rest of the scan carries on.
+- **Source code could still stall a scan.** One long constant used thousands of times was read again at every
+  use: a 200 KB Python file took over five minutes. Long `a.b.c` names, C files with many calls, and files with
+  thousands of small functions in Java, Kotlin, C or Ruby had the same problem. Each file is now indexed once,
+  and a 200 KB file of this kind takes a second or two.
 - **A server that sends one byte at a time can no longer hold a TLS, STARTTLS or SSH probe open.** The
   timeout now covers the whole exchange, where it used to restart with every byte.
 - **The MCP server reads only the folder it starts in, plus folders given with `--root`.** It used to
