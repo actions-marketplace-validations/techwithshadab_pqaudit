@@ -51,7 +51,7 @@ Some tests say yes to a config that then fails, so pqaudit checks three more thi
 
 ### Tried on Real Servers
 
-CI installs each server, on Linux and on macOS, writes old settings, lets `remediate --apply` fix them and starts the server. Two things have to hold: the server still starts and answers, and `confirmed` means that hybrid is really used on the wire. The versions tried by hand on Linux:
+CI installs each server, on Linux and on macOS, writes old settings, lets `remediate --apply` fix them and starts the server. Two things have to hold: the server still starts and answers, and `confirmed` means that hybrid is really used on the wire. The versions tried on Linux:
 
 | Server | Hybrid after the fix | Without it, the rest fixed |
 |---|---|---|
