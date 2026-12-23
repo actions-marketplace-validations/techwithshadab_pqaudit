@@ -24,8 +24,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Key names of AWS KMS, Google Cloud KMS and Azure in code**, lists of JOSE algorithms and TLS suites, and
   Go private keys whose type the file declares.
 - **Fixes are tested on real servers in CI**, on Linux and macOS: nginx, Apache, HAProxy, Caddy, Envoy,
-  PostgreSQL and OpenSSH. After every fix the server has to start and answer, and `confirmed` has to mean
-  hybrid on the wire.
+  PostgreSQL and OpenSSH. The old setting has to be fixed, the server has to start and answer, and `confirmed`
+  has to mean hybrid on the wire.
 - **`remediate --apply` tests what it writes.** Each file is saved, changed, given to the server's own test
   (`nginx -t`, `sshd -t`, `haproxy -c`, `apachectl -t`, `caddy validate`, `postgres -C`, `envoy --mode
   validate`) and scanned again. A change the server refuses is taken back and the next best one is tried, so
@@ -77,6 +77,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   line, and JSON. A quoted list was even called confirmed without hybrid.
 - **A PostgreSQL 18 config could be tested by PostgreSQL 16**, and good fixes for a server with its own OpenSSL
   were taken back, because the system's was asked. On macOS the server's own library is found as well.
+- **Apache files were called broken when only the test had failed.** On Debian and Ubuntu `apachectl` stops for an
+  ordinary user while Apache is not running, and on Red Hat systems it takes no file to test. pqaudit now asks
+  Apache itself, and says so when a test could not run.
 - PostgreSQL's minimum is raised to TLS 1.2 and no longer to 1.3, which would have shut out clients that a
   fix is meant to keep.
 - Short cipher names such as `AES128-SHA` are reported as the RSA key exchange they stand for.

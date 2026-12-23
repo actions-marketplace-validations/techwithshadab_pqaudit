@@ -43,15 +43,16 @@ Nothing is reloaded or restarted. Do that when you are ready, then run `pqaudit 
 
 ### What the Server's Own Test Misses
 
-Some tests say yes to a config that then fails, so pqaudit checks three more things:
+Some tests say yes to a config that then fails, or no for a reason of their own, so pqaudit looks at four more things:
 
 - **Apache and PostgreSQL do not check group names.** `apachectl -t` says `Syntax OK` to a group its OpenSSL does not know, and Apache then does not start. pqaudit asks the OpenSSL library that the server is linked to.
+- **`apachectl` can stop before it asks Apache.** On Debian and Ubuntu it makes folders first, which an ordinary user may not, and on Red Hat systems it takes one argument only. pqaudit then runs Apache's own test directly.
 - **nginx and HAProxy check a group list only when a TLS listener uses it.** The same question covers that.
 - **OpenSSH uses the first `KexAlgorithms` it reads.** An included file can win without a warning, so pqaudit asks `sshd -T` what is really used.
 
 ### Tried on Real Servers
 
-CI installs each server, on Linux and on macOS, writes old settings, lets `remediate --apply` fix them and starts the server. Two things have to hold: the server still starts and answers, and `confirmed` means that hybrid is really used on the wire. The versions tried on Linux:
+CI installs each server, on Linux and on macOS, writes old settings, lets `remediate --apply` fix them and starts the server. Three things have to hold: the old setting is fixed, the server still starts and answers, and `confirmed` means that hybrid is really used on the wire. The versions tried on Linux:
 
 | Server | Hybrid after the fix | Without it, the rest fixed |
 |---|---|---|

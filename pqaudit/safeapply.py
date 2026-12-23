@@ -146,6 +146,12 @@ def _apply_one(
             return left_alone(f"not tested, so not changed: {check.reason}")
     else:
         baseline = check.run()
+        if not baseline.answered:
+            return left_alone(
+                f"{name}'s own test could not run here, which says nothing about this file. Run pqaudit as "
+                "the user who runs that test, or use --no-test",
+                baseline,
+            )
         if not baseline.passed:
             return left_alone(
                 f"{name} does not accept this file as it is now, so its test could not tell a good fix "

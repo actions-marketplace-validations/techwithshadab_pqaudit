@@ -3,11 +3,12 @@
     python scripts/real_servers.py [nginx apache haproxy caddy envoy postgresql openssh]
 
 Each server gets a config with an old setting in it, in a temporary folder. `pqaudit remediate
---apply --test` fixes it, the server starts on what is left there, and pqaudit probes it. Two
+--apply --test` fixes it, the server starts on what is left there, and pqaudit probes it. Three
 promises are checked, on software of any age:
 
-1. After a fix, whatever its result, the server still starts and answers.
-2. When pqaudit says `confirmed`, the server really offers a hybrid key exchange.
+1. The old setting is fixed. No server here has a reason to be left alone.
+2. After the fix, whatever its result, the server still starts and answers.
+3. When pqaudit says `confirmed`, the server really offers a hybrid key exchange.
 
 Servers that are not installed are left out. CI runs this on Linux and on macOS.
 """
@@ -29,7 +30,7 @@ import tempfile
 import time
 
 from pqaudit.remediate import generate_remediation_patches
-from pqaudit.safeapply import CONFIRMED, FixResult, apply_safely
+from pqaudit.safeapply import CONFIRMED, PARTIAL, FixResult, apply_safely
 from pqaudit.servertest import find_program, software_version
 from pqaudit.verify import NOT_CHECKED, verify_host
 
@@ -281,7 +282,7 @@ def fix(server: Server) -> FixResult:
 
 
 def check(name: str) -> tuple[bool, list[str]]:
-    """Return whether both promises hold, and the row to print."""
+    """Return whether the promises hold, and the row to print."""
     with tempfile.TemporaryDirectory(prefix=f"pq-{name[:3]}-", dir="/tmp") as made:
         folder = Path(made).resolve()
         try:
@@ -293,7 +294,8 @@ def check(name: str) -> tuple[bool, list[str]]:
                 seen = verify_host(server.target)
             # sntrup761 is hybrid too, and the best an OpenSSH before 9.9 has.
             hybrid = seen.hybrid_gap is None or "sntrup761" in seen.summary
-            holds = seen.status != NOT_CHECKED and (hybrid or result.status != CONFIRMED)
+            fixed = result.status in (CONFIRMED, PARTIAL)
+            holds = fixed and seen.status != NOT_CHECKED and (hybrid or result.status != CONFIRMED)
             return holds, [name, version, result.status, seen.summary, result.detail]
         except (RuntimeError, OSError, StopIteration) as exc:
             return False, [name, "", "error", str(exc)[-1200:], ""]

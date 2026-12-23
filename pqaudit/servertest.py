@@ -68,6 +68,7 @@ class TestRun:
     command: str
     message: str
     why: str = ""  # Set when pqaudit found the problem and the server's own test did not.
+    answered: bool = True  # False when the test itself could not run, which says nothing about the file.
 
 
 @dataclass(frozen=True)
@@ -130,7 +131,36 @@ def _run(command: Sequence[str], env: dict[str, str] | None = None) -> tuple[int
 
 def _tested(command: Sequence[str], shown: str | None = None) -> TestRun:
     code, output = _run(command)
-    return TestRun(code == 0, shown or " ".join(command), _clean(output))
+    return TestRun(code == 0, shown or " ".join(command), _clean(output), answered=code is not None)
+
+
+# What Apache prints about a file. A wrapper script that gives up has none of it.
+_APACHE_SPEAKS = re.compile(r"(?m)^(?:httpd|apache2): |\bSyntax (?:OK|error)\b|\bAH\d{5}\b|^Server version: ")
+# Debian's wrapper sets these. Without it, a file that uses them fails for a reason of its own.
+_APACHE_VARIABLE = re.compile(r"Config variable \$\{\w+\} is not defined")
+
+
+def _ask_apache(program: str, arguments: Sequence[str]) -> tuple[int | None, str, str, bool]:
+    """Run `apachectl`, or Apache itself when that script stops before it gets to Apache.
+
+    Debian's script first makes folders that only root may make, unless Apache runs already. Red
+    Hat's takes a single argument. Both then stop with an error that says nothing about the file.
+
+    Returns:
+        The exit code, the output, the program that gave them, and whether Apache answered.
+    """
+    code, output = _run([program, *arguments])
+    if code == 0 or _APACHE_SPEAKS.search(output):
+        return code, output, program, True
+    # Only the one beside it: another Apache on the PATH has modules and folders of its own.
+    beside = os.path.dirname(program)
+    own = shutil.which("apache2", path=beside) or shutil.which("httpd", path=beside)
+    if own is None or own == program:
+        return code, output, program, False
+    own_code, own_output = _run([own, *arguments])
+    if own_code == 0 or (_APACHE_SPEAKS.search(own_output) and not _APACHE_VARIABLE.search(own_output)):
+        return own_code, own_output, own, True
+    return code, output, program, False
 
 
 def software_version(config_type: str, program: str) -> str:
@@ -150,7 +180,10 @@ def software_version(config_type: str, program: str) -> str:
         # `sshd -V` is new, and an older sshd prints its usage. `ssh -V` works everywhere.
         beside = Path(program).with_name("ssh")
         program = str(beside) if beside.exists() else find_program(("ssh",)) or program
-    _, output = _run([program, *asks[config_type]])
+    if config_type == "apache":
+        output = _ask_apache(program, asks[config_type])[1]
+    else:
+        output = _run([program, *asks[config_type]])[1]
     found = re.search(patterns[config_type], output)
     if not found:
         return ""
@@ -338,7 +371,7 @@ def _sshd_test(program: str, path: Path, avoid: Path | None) -> ConfigTest:
 
 def _apache_folders(program: str) -> tuple[Path | None, list[Path]]:
     """Where this Apache keeps its configuration, and where its modules can be."""
-    _, output = _run([program, "-V"])
+    output = _ask_apache(program, ["-V"])[1]
     root = re.search(r'-D HTTPD_ROOT="(/[^"]*)"', output)
     main = re.search(r'-D SERVER_CONFIG_FILE="([^"]+)"', output)
     places = [*([Path(root[1])] if root else []), Path("/usr"), Path("/usr/local/apache2")]
@@ -349,15 +382,18 @@ def _apache_folders(program: str) -> tuple[Path | None, list[Path]]:
 
 def _apache_test(program: str, path: Path, live: bool) -> ConfigTest:
     if live:
-        _, output = _run([program, "-t", "-D", "DUMP_INCLUDES"])
+        output = _ask_apache(program, ["-t", "-D", "DUMP_INCLUDES"])[1]
         loaded = re.findall(r"(?m)^\s*\([^)]*\)\s+(/.+)$", output)
         if loaded and path not in {Path(name).resolve() for name in loaded}:
             return ConfigTest(None, "the installed Apache does not load this file")
-        command = [program, "-t"]
-    else:
-        command = [program, "-t", "-f", str(path)]
+    arguments = ["-t"] if live else ["-t", "-f", str(path)]
+
+    def run() -> TestRun:
+        code, output, used, answered = _ask_apache(program, arguments)
+        return TestRun(code == 0, " ".join([used, *arguments]), _clean(output), answered=answered)
+
     module = next((str(m) for m in (f / "mod_ssl.so" for f in _apache_folders(program)[1]) if m.exists()), None)
-    return ConfigTest(_asks_library(lambda: _tested(command), path, module, "Apache", certain=False))
+    return ConfigTest(_asks_library(run, path, module, "Apache", certain=False))
 
 
 def _haproxy_test(program: str, path: Path, text: str, live: bool) -> ConfigTest:

@@ -133,6 +133,64 @@ def test_a_server_whose_own_test_misses_unknown_groups(box, monkeypatch, knows):
     assert "does not check group names" in result.detail or "does not say so" in result.detail
 
 
+APACHE_ITSELF = '''case "$1" in -v) echo "Server version: Apache/2.4.66 (Ubuntu)"; exit 0;; esac
+for last; do :; done
+if /bin/grep -q BROKEN "$last"; then echo "AH00526: Syntax error on line 1 of $last"; exit 1; fi
+echo "Syntax OK"'''
+# Debian's script makes folders before it starts Apache, and Red Hat's takes one argument.
+WRAPPERS = [
+    'echo "mkdir: Permission denied"; exit 1',
+    'if [ -n "$2" ]; then echo "Passing arguments to httpd using apachectl is no longer supported."; exit 1; fi\n' + APACHE_ITSELF,
+]
+
+
+@pytest.mark.parametrize("wrapper", WRAPPERS)
+@pytest.mark.parametrize("own", ["apache2", "httpd"])
+def test_apache_is_asked_itself_when_its_script_gives_up(box, wrapper, own):
+    server(box, "apachectl", wrapper)
+    server(box, own, APACHE_ITSELF)
+    path = config(box, "ssl.conf", "SSLProtocol all -SSLv3\n", folder="checkout")
+    (result,) = apply(path, any_folder=True)
+    assert result.status == CONFIRMED and "MLKEM" in path.read_text(encoding="utf-8")
+    assert result.test_command == f"{box}/bin/{own} -t -f {path}" and result.software == "Apache 2.4.66"
+    bad = config(box, "bad.conf", "SSLProtocol all -SSLv3\n# BROKEN\n", folder="checkout")
+    (result,) = apply(bad, any_folder=True)
+    assert result.status == LEFT_ALONE and "as it is now" in result.detail and "Syntax error" in result.server_message
+
+
+@pytest.mark.parametrize(
+    "own", [None, 'echo "AH00111: Config variable ${APACHE_RUN_DIR} is not defined"; echo "apache2: Syntax error"; exit 1']
+)
+def test_a_test_that_could_not_run_does_not_blame_the_file(box, own):
+    """Without Debian's script, Apache misses the variables that the script sets."""
+    server(box, "apachectl", WRAPPERS[0])
+    if own:
+        server(box, "apache2", own.replace("$", "\\$"))
+    path = config(box, "ssl.conf", "SSLProtocol all -SSLv3\n")
+    (result,) = apply(path)
+    assert result.status == LEFT_ALONE and "says nothing about this file" in result.detail
+    assert "mkdir: Permission denied" in result.server_message and "as it is now" not in result.detail
+    assert path.read_text(encoding="utf-8") == "SSLProtocol all -SSLv3\n"
+
+
+def test_only_the_apache_beside_the_script_is_asked(box, monkeypatch):
+    server(box, "apachectl", WRAPPERS[0])
+    other = box / "other"
+    other.mkdir()
+    server(box, "httpd", APACHE_ITSELF).rename(other / "httpd")
+    monkeypatch.setenv("PATH", f"{box}/bin:{other}")
+    path = config(box, "ssl.conf", "SSLProtocol all -SSLv3\n")
+    assert apply(path)[0].status == LEFT_ALONE and str(other) not in calls(box)
+
+
+def test_a_server_that_does_not_answer_does_not_blame_the_file(box, monkeypatch):
+    server(box, "nginx", "exec /bin/sleep 5")
+    monkeypatch.setattr(servertest, "_TIMEOUT_SECONDS", 0.2)
+    path = config(box)
+    (result,) = apply(path)
+    assert result.status == LEFT_ALONE and "could not run here" in result.detail and "no answer after" in result.server_message
+
+
 def test_a_config_that_was_broken_before_is_left_alone(box):
     server(box, "nginx", 'echo "no such certificate"; exit 1')
     path = config(box)
