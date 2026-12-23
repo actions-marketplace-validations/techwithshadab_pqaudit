@@ -10,6 +10,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   repository is now a tap: `brew tap techwithshadab/pqaudit https://github.com/techwithshadab/pqaudit`, then
   `brew install techwithshadab/pqaudit/pqaudit`. The formula was also still at 1.0.2.
 - The README's command for checking the attestation of an install gave `gh` a folder, and it needs a file.
+- The description of the MCP tool `audit_path` still said 11 languages and 6 server configs. It is 12 and 7.
 
 ### Added
 - The install commands in the docs run in CI every week, against what is published.

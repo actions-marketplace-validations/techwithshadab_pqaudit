@@ -28,7 +28,9 @@ def main() -> None:
     if not sdist:
         raise SystemExit(f"No sdist found on PyPI for pqaudit {version}")
 
-    formula = f"""class Pqaudit < Formula
+    formula = f"""# frozen_string_literal: true
+
+class Pqaudit < Formula
   include Language::Python::Virtualenv
 
   desc "Zero-dependency post-quantum cryptography readiness auditor and AI/MCP scanner"
