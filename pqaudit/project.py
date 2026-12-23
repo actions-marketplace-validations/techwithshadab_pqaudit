@@ -220,8 +220,9 @@ class Project:
     def has_open_names(self) -> bool:
         return bool(self._open)
 
-    def _others(self, asking: Source, kind: str, name: str) -> Iterator[Source]:
+    def _others(self, asking: Source, kind: str, chain: list[str]) -> Iterator[Source]:
         """The other files where a name is used in one of the ways in `_USED_AS`. The first time, it is only noted."""
+        name = chain[-1]
         if len(name) < 2 or asking.name not in self.files:
             return
         key = (asking.language.family, kind, name)
@@ -229,7 +230,12 @@ class Project:
             self._open.add(key)
             self.asked.setdefault(asking.name, set())
             return
+        package = asking.packages.get(chain[-2], "") if len(chain) > 1 else ""
         for file in self._where[key]:
+            if asking.language.family == "go":  # its folders say which files can be meant, without reading them
+                folder = file.rpartition("/")[0]
+                if name[0].islower() and folder != asking.folder or package and not _ends_with(package, folder):
+                    continue
             if file != asking.name and (source := self.source(file)) is not None:
                 yield source
 
@@ -350,7 +356,7 @@ class Project:
         name, qualifier = chain[-1], chain[-2] if len(chain) > 1 else ""
         if qualifier in ("this", "self", "super"):
             return
-        for other in self._others(asking, "set", name):
+        for other in self._others(asking, "set", chain):
             for value in other.values().get(name, [])[:4]:
                 if other.enclosing(value.start):
                     continue
@@ -378,7 +384,7 @@ class Project:
         builds = source.constructs(function)
         name = builds.name if builds else function.name
         found: Found = []
-        for other in self._others(source, "call", name):
+        for other in self._others(source, "call", [name]):
             calls = other.calls_to(name)
             for open_paren in calls[:_MAX_FILES]:
                 if self._calls(
@@ -386,7 +392,7 @@ class Project:
                 ):
                     found += self._argument(other, source, open_paren, function, index, depth)
         if builds:
-            for other in self._others(source, "extends", name):
+            for other in self._others(source, "extends", [name]):
                 for one in other.types():
                     if name in one.supers:
                         for open_paren in other.calls_to("super") + other.calls_to(name):
@@ -458,7 +464,7 @@ class Project:
         found = []
         try:
             owner = source.type_at(function.start)
-            for other in (source, *self._others(source, "call", function.name)):
+            for other in (source, *self._others(source, "call", [function.name])):
                 for open_paren in other.calls_to(function.name)[:_MAX_FILES]:
                     if (
                         other.defines(open_paren)
@@ -491,7 +497,7 @@ class Project:
         self._busy.add(key)
         try:
             answers: list[Found] = []
-            for other in (asking, *self._others(asking, "define", name)):
+            for other in (asking, *self._others(asking, "define", chain)):
                 for function in other.functions_called(name):
                     owner = other.type_at(function.start)
                     if self._answers(asking, other, chain, owner, other.is_method(function)):
@@ -569,7 +575,7 @@ class Project:
         self._busy.add(key)
         try:
             answers: list[Found] = []
-            for other in (asking, *self._others(asking, "property", name)):
+            for other in (asking, *self._others(asking, "property", chain)):
                 for owner in other.types():
                     named = len(chain) > 2 and self._names_type(asking, other, chain[-3], owner)
                     if not named and not self._object_of(asking, other, qualifier, owner):

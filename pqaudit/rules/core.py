@@ -56,6 +56,7 @@ class Language:
     imports: Callable[[Source], None] = lambda source: None
     import_statement: re.Pattern[str] | None = None  # naming a class here is not using it
     relevant: re.Pattern[str] | None = None  # a file without this uses no cryptography
+    relevant_words: tuple[str, ...] = ()  # one of these is in every such file, and is found much sooner
     interpolation: re.Pattern[str] | None = None  # code inside a string: `"#{...}"`
     inline_tests: re.Pattern[str] | None = None  # what opens a block of tests inside a source file
     methods: bool = False  # methods are defined without a keyword: `hkdf(key) { ... }`

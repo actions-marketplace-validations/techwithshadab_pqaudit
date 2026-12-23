@@ -53,6 +53,10 @@ GO = Language(
     relevant=re.compile(
         r"(?i)(?:crypto|circl|oqs|jwt|jose|/jwx|blake3|secp256k1|btcec|tink|kyber|/kms|kms/|privateca|azkeys)[\w./~-]{0,100}\""
     ),
+    relevant_words=(
+        "crypto", "circl", "oqs", "jwt", "jose", "/jwx", "blake3", "secp256k1", "btcec", "tink", "kyber", "kms",
+        "privateca", "azkeys",
+    ),  # fmt: skip
 )
 
 

@@ -210,6 +210,7 @@ JAVA.add(  # `AES256_GCM_HKDF_4KB` is AES in a streaming mode
     after="KeyTemplates",
 )
 JAVA.add("JcaContentSignerBuilder", named(0))
+JAVA.add("AesGcmJce AesEaxJce AesSiv AesGcmSiv", fixed("aes"))
 JAVA.add(
     "CHACHA20_POLY1305",
     fixed("chacha20-poly1305"),

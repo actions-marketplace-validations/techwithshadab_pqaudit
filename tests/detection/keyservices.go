@@ -2,6 +2,7 @@ package keyservices
 
 import (
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/rsa"
@@ -82,4 +83,25 @@ func bits(alg string) int {
 
 func allowed(alg string) bool {
 	return slices.Contains([]string{"RS256", "ES256"}, alg)
+}
+
+var header = jws.Header{Algorithm: "RS256", Typ: "JWT"} // expect: rsa
+var published = map[string]string{"alg": "ES256", "use": "sig"} // expect: ecdsa
+
+func curve(c ecdh.Curve) int {
+	switch c {
+	case ecdh.P256():
+		return 256
+	case ecdh.P384(), ecdh.P521():
+		return 521
+	}
+	return 0
+}
+
+var (
+	SigningMethodES384 *SigningMethodECDSA
+)
+
+func init() {
+	SigningMethodES384 = &SigningMethodECDSA{Name: "ES384"}
 }

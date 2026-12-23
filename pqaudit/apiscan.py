@@ -1011,6 +1011,17 @@ _ARM_AFTER_RE = {
     ",": re.compile(r"\s*(?:,\s*[\w:.]{1,80}\s*){0,20}=>"),
     ":": re.compile(r"\s*:(?!=)(?!\s*true\b)"),
 }
+_GO_CASE_RE = re.compile(r"\bcase\s+(?:[\w.]+\(\)\s*,\s*)*$")
+_GO_DEFINES_RE = re.compile(r"[ \t]*=[ \t]*&|[ \t]+\*?[A-Z]\w*[ \t]*(?:\n|$)")
+
+
+def _is_own_or_asked(source: Source, parts: list[str], start: int, end: int) -> bool:
+    """`case ecdh.P256():` asks, and in `SigningMethodES384 *SigningMethodECDSA` a library names its own."""
+    if _GO_CASE_RE.search(source.bare[max(0, start - 200) : start]):
+        return True
+    return len(parts) == 1 and _GO_DEFINES_RE.match(source.bare, end) is not None
+
+
 _KEY_CLOSES_RE = re.compile(r"\s*\]\s*:")
 _GO_SET_RE = re.compile(r"\]struct\s*\{\s*\}\s*$")
 _CASE_RE = re.compile(r"\b(?:case|when)\s(?:[\w:., \t(]|(?<=,)\r?\n)*$")
@@ -1058,6 +1069,14 @@ def prepare(
     return source
 
 
+def _is_relevant(text: str, language: Language) -> bool:
+    if language.relevant_words:
+        lowered = text.lower()
+        if not any(word in lowered for word in language.relevant_words):
+            return False
+    return language.relevant is not None and language.relevant.search(text) is not None
+
+
 def scan_api_calls(
     text: str,
     language: Language,
@@ -1071,7 +1090,7 @@ def scan_api_calls(
     With a project, a use can also be in another of its files, and then has a `Place` for a line.
     `source` is the file as `prepare` read it, if it was read before.
     """
-    relevant = language.relevant is None or language.relevant.search(text) is not None
+    relevant = language.relevant is None or _is_relevant(text, language)
     lists = (
         bool(language.family)
         and any(part in text for part in _LISTED)
@@ -1109,6 +1128,8 @@ def scan_api_calls(
                 parts[-1] in ("equals", "equalsIgnoreCase")
                 or open_paren is None
                 and _only_compared(source, starts[0], end)
+                or language.family == "go"
+                and _is_own_or_asked(source, parts, starts[0], end)
             )
             if asked or _defines(call):
                 break
@@ -1138,6 +1159,7 @@ _LIST_OPENS_RE = re.compile(
 )
 
 
+_ALG_KEY_RE = re.compile(r"(?:\b(?:[Aa]lg|\w*Algorithm)|\"alg\")\s*:\s*$")
 _ASKS_BEFORE_RE = re.compile(r"\b\w*(?:[Cc]ontains|[Ii]ncludes|[Ii]n[Aa]rray)\w*\(\s*(?:[\w.\[\]<>]{0,40}\s*)?$")
 _ASKS_AFTER_RE = re.compile(r"\s*(?:as\s+const\s*)?\)?\s*\.\s*(?:includes|contains|indexOf|has|some|find)\b")
 
@@ -1178,6 +1200,12 @@ def _name_lists(source: Source) -> Iterable[tuple[int, Hit, str]]:
         after = source.bare[end : end + 60].lstrip()[:1]
         follows = index > 0 and source.bare[names[index - 1].end() : start].strip() == ","
         leads = index + 1 < len(names) and source.bare[end : names[index + 1].start()].strip() == ","
+        # Go: `jws.Header{Algorithm: "RS256"}` and `"alg": "RS256"`.
+        named = literal["jose"] and source.language.family == "go" and _ALG_KEY_RE.search(source.code[max(0, start - 60) : start])
+        if named and not _only_compared(source, start, end):
+            for primitive in parse_jose(literal.group()[1:-1]):
+                yield source.line_of(start), Hit(primitive, "named as the algorithm"), literal.group()[1:-1]
+            continue
         if not (follows or _LIST_OPENS_RE.search(before)) or not (
             leads or after in ("]", "}", ")") or after == "," and follows
         ):
