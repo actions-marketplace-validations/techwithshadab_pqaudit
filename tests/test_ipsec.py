@@ -78,6 +78,10 @@ def test_names_that_say_nothing_about_quantum_attacks(name):
     assert not proposal.groups and not proposal.macs and proposal.mlkem is None
 
 
+MANY = "".join(f"conn c{i}\n\talso=big\n\tauto=add\n" for i in range(4_000))
+SWAN = "connections {\nproposals = x\n"
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -89,6 +93,14 @@ def test_names_that_say_nothing_about_quantum_attacks(name):
         "conn a\n\tleft=1\n" + "".join(f"conn a{i}\n\talso=a{i + 1}\n\tauto=add\n" for i in range(8_000)),
         "conn a\n\tleft=1\n\tike=" + "aes256," * 40_000,
         "conn a\n\tleft=1\n\talso=" + "a," * 100_000,
+        # Many connections that take their settings from one big section.
+        "conn big\n\talso=" + "b," * 50_000 + "\n" + MANY,
+        "conn big\n" + "".join(f"\tk{i}=x\n" for i in range(4_000)) + MANY,
+        "conn big\n\tike=" + "aes256," * 14_000 + "\n" + MANY,
+        "conn big\n\tauthby=" + "rsasig," * 14_000 + "\n" + MANY,
+        SWAN + "z : " + "big," * 25_000 + " { }\n" + "a : z { }\n" * 4_000 + "}",
+        "big {\n" + "".join(f"k{i} = x\n" for i in range(4_000)) + "}\n" + SWAN + "a : big { }\n" * 4_000 + "}",
+        "big {\nchildren {\n" + "k { esp_proposals = aes256 }\n" * 3_000 + "}\n}\n" + SWAN + "a : big { }\n" * 4_000 + "}",
     ],
     ids=[
         "one-long-proposal",
@@ -99,10 +111,25 @@ def test_names_that_say_nothing_about_quantum_attacks(name):
         "also",
         "many-proposals",
         "also-itself",
+        "shared-also",
+        "shared-names",
+        "shared-proposals",
+        "shared-signatures",
+        "shared-parents",
+        "shared-settings",
+        "shared-children",
     ],
 )
 def test_time_grows_with_the_file(text, tmp_path):
     (tmp_path / "vpn.conf").write_text(text)
     started = time.perf_counter()
     scan_path(tmp_path)
-    assert time.perf_counter() - started < 6
+    assert time.perf_counter() - started < 4
+
+
+def test_what_a_section_shares_is_still_read():
+    """The limits are for crafted files. A few names, repeated or unknown, change nothing."""
+    text = "conn base\n\tike=aes256-sha256-x25519\n\tauthby=rsasig\nconn a\n\talso=nope, base, base base\n\tauto=add\n"
+    text += "conn b\n\talso=a\n\tauto=add\n"
+    read = [(c.name, c.settings["ike"].value, len(c.auth)) for c in read_connections(text)]
+    assert read == [("a", "aes256-sha256-x25519", 1), ("b", "aes256-sha256-x25519", 1)]

@@ -11,6 +11,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from itertools import groupby
 import json
 from pathlib import Path
 import posixpath
@@ -29,6 +30,8 @@ _MAX_TEXT_BYTES = 2 * 1024 * 1024
 _MAX_LAYER_FILES = 500_000
 _MAX_LAYERS = 500  # Docker itself stops at 127
 _MAX_JSON_BYTES = 8 * 1024 * 1024
+_ENTRY_COST = 8 * 1024  # an empty file takes as long as this many bytes: two million of them reach the limit
+_MAX_DOCUMENTS = 200  # indexes and manifests, one per image and platform
 _MAX_IMAGE_BYTES = 16 * 1024 * 1024 * 1024  # unpacked: a layer of a few MB can hold a petabyte of zeros
 
 # The certificates of public authorities that every image trusts are not the image's own. Most
@@ -74,7 +77,7 @@ def _add_layer(stream: IO[bytes], files: dict[str, _Found], scan_member: MemberS
     with tarfile.open(fileobj=stream, mode="r|*") as layer:
         fresh: set[str] = set()
         for number, member in enumerate(layer):
-            left[0] -= member.size + 512
+            left[0] -= member.size + _ENTRY_COST
             if number >= _MAX_LAYER_FILES or left[0] < 0:
                 raise _TooLarge
             path = _clean(member.name)
@@ -192,11 +195,12 @@ def _images(archive: _Archive) -> Iterator[tuple[str, list[str]]]:
                     str(layer) for layer in entry["Layers"]
                 ]
         return
-    waiting: list[object] = [archive.json("index.json")]
+    # An index can list itself, or one image many times. Each is read once, when its turn comes.
+    waiting, known = ["index.json"], {"index.json"}
     looked = 0
-    while waiting and looked < 200:
+    while waiting and looked < _MAX_DOCUMENTS:
         looked += 1
-        document = waiting.pop(0)
+        document = archive.json(waiting.pop(0))
         if not isinstance(document, dict):
             continue
         if isinstance(document.get("layers"), list):
@@ -206,8 +210,10 @@ def _images(archive: _Archive) -> Iterator[tuple[str, list[str]]]:
             attests = (
                 isinstance(platform, dict) and platform.get("os") == "unknown"
             )  # signatures and build records
-            if _blob(descriptor) and not attests:
-                waiting.append(archive.json(_blob(descriptor)))
+            blob = _blob(descriptor)
+            if blob and blob not in known and not attests and len(known) < _MAX_DOCUMENTS:
+                known.add(blob)
+                waiting.append(blob)
 
 
 def _scan(archive: _Archive, location: str, scan_for: ScanFor) -> list[DiscoveryItem] | None:
@@ -218,10 +224,18 @@ def _scan(archive: _Archive, location: str, scan_for: ScanFor) -> list[Discovery
     items: list[DiscoveryItem] = []
     left = [_MAX_IMAGE_BYTES]
     for name, all_layers in images:
-        layers = all_layers[:_MAX_LAYERS]
+        # One layer twice in a row is the same as once. Docker does that with empty ones.
+        different = [layer for layer, _ in groupby(all_layers)]
+        layers = different[:_MAX_LAYERS]
         files: dict[str, _Found] = {}
         unread: list[str] = []
         where = location if len(images) == 1 else f"{location} [{name}]"
+        if len(different) > _MAX_LAYERS:
+            warnings.warn(
+                f"{where} has {len(different)} layers, and only the first {_MAX_LAYERS} were read",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         for layer in layers:
             with archive.open(layer) as stream:
                 try:

@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import sys
 import tarfile
+import time
 import warnings
 
 import pytest
@@ -233,6 +234,43 @@ def test_an_image_that_unpacks_without_end_is_stopped(
     )
     with pytest.warns(RuntimeWarning, match="more than pqaudit unpacks"):
         assert told(scan_path(image)) == [(LIB, "OpenSSL 3.0.13")]
+
+
+def test_an_index_that_lists_itself_is_read_once(tmp_path: Path) -> None:
+    """Reading it again for every entry took more memory than a computer has."""
+    listed = json.dumps({"manifests": [{"digest": "sha256:aa"}, {"digest": "sha256:image"}] * 4_000}).encode()
+    folder = tmp_path / "image"
+    for name, content in {**oci([layer({LIB: OLD})]), "index.json": listed, "blobs/sha256/aa": listed}.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(content)
+    started = time.perf_counter()
+    found = told(scan_path(folder))
+    assert time.perf_counter() - started < 4 and len(found) == 1
+
+
+def test_layers_past_the_limit_are_said_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("pqaudit.images._MAX_LAYERS", 2)
+    image = saved(tmp_path / "app.tar", ("app:1", [layer({f"etc/{i}": b"x"}) for i in range(3)]))
+    with pytest.warns(RuntimeWarning, match="has 3 layers, and only the first 2 were read"):
+        scan_path(image)
+
+
+def test_one_layer_listed_many_times(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """In a row it counts once. Between others it costs what it takes to read, however little it holds."""
+    monkeypatch.setattr("pqaudit.images._MAX_IMAGE_BYTES", 100_000_000)
+    empty, other = layer({f"etc/{i}": b"" for i in range(1_000)}), layer({LIB: OLD})
+    path = tmp_path / "image.tar"
+    for names, warned in ((["a"] * 500 + ["b"], False), (["b"] + ["a", "c"] * 200, True)):
+        with tarfile.open(path, "w") as tar:
+            for name, content in (("a", empty), ("b", other), ("c", empty)):
+                add(tar, name, content)
+            add(tar, "manifest.json", json.dumps([{"Layers": names}]).encode())
+        started = time.perf_counter()
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            found = told(scan_path(path))
+        assert time.perf_counter() - started < 4 and len(found) == 1
+        assert any("more than pqaudit unpacks" in str(w.message) for w in said) == warned
 
 
 @pytest.mark.parametrize(

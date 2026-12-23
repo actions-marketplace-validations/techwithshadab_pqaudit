@@ -15,8 +15,10 @@ Secrets are never read: only the settings named in this file are looked at.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
+from functools import lru_cache
+from itertools import islice
 import re
 
 from .inventory import BEHIND_HYBRID_NOTE, PPK_NOTE, DiscoveryItem, make_discovery
@@ -43,6 +45,26 @@ def is_ipsec(text: str) -> str | None:
 class Setting:
     value: str
     line: int
+
+
+# The settings this file looks at. Many connections can take theirs from one section, so whatever a
+# section keeps is multiplied: names outside this list, long values and long lists are left out.
+_KEYS = frozenset(
+    "version proposals ppk ppk_required esp_proposals auth "
+    "keyexchange ikev2 ike esp phase2alg authby leftauth rightauth auto type".split()
+)
+_MAX_VALUE = 4_000  # characters, for the 50 proposals that are read
+_MAX_SOURCES = 20
+_MAX_CHILDREN = 1_000
+
+
+def _kept(value: str, line: int) -> Setting:
+    return Setting(value.strip()[:_MAX_VALUE].strip('"'), line)
+
+
+def _nearest(names: Iterable[str], known: Collection[str]) -> list[str]:
+    """The first sections a list names, each once. No more than these can be followed."""
+    return list(islice(dict.fromkeys(name for name in names if name in known), _MAX_SOURCES))
 
 
 @dataclass
@@ -159,6 +181,7 @@ def _group(name: str) -> str | None:
     return None
 
 
+@lru_cache(maxsize=512)
 def read_proposal(text: str) -> Proposal:
     """Read `aes256-sha256-x25519-ke1_mlkem768` or `aes_gcm256-sha2;dh31;addke1=ml_kem_768`."""
     found = Proposal()
@@ -226,7 +249,8 @@ def _read_sections(text: str) -> _Section:
             line += opening[0].count("\n")
             at = opening.end()
         elif pair := _PAIR_RE.match(text, at):
-            around[-1].settings[pair[1].lower()] = Setting(pair[2].strip().strip('"'), line)
+            if pair[1].lower() in _KEYS:
+                around[-1].settings[pair[1].lower()] = _kept(pair[2], line)
             line += pair[0].count("\n")
             at = pair.end()
         else:
@@ -242,21 +266,32 @@ def _line_end(text: str, at: int) -> int:
 def _swanctl_connections(text: str) -> Iterator[Connection]:
     top = _read_sections(text)
     named: dict[str, _Section] = {}
+    every: list[_Section] = []
     stack = [top]
     while stack:
         section = stack.pop()
         named.setdefault(section.name, section)
+        every.append(section)
         stack += section.inside
+    for section in every:
+        section.parents = _nearest(section.parents, named)
 
     def lineage(section: _Section) -> list[_Section]:
         """A section and the ones it takes settings from, nearest first."""
         found, waiting = [section], list(section.parents)
-        while waiting and len(found) < 20:
-            parent = named.get(waiting.pop(0))
-            if parent is not None and parent not in found:
+        while waiting and len(found) < _MAX_SOURCES:
+            parent = named[waiting.pop(0)]
+            if not any(parent is one for one in found):
                 found.append(parent)
                 waiting += parent.parents
         return found
+
+    merged: dict[int, dict[str, Setting]] = {}
+
+    def child_settings(child: _Section) -> dict[str, Setting]:
+        if id(child) not in merged:
+            merged[id(child)] = {k: v for s in reversed(lineage(child)) for k, v in s.settings.items()}
+        return merged[id(child)]
 
     # A template at the top level is no connection of its own.
     for group in (s for s in top.inside if s.name == "connections"):
@@ -268,9 +303,8 @@ def _swanctl_connections(text: str) -> Iterator[Connection]:
                     connection.settings.setdefault(key, setting)
                 for inner in source.inside:
                     if inner.name == "children":
-                        connection.children += [
-                            {k: v for s in reversed(lineage(child)) for k, v in s.settings.items()} for child in inner.inside
-                        ]
+                        room = _MAX_CHILDREN - len(connection.children)
+                        connection.children += [child_settings(child) for child in inner.inside[:room]]
                     elif inner.name.startswith(("local", "remote")) and "auth" in inner.settings:
                         connection.auth.append(inner.settings["auth"])
             yield connection
@@ -294,24 +328,25 @@ def _ipsec_connections(text: str) -> Iterator[Connection]:
             key = key.strip().lower()
             if key == "also":
                 current[2].extend(re.split(r"[\s,]+", value.strip()))
-            else:
-                current[1][key] = Setting(value.strip().strip('"'), number)
+            elif key in _KEYS:
+                current[1][key] = _kept(value, number)
 
     used = {name for _, _, also in sections.values() for name in also}
+    follows = {name: _nearest(also, sections) for name, (_, _, also) in sections.items()}
     for name, (number, settings, _) in sections.items():
         # The defaults count by themselves only when the connections are in other files.
         if name == "%default" and (len(sections) > 1 or not settings.keys() & {"ike", "esp", "phase2alg"}):
             continue
         merged = dict(settings)
         waiting, seen = [name], set()
-        while waiting and len(seen) < 20:
+        while waiting and len(seen) < _MAX_SOURCES:
             source = waiting.pop(0)
-            if source in seen or source not in sections:
+            if source in seen:
                 continue
             seen.add(source)
             for key, setting in sections[source][1].items():
                 merged.setdefault(key, setting)
-            waiting += sections[source][2]
+            waiting += follows[source]
         if name in used and "auto" not in settings:
             continue  # a part of other connections; what it says shows up in those
         for key, setting in sections.get("%default", (0, {}, []))[1].items():
@@ -367,6 +402,7 @@ def parse_ipsec_config(text: str, location: str) -> list[DiscoveryItem]:
                 )
             )  # fmt: skip
 
+    read: set[int] = set()  # settings whose ciphers and signatures are listed, since connections share them
     for connection in read_connections(text):
         who = f"IPsec connection `{connection.name[:80]}`"
         named = connection.get("proposals", "ike")
@@ -385,12 +421,18 @@ def parse_ipsec_config(text: str, location: str) -> list[DiscoveryItem]:
             _key_exchange(add, connection, who, named, proposals, ppk, offers_default)
 
         for source, what in ((named, "IKE"), *((child.get("esp_proposals"), "ESP") for child in connection.children)):
-            for proposal in (read_proposal(p) for p in source.value.split(",")[:50]) if source else ():
+            if source is None or id(source) in read:
+                continue
+            read.add(id(source))
+            for proposal in (read_proposal(p) for p in source.value.split(",")[:50]):
                 for primitive, written in proposal.ciphers:
                     add(source.line, primitive, f"{who}: {what} cipher `{written}`")
                 for primitive, written in proposal.macs:
                     add(source.line, primitive, f"{who}: {what} integrity `{written}`")
         for auth in connection.auth:
+            if id(auth) in read:
+                continue
+            read.add(id(auth))
             for word in re.split(r"[\s,]+", auth.value.lower()):
                 for pattern, primitive, label in _SIGNATURES:
                     if pattern.fullmatch(word):
