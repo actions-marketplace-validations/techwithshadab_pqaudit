@@ -13,6 +13,7 @@ from typing import Any, Sequence
 from . import __version__
 from .aiscan import extract_mcp_remote_hosts
 from .awsinventory import AwsInventoryError, collect_aws_inventory
+from .cloudinventory import CloudInventoryError, collect_azure_inventory, collect_gcp_inventory
 from .aggregate import (
     aggregate_report_files,
     portfolio_exceeds_fail_threshold,
@@ -423,6 +424,14 @@ def _run_audit(args: argparse.Namespace) -> int:
         except AwsInventoryError as exc:
             print(f"audit: AWS inventory failed: {exc}", file=sys.stderr)
             return 2
+    try:
+        for project in args.gcp_project or ():
+            discoveries.extend(collect_gcp_inventory(project, location=args.gcp_location))
+        for vault in args.azure_vault or ():
+            discoveries.extend(collect_azure_inventory(vault))
+    except CloudInventoryError as exc:
+        print(f"audit: cloud inventory failed: {exc}", file=sys.stderr)
+        return 2
 
     resolver = (
         (lambda loc: cfg.resolve_data_lifetime(loc, default_override=data_lifetime))
@@ -1109,6 +1118,31 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         choices=("kms", "acm"),
         help="Limit --aws-region to one service. Repeatable. Default: both.",
+    )
+    a.add_argument(
+        "--gcp-project",
+        action="append",
+        metavar="PROJECT",
+        help=(
+            "EXPERIMENTAL: inventory the Cloud KMS keys of this Google Cloud project, read-only. Repeatable. "
+            "The access token comes from CLOUDSDK_AUTH_ACCESS_TOKEN or GOOGLE_OAUTH_ACCESS_TOKEN, "
+            "for example from `gcloud auth print-access-token`."
+        ),
+    )
+    a.add_argument(
+        "--gcp-location",
+        metavar="LOCATION",
+        help="Limit --gcp-project to one location, such as europe-west1. Default: every location.",
+    )
+    a.add_argument(
+        "--azure-vault",
+        action="append",
+        metavar="VAULT",
+        help=(
+            "EXPERIMENTAL: inventory the keys and certificates of this Azure Key Vault or Managed HSM, by name or "
+            "address, read-only. Repeatable. The access token comes from AZURE_ACCESS_TOKEN, for example from "
+            "`az account get-access-token --resource https://vault.azure.net --query accessToken -o tsv`."
+        ),
     )
     a.add_argument(
         "--require-pq-kex",

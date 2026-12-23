@@ -23,6 +23,7 @@ from typing import Any, Callable, Protocol
 
 from .awssig import AwsCredentials, sign_request
 from .inventory import DiscoveryItem, make_discovery
+from .kmsnames import read_key_name
 
 __all__ = [
     "Transport",
@@ -103,33 +104,6 @@ def _call(
         raise AwsInventoryError(f"{target} returned a malformed response: {exc}") from exc
 
 
-# AWS algorithm identifiers mapped to the primitives pqaudit classifies.
-_KEY_SPECS: dict[str, tuple[str, str]] = {
-    "RSA_2048": ("rsa", "RSA-2048"),
-    "RSA_3072": ("rsa", "RSA-3072"),
-    "RSA_4096": ("rsa", "RSA-4096"),
-    "ECC_NIST_P256": ("ecdsa", "NIST P-256"),
-    "ECC_NIST_P384": ("ecdsa", "NIST P-384"),
-    "ECC_NIST_P521": ("ecdsa", "NIST P-521"),
-    "ECC_SECG_P256K1": ("secp256k1", "secp256k1"),
-    "SYMMETRIC_DEFAULT": ("aes-256", "AES-256-GCM"),
-    "HMAC_224": ("hmac", "HMAC-SHA224"),
-    "HMAC_256": ("hmac", "HMAC-SHA256"),
-    "HMAC_384": ("sha-384", "HMAC-SHA384"),
-    "HMAC_512": ("sha-512", "HMAC-SHA512"),
-    "SM2": ("ecdsa", "SM2"),
-}
-
-_ACM_KEY_ALGORITHMS: dict[str, tuple[str, str]] = {
-    "RSA_1024": ("rsa", "RSA-1024"),
-    "RSA_2048": ("rsa", "RSA-2048"),
-    "RSA_3072": ("rsa", "RSA-3072"),
-    "RSA_4096": ("rsa", "RSA-4096"),
-    "EC_prime256v1": ("ecdsa", "NIST P-256"),
-    "EC_secp384r1": ("ecdsa", "NIST P-384"),
-    "EC_secp521r1": ("ecdsa", "NIST P-521"),
-}
-
 _WEAK_SIGNATURE_ALGORITHMS = {
     "SHA1WITHRSA": "sha-1",
     "SHA1WITHECDSA": "sha-1",
@@ -174,7 +148,7 @@ def _inventory_kms(
             if meta.get("KeyManager") == "AWS":
                 continue  # AWS-managed keys are not the customer's to rotate
             spec = meta.get("KeySpec") or meta.get("CustomerMasterKeySpec") or "SYMMETRIC_DEFAULT"
-            primitive, label = _KEY_SPECS.get(spec, ("unknown", spec))
+            primitive, label = read_key_name(spec) or ("unknown", spec)
             usage = meta.get("KeyUsage", "ENCRYPT_DECRYPT")
             items.append(
                 make_discovery(
@@ -216,7 +190,8 @@ def _inventory_acm(
             cert = described.get("Certificate") or {}
             domain = cert.get("DomainName", "unknown")
             algorithm = cert.get("KeyAlgorithm", "")
-            primitive, label = _ACM_KEY_ALGORITHMS.get(algorithm, ("unknown", algorithm or "unknown"))
+            # The API definition says `RSA_2048`, and the example answer in its documentation `RSA-2048`.
+            primitive, label = read_key_name(algorithm.replace("-", "_")) or ("unknown", algorithm or "unknown")
             in_use = bool(cert.get("InUseBy"))
             items.append(
                 make_discovery(
