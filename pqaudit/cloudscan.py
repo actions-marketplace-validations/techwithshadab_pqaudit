@@ -29,7 +29,7 @@ _CFN_MARKERS = (
 )
 
 _K8S_CERT_MANAGER_RE = re.compile(
-    r"(?m)^\s*apiVersion:\s*cert-manager\.io/",
+    r"(?m)^[^\S\n]*apiVersion:\s*cert-manager\.io/",
     re.IGNORECASE,
 )
 
@@ -49,32 +49,33 @@ _KEYSPEC_MAP: dict[str, tuple[str, str]] = {
 }
 
 
-def _extract_brace_block(text: str, open_brace_idx: int) -> tuple[str, int]:
-    """Extract balanced {...} block starting at open_brace_idx."""
-    depth = 0
-    for idx in range(open_brace_idx, len(text)):
-        ch = text[idx]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return (text[open_brace_idx + 1 : idx], idx)
-    return (text[open_brace_idx + 1 :], len(text))
-
-
-def _line_of_offset(text: str, offset: int) -> int:
-    return text.count("\n", 0, offset) + 1
+def _brace_pairs(text: str) -> dict[int, int]:
+    """Map every `{` that is closed to the position of its `}`, in one pass."""
+    pairs: dict[int, int] = {}
+    stack: list[int] = []
+    for match in re.finditer(r"[{}]", text):
+        if match.group() == "{":
+            stack.append(match.start())
+        elif stack:
+            pairs[stack.pop()] = match.start()
+    return pairs
 
 
 def _scan_terraform_cloud(text: str, location: str) -> list[DiscoveryItem]:
     items: list[DiscoveryItem] = []
+    resources = list(_TF_RESOURCE_RE.finditer(text))
+    pairs = _brace_pairs(text) if resources else {}
+    line_no, counted = 1, 0
 
-    for match in _TF_RESOURCE_RE.finditer(text):
+    for index, match in enumerate(resources):
         res_type = match.group(1).lower()
         res_name = match.group(2)
-        block, _ = _extract_brace_block(text, match.end() - 1)
-        line_no = _line_of_offset(text, match.start())
+        # Resources do not nest, so a block ends at its own brace or, in a broken file,
+        # where the next resource starts. Each character is then read only once.
+        following = resources[index + 1].start() if index + 1 < len(resources) else len(text)
+        block = text[match.end() : min(pairs.get(match.end() - 1, following), following)]
+        line_no += text.count("\n", counted, match.start())
+        counted = match.start()
         loc = f"{location}:{line_no} ({res_type}.{res_name})"
 
         if res_type == "aws_kms_key":
@@ -258,7 +259,7 @@ def _scan_cloudformation(text: str, location: str, suffix: str) -> list[Discover
     if suffix == ".json":
         try:
             data = json.loads(text)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             return []
         resources = data.get("Resources") if isinstance(data, dict) else None
         if not isinstance(resources, dict):
@@ -355,17 +356,17 @@ def _scan_k8s_cert_manager(text: str, location: str) -> list[DiscoveryItem]:
         return []
 
     items: list[DiscoveryItem] = []
-    docs = re.split(r"(?m)^---\s*$", text)
+    docs = re.split(r"(?m)^---[^\S\n]*$", text)
     line_offset = 0
     for doc in docs:
-        kind_m = re.search(r"(?m)^\s*kind:\s*(\S+)", doc)
-        name_m = re.search(r"(?m)^\s*name:\s*['\"]?([^'\"\s#]+)['\"]?", doc)
+        kind_m = re.search(r"(?m)^[^\S\n]*kind:\s*(\S+)", doc)
+        name_m = re.search(r"(?m)^[^\S\n]*name:\s*['\"]?([^'\"\s#]+)['\"]?", doc)
         kind = kind_m.group(1) if kind_m else ""
         res_name = name_m.group(1) if name_m else "unnamed"
         if kind == "Certificate":
-            alg_m = re.search(r"(?m)^\s*algorithm:\s*['\"]?([A-Za-z0-9_-]+)['\"]?", doc)
-            size_m = re.search(r"(?m)^\s*size:\s*(\d+)", doc)
-            dur_m = re.search(r"(?m)^\s*duration:\s*['\"]?(\d+)h['\"]?", doc)
+            alg_m = re.search(r"(?m)^[^\S\n]*algorithm:\s*['\"]?([A-Za-z0-9_-]+)['\"]?", doc)
+            size_m = re.search(r"(?m)^[^\S\n]*size:\s*(\d+)", doc)
+            dur_m = re.search(r"(?m)^[^\S\n]*duration:\s*['\"]?(\d+)h['\"]?", doc)
             alg = (alg_m.group(1) if alg_m else "RSA").upper()
             size = int(size_m.group(1)) if size_m else None
             dur_hours = int(dur_m.group(1)) if dur_m else None
@@ -379,7 +380,8 @@ def _scan_k8s_cert_manager(text: str, location: str) -> list[DiscoveryItem]:
             if dur_hours is not None and dur_hours > 8760:
                 notes.append(f"long-lived duration {dur_hours}h (>365d; reduces crypto-agility)")
             note_str = f" ({'; '.join(notes)})" if notes else ""
-            loc_line = line_offset + (alg_m.start() and doc.count("\n", 0, alg_m.start()) + 1 if alg_m else 1)
+            anchor = alg_m or kind_m
+            loc_line = line_offset + 1 + (doc.count("\n", 0, anchor.start()) if anchor else 0)
             items.append(
                 make_discovery(
                     source="k8s_pki",
@@ -390,7 +392,8 @@ def _scan_k8s_cert_manager(text: str, location: str) -> list[DiscoveryItem]:
                     confidence="high",
                 )
             )
-        line_offset += doc.count("\n") + 1
+        # The newline that ends the `---` line is still there, at the start of the next document.
+        line_offset += doc.count("\n")
 
     return items
 

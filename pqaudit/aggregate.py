@@ -404,7 +404,7 @@ def aggregate_report_files(
     for fp in expanded:
         try:
             data = json.loads(fp.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, RecursionError) as exc:
             raise ValueError(f"Invalid JSON in {fp}: {exc}") from exc
         if not isinstance(data, dict):
             raise ValueError(f"Expected JSON object in {fp}")

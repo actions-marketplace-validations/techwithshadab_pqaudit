@@ -4,6 +4,11 @@ Includes a raw TLS 1.3 ClientHello wire prober offering hybrid ML-KEM groups
 (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, X25519Kyber768Draft00)
 so hybrid PQC readiness and middlebox intolerance can be detected accurately
 even when the local host's OpenSSL is older than 3.5.
+
+The raw probe runs first and owns the key exchange verdict. Python's own TLS
+library only adds what the raw probe cannot see: the certificate, and whether
+this machine trusts it. A certificate this machine does not trust, or a group
+the local library has never heard of, therefore never hides the key exchange.
 """
 
 from __future__ import annotations
@@ -12,13 +17,14 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import ipaddress
 import os
-import socket
 import ssl
 import struct
 from typing import Any
 
+from .classify import pq_group_primitive
 from .filescan import parse_x509_metadata
-from .inventory import DiscoveryItem, make_discovery
+from .inventory import PREFERS_CLASSICAL_NOTE, DiscoveryItem, make_discovery
+from .netutil import DeadlineSocket, open_socket as _open_socket
 
 
 _HYBRID_PQC_GROUP_MARKERS: tuple[str, ...] = (
@@ -46,10 +52,31 @@ TLS_NAMED_GROUPS: dict[int, str] = {
     0x0102: "ffdhe4096",
 }
 
-# RFC 8446 Section 4.1.3 HelloRetryRequest sentinel random
-_HRR_RANDOM = bytes.fromhex(
-    "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c"
-)
+# Key exchange verdicts, from the point of view of a client that offers hybrid
+# groups first and classical groups as a fallback, which is what browsers send.
+PQ_STATUS_NEGOTIATED = "negotiated"
+PQ_STATUS_SUPPORTED_NOT_PREFERRED = "supported_not_preferred"
+PQ_STATUS_NOT_FOUND = "not_found"
+PQ_STATUS_BLOCKED = "blocked"
+PQ_STATUS_UNKNOWN = "unknown"
+
+# Everything post-quantum this module can name, most widely deployed first. Used
+# to ask a server that picked a classical group whether it supports a hybrid one.
+# 0x6399 is left out: a server that only speaks the withdrawn Kyber draft does
+# not support ML-KEM.
+_PQ_ONLY_GROUPS: tuple[int, ...] = (0x11EC, 0x11EB, 0x11ED, 0x0202, 0x0201, 0x0200)
+_DEFAULT_GROUPS: tuple[int, ...] = (0x11EC, 0x11EB, 0x11ED, 0x6399, 0x001D, 0x0017, 0x0018)
+_CLASSICAL_GROUPS: tuple[int, ...] = (0x001D, 0x0017, 0x0018)
+
+_TLS13_CIPHER_SUITES: dict[int, tuple[str, int]] = {
+    0x1301: ("TLS_AES_128_GCM_SHA256", 128),
+    0x1302: ("TLS_AES_256_GCM_SHA384", 256),
+    0x1303: ("TLS_CHACHA20_POLY1305_SHA256", 256),
+    0x1304: ("TLS_AES_128_CCM_SHA256", 128),
+    0x1305: ("TLS_AES_128_CCM_8_SHA256", 128),
+}
+
+_ALERT_PROTOCOL_VERSION = 70
 
 _SCHEME_DEFAULTS: dict[str, tuple[int, str | None]] = {
     "https": (443, None),
@@ -99,6 +126,27 @@ class TLSProbeResult:
     hybrid_pqc_supported: bool | None = None
     middlebox_intolerance: bool = False
     server_hint: str | None = None
+    pq_status: str | None = None
+    pq_group_supported: str | None = None
+    cert_trusted: bool | None = None
+    cert_trust_error: str | None = None
+
+    @property
+    def pq_kex_negotiated(self) -> bool:
+        """True when a client offering both hybrid and classical groups gets a post-quantum one.
+
+        Stricter than ``hybrid_pqc_supported``: a server that can do hybrid but
+        picks a classical group anyway leaves today's traffic open to
+        harvest-now-decrypt-later, so gates and policies ask this question.
+        """
+        if self.pq_status is not None:
+            return self.pq_status == PQ_STATUS_NEGOTIATED
+        return self.hybrid_pqc_supported is True or is_hybrid_pqc_group(self.negotiated_group)
+
+    @property
+    def mlkem_kex_negotiated(self) -> bool:
+        """True when the negotiated group uses FIPS 203 ML-KEM, not the withdrawn Kyber draft."""
+        return self.pq_kex_negotiated and "kyber" not in (self.negotiated_group or "").lower()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -110,6 +158,8 @@ class TLSProbeResult:
             "cipher_bits": self.cipher_bits,
             "negotiated_group": self.negotiated_group,
             "hybrid_pqc_supported": self.hybrid_pqc_supported,
+            "pq_status": self.pq_status,
+            "pq_group_supported": self.pq_group_supported,
             "middlebox_intolerance": self.middlebox_intolerance,
             "server_hint": self.server_hint,
             "cert_subject": self.cert_subject,
@@ -120,6 +170,8 @@ class TLSProbeResult:
             "cert_key_algorithm": self.cert_key_algorithm,
             "cert_key_bits": self.cert_key_bits,
             "cert_sig_hash": self.cert_sig_hash,
+            "cert_trusted": self.cert_trusted,
+            "cert_trust_error": self.cert_trust_error,
             "error": self.error,
         }
 
@@ -179,6 +231,8 @@ def _is_ip_literal(host: str) -> bool:
 def build_tls13_client_hello(
     host: str,
     offer_hybrid_pqc: bool = True,
+    *,
+    pq_only: bool = False,
 ) -> bytes:
     """Build a spec-compliant RFC 8446 TLS 1.3 ClientHello record.
 
@@ -186,6 +240,10 @@ def build_tls13_client_hello(
     SecP256r1MLKEM768 (0x11eb), SecP384r1MLKEM1024 (0x11ed), and
     X25519Kyber768Draft00 (0x6399) with a FIPS 203 modulus-valid 1216-byte
     X25519MLKEM768 key_share alongside an X25519 fallback key_share.
+
+    With pq_only, no classical group is offered at all, so any group the server
+    selects proves post-quantum support. A HelloRetryRequest naming one of the
+    groups sent without a key_share is proof too.
     """
     client_random = os.urandom(32)
     session_id = os.urandom(32)
@@ -219,10 +277,12 @@ def build_tls13_client_hello(
     extensions.append(struct.pack("!HH", 0x000D, len(sig_body)) + sig_body)
 
     # 4. supported_groups (0x000a)
-    if offer_hybrid_pqc:
-        groups = (0x11EC, 0x11EB, 0x11ED, 0x6399, 0x001D, 0x0017, 0x0018)
+    if pq_only:
+        groups = _PQ_ONLY_GROUPS
+    elif offer_hybrid_pqc:
+        groups = _DEFAULT_GROUPS
     else:
-        groups = (0x001D, 0x0017, 0x0018)
+        groups = _CLASSICAL_GROUPS
     groups_raw = struct.pack(f"!{len(groups)}H", *groups)
     groups_body = struct.pack("!H", len(groups_raw)) + groups_raw
     extensions.append(struct.pack("!HH", 0x000A, len(groups_body)) + groups_body)
@@ -231,12 +291,13 @@ def build_tls13_client_hello(
     # X25519 basepoint (32 bytes, RFC 7748)
     x25519_pub = b"\x09" + b"\x00" * 31
     shares: list[bytes] = []
-    if offer_hybrid_pqc:
+    if offer_hybrid_pqc or pq_only:
         # X25519MLKEM768 = ML-KEM-768 ek (1152 zero bytes < q=3329 + 32-byte rho) || X25519 pub (32B)
         mlkem768_ek = (b"\x00" * 1152) + os.urandom(32)
         hybrid_share = mlkem768_ek + x25519_pub
         shares.append(struct.pack("!HH", 0x11EC, len(hybrid_share)) + hybrid_share)
-    shares.append(struct.pack("!HH", 0x001D, len(x25519_pub)) + x25519_pub)
+    if not pq_only:
+        shares.append(struct.pack("!HH", 0x001D, len(x25519_pub)) + x25519_pub)
     shares_raw = b"".join(shares)
     ks_body = struct.pack("!H", len(shares_raw)) + shares_raw
     extensions.append(struct.pack("!HH", 0x0033, len(ks_body)) + ks_body)
@@ -261,62 +322,77 @@ def build_tls13_client_hello(
     return record
 
 
+@dataclass(frozen=True)
+class _HelloReply:
+    """What came back after one raw ClientHello."""
+
+    outcome: str  # selected | alert | silent | unreachable | unrecognised
+    group: str | None = None
+    cipher_id: int | None = None
+    tls13: bool = False
+    alert: int | None = None
+    error: str | None = None
+
+
+def _parse_hello_reply(data: bytes) -> _HelloReply:
+    """Parse the first TLS record a server sends in answer to a ClientHello."""
+    if len(data) < 5:
+        return _HelloReply("unrecognised")
+    content_type = data[0]
+    rec_len = struct.unpack("!H", data[3:5])[0]
+    payload = data[5 : 5 + rec_len]
+    if content_type == 0x15:  # TLS Alert record
+        return _HelloReply("alert", alert=payload[1] if len(payload) >= 2 else None)
+    if content_type != 0x16:  # Not a Handshake record
+        return _HelloReply("unrecognised")
+    if len(payload) < 4 or payload[0] != 0x02:  # ServerHello
+        return _HelloReply("unrecognised")
+
+    hs_len = int.from_bytes(payload[1:4], "big")
+    sh = payload[4 : 4 + hs_len]
+    if len(sh) < 38:
+        return _HelloReply("unrecognised")
+
+    pos = 2 + 32  # legacy_version + random (a HelloRetryRequest differs only in the random)
+    sid_len = sh[pos]
+    pos += 1 + sid_len
+    if pos + 3 > len(sh):
+        return _HelloReply("unrecognised")
+    cipher_id = struct.unpack("!H", sh[pos : pos + 2])[0]
+    pos += 3  # cipher_suite (2) + compression_method (1)
+
+    group: str | None = None
+    tls13 = False
+    if pos + 2 <= len(sh):
+        ext_total = struct.unpack("!H", sh[pos : pos + 2])[0]
+        pos += 2
+        ext_end = min(pos + ext_total, len(sh))
+        while pos + 4 <= ext_end:
+            ext_type, ext_len = struct.unpack("!HH", sh[pos : pos + 4])
+            pos += 4
+            ext_data = sh[pos : pos + ext_len]
+            pos += ext_len
+            if ext_type == 0x0033 and len(ext_data) >= 2:  # key_share
+                # In both ServerHello and HelloRetryRequest, the first 2 bytes are NamedGroup
+                group_id = struct.unpack("!H", ext_data[:2])[0]
+                group = TLS_NAMED_GROUPS.get(group_id, f"0x{group_id:04x}")
+            elif ext_type == 0x002B and ext_data[:2] == b"\x03\x04":  # supported_versions
+                tls13 = True
+    # A server older than TLS 1.3 ignores supported_versions and answers with a
+    # TLS 1.2 ServerHello carrying no key_share. That is an answer, not silence.
+    return _HelloReply("selected", group=group, cipher_id=cipher_id, tls13=tls13 or group is not None)
+
+
 def parse_tls_server_hello(data: bytes) -> tuple[str | None, bool]:
     """Parse raw TLS record bytes and return (selected_group_name, is_alert).
 
     Handles both normal TLS 1.3 ServerHello and HelloRetryRequest messages.
     """
-    if len(data) < 5:
-        return (None, False)
-    content_type = data[0]
-    if content_type == 0x15:  # TLS Alert record
-        return (None, True)
-    if content_type != 0x16:  # Not a Handshake record
-        return (None, False)
-
-    rec_len = struct.unpack("!H", data[3:5])[0]
-    payload = data[5 : 5 + rec_len]
-    if len(payload) < 4 or payload[0] != 0x02:  # ServerHello
-        return (None, False)
-
-    hs_len = int.from_bytes(payload[1:4], "big")
-    sh = payload[4 : 4 + hs_len]
-    if len(sh) < 38:
-        return (None, False)
-
-    pos = 2  # legacy_version
-    server_random = sh[pos : pos + 32]
-    is_hrr = server_random == _HRR_RANDOM
-    pos += 32
-
-    if pos >= len(sh):
-        return (None, False)
-    sid_len = sh[pos]
-    pos += 1 + sid_len
-    pos += 3  # cipher_suite (2) + compression_method (1)
-
-    if pos + 2 > len(sh):
-        return (None, False)
-    ext_total = struct.unpack("!H", sh[pos : pos + 2])[0]
-    pos += 2
-    ext_end = min(pos + ext_total, len(sh))
-
-    while pos + 4 <= ext_end:
-        ext_type, ext_len = struct.unpack("!HH", sh[pos : pos + 4])
-        pos += 4
-        ext_data = sh[pos : pos + ext_len]
-        pos += ext_len
-        if ext_type == 0x0033 and len(ext_data) >= 2:  # key_share
-            # In both ServerHello and HelloRetryRequest, the first 2 bytes are NamedGroup
-            group_id = struct.unpack("!H", ext_data[:2])[0]
-            group_name = TLS_NAMED_GROUPS.get(group_id, f"0x{group_id:04x}")
-            _ = is_hrr
-            return (group_name, False)
-
-    return (None, False)
+    reply = _parse_hello_reply(data)
+    return (reply.group, reply.outcome == "alert")
 
 
-def _read_line(sock: socket.socket) -> str:
+def _read_line(sock: DeadlineSocket) -> str:
     chunks: list[bytes] = []
     while True:
         ch = sock.recv(1)
@@ -330,7 +406,7 @@ def _read_line(sock: socket.socket) -> str:
     return b"".join(chunks).decode("latin1", errors="replace").strip()
 
 
-def _negotiate_starttls(sock: socket.socket, mode: str, host: str) -> None:
+def _negotiate_starttls(sock: DeadlineSocket, mode: str, host: str) -> None:
     """Perform explicit STARTTLS plaintext upgrade on an open TCP socket."""
     if mode == "smtp":
         banner = _read_line(sock)
@@ -372,7 +448,7 @@ def _negotiate_starttls(sock: socket.socket, mode: str, host: str) -> None:
             raise RuntimeError(f"POP3 STLS rejected: {resp or 'EOF'}")
 
 
-def _recv_tls_record(sock: socket.socket) -> bytes:
+def _recv_tls_record(sock: DeadlineSocket) -> bytes:
     header = b""
     while len(header) < 5:
         chunk = sock.recv(5 - len(header))
@@ -389,6 +465,146 @@ def _recv_tls_record(sock: socket.socket) -> bytes:
     return header + body
 
 
+def _send_client_hello(
+    host: str,
+    port: int,
+    timeout: float,
+    starttls: str | None,
+    hello: bytes,
+    addresses: tuple[str, ...] | None = None,
+) -> _HelloReply:
+    """Send one ClientHello on a fresh connection and describe the reply.
+
+    ``silent`` is reserved for a ClientHello that was delivered and never
+    answered. Failing to connect, or failing before TLS starts, is ``unreachable``.
+    """
+    try:
+        sock = _open_socket(host, port, timeout, addresses)
+    except Exception as exc:
+        return _HelloReply("unreachable", error=str(exc) or type(exc).__name__)
+    with sock:
+        conn = DeadlineSocket(sock, timeout)
+        try:
+            if starttls:
+                _negotiate_starttls(conn, starttls, host)
+        except Exception as exc:
+            return _HelloReply("unreachable", error=str(exc) or type(exc).__name__)
+        try:
+            conn.sendall(hello)
+            raw = _recv_tls_record(conn)
+        except OSError as exc:  # includes timeouts, resets and broken pipes
+            return _HelloReply("silent", error=str(exc) or type(exc).__name__)
+    if not raw:
+        return _HelloReply("silent", error="connection closed without a reply")
+    return _parse_hello_reply(raw)
+
+
+@dataclass(frozen=True)
+class KeyExchangeProbe:
+    """Key exchange verdict for one endpoint, taken from raw handshakes only.
+
+    negotiated_group is what a client offering hybrid and classical groups gets.
+    supported_group is the post-quantum group the server accepted when it was
+    offered nothing else, and is set only when that differs.
+    """
+
+    status: str
+    negotiated_group: str | None = None
+    supported_group: str | None = None
+    cipher_name: str | None = None
+    cipher_bits: int | None = None
+    middlebox_drop: bool = False
+    reachable: bool = True
+    error: str | None = None
+
+
+def probe_key_exchange(
+    host: str,
+    port: int = 443,
+    timeout: float = 5.0,
+    starttls: str | None = None,
+    *,
+    addresses: tuple[str, ...] | None = None,
+) -> KeyExchangeProbe:
+    """Find out which key exchange a TLS 1.3 server picks, and what else it supports.
+
+    One handshake is enough when the server picks a post-quantum group. When it
+    picks a classical one, a second handshake offers only post-quantum groups, to
+    tell "does not support it" from "supports it but prefers the old group". Those
+    need different fixes. No handshake is ever completed and no data is sent.
+    """
+
+    def send(hello: bytes) -> _HelloReply:
+        return _send_client_hello(host, port, timeout, starttls, hello, addresses)
+
+    def verdict(status: str, reply: _HelloReply | None = None, **extra: Any) -> KeyExchangeProbe:
+        name: str | None = None
+        bits: int | None = None
+        if reply is not None and reply.cipher_id is not None and reply.tls13:
+            name, bits = _TLS13_CIPHER_SUITES.get(
+                reply.cipher_id, (f"TLS_UNKNOWN_0x{reply.cipher_id:04X}", None)
+            )
+        return KeyExchangeProbe(
+            status=status,
+            negotiated_group=reply.group if reply is not None else None,
+            cipher_name=name,
+            cipher_bits=bits,
+            **extra,
+        )
+
+    try:
+        first = send(build_tls13_client_hello(host))
+    except UnicodeError as exc:  # not a name that can be put in SNI
+        return verdict(PQ_STATUS_UNKNOWN, reachable=False, error=f"invalid host name: {exc}")
+
+    if first.outcome == "unreachable":
+        return verdict(PQ_STATUS_UNKNOWN, reachable=False, error=first.error)
+
+    if first.outcome == "selected":
+        if is_hybrid_pqc_group(first.group):
+            return verdict(PQ_STATUS_NEGOTIATED, first)
+        if not first.tls13:
+            return verdict(PQ_STATUS_NOT_FOUND)  # TLS 1.2 or older: no hybrid groups exist there
+        second = send(build_tls13_client_hello(host, pq_only=True))
+        if second.outcome == "selected" and is_hybrid_pqc_group(second.group):
+            return verdict(PQ_STATUS_SUPPORTED_NOT_PREFERRED, first, supported_group=second.group)
+        if second.outcome == "unreachable":
+            return verdict(PQ_STATUS_UNKNOWN, first)
+        # The same server just answered a ClientHello of the same size, so an alert
+        # or a closed connection here is a refusal, not a dropped packet.
+        return verdict(PQ_STATUS_NOT_FOUND, first)
+
+    if first.outcome == "alert":
+        if first.alert == _ALERT_PROTOCOL_VERSION:
+            return verdict(PQ_STATUS_NOT_FOUND)
+        # Refused, although classical groups were on offer. Some servers accept only
+        # a group the first offer does not include, such as pure ML-KEM-1024.
+        second = send(build_tls13_client_hello(host, pq_only=True))
+        if second.outcome == "selected" and is_hybrid_pqc_group(second.group):
+            return verdict(PQ_STATUS_NEGOTIATED, second)
+        if second.outcome == "alert":
+            return verdict(PQ_STATUS_NOT_FOUND)
+        return verdict(PQ_STATUS_UNKNOWN)
+
+    if first.outcome == "silent":
+        # Only a small classical ClientHello that does get through can show that the
+        # large one was the problem. Ask for the large one twice, so that one lost
+        # connection is not reported as a broken firewall.
+        control = send(build_tls13_client_hello(host, offer_hybrid_pqc=False))
+        if control.outcome == "selected" and control.tls13:
+            again = send(build_tls13_client_hello(host))
+            if again.outcome == "silent":
+                return verdict(PQ_STATUS_BLOCKED, control, middlebox_drop=True)
+            if again.outcome == "selected" and is_hybrid_pqc_group(again.group):
+                return verdict(PQ_STATUS_NEGOTIATED, again)
+            return verdict(PQ_STATUS_UNKNOWN, control)
+        if control.outcome == "selected":
+            return verdict(PQ_STATUS_NOT_FOUND)
+        return verdict(PQ_STATUS_UNKNOWN, error=first.error)
+
+    return verdict(PQ_STATUS_UNKNOWN, error="the server's reply was not a TLS handshake")
+
+
 def probe_tls13_hybrid_group(
     host: str,
     port: int = 443,
@@ -397,24 +613,15 @@ def probe_tls13_hybrid_group(
 ) -> tuple[str | None, bool]:
     """Send a raw TLS 1.3 hybrid ML-KEM ClientHello and return (selected_group, middlebox_drop).
 
-    Works independently of the local system's OpenSSL version.
+    Works independently of the local system's OpenSSL version. middlebox_drop is
+    True only when the hybrid ClientHello went unanswered twice while a small
+    classical one was answered; a TLS alert is a refusal and does not set it.
+    ``probe_key_exchange`` returns the fuller verdict.
     """
-    hello = build_tls13_client_hello(host, offer_hybrid_pqc=True)
-    try:
-        with socket.create_connection((host, port), timeout=timeout) as sock:
-            sock.settimeout(timeout)
-            if starttls:
-                _negotiate_starttls(sock, starttls, host)
-            sock.sendall(hello)
-            raw = _recv_tls_record(sock)
-            if not raw:
-                return (None, True)
-            group, is_alert = parse_tls_server_hello(raw)
-            return (group, is_alert)
-    except (socket.timeout, TimeoutError, ConnectionResetError, BrokenPipeError):
+    result = probe_key_exchange(host, port, timeout=timeout, starttls=starttls)
+    if result.middlebox_drop:
         return (None, True)
-    except Exception:
-        return (None, False)
+    return (result.negotiated_group, False)
 
 
 def _detect_server_hint(tls_sock: ssl.SSLSocket, host: str) -> str | None:
@@ -463,25 +670,35 @@ def parse_cipher_primitives(
     cipher_name: str,
     protocol: str | None = None,
     negotiated_group: str | None = None,
+    supported_group: str | None = None,
 ) -> list[tuple[str, str]]:
-    """Extract (primitive, explanation) pairs from an OpenSSL/IANA cipher suite name."""
+    """Extract (primitive, explanation) pairs from an OpenSSL/IANA cipher suite name.
+
+    supported_group names a post-quantum group the server accepts but did not pick.
+    """
     upper = cipher_name.upper()
     findings: list[tuple[str, str]] = []
 
     # Key exchange & authentication
     if upper.startswith("TLS_"):
         if is_hybrid_pqc_group(negotiated_group):
+            kind = "PQC" if str(negotiated_group).upper().startswith("MLKEM") else "hybrid PQC"
             findings.append((
-                "x25519mlkem768",
-                f"{protocol or 'TLSv1.3'} negotiated hybrid PQC key share `{negotiated_group}` "
+                pq_group_primitive(negotiated_group),
+                f"{protocol or 'TLSv1.3'} negotiated {kind} key share `{negotiated_group}` "
                 f"with cipher {cipher_name}",
             ))
         else:
             group_note = f" (group: {negotiated_group})" if negotiated_group else ""
+            advice = (
+                f"{PREFERS_CLASSICAL_NOTE} `{supported_group}`; list the hybrid group first"
+                if supported_group
+                else "enable hybrid X25519MLKEM768 key share"
+            )
             findings.append((
                 "ecdh",
                 f"{protocol or 'TLSv1.3'} negotiated classical key exchange{group_note} "
-                f"with cipher {cipher_name} (enable hybrid X25519MLKEM768 key share)",
+                f"with cipher {cipher_name} ({advice})",
             ))
     else:
         if "ECDHE" in upper:
@@ -565,81 +782,183 @@ def _create_ssl_context() -> ssl.SSLContext:
     return ctx
 
 
+@dataclass(frozen=True)
+class _LibraryHandshake:
+    """What Python's TLS library saw on one completed handshake."""
+
+    protocol: str | None
+    cipher_name: str | None
+    cipher_bits: int | None
+    group: str | None
+    cert: dict[str, Any]
+    der_cert: bytes | None
+    chain_length: int | None
+    server_hint: str | None
+
+
+def _library_handshake(
+    host: str,
+    port: int,
+    timeout: float,
+    starttls: str | None,
+    context: ssl.SSLContext,
+    addresses: tuple[str, ...] | None,
+    *,
+    verified: bool,
+) -> _LibraryHandshake:
+    with _open_socket(host, port, timeout, addresses) as sock:
+        if starttls:
+            _negotiate_starttls(DeadlineSocket(sock, timeout), starttls, host)
+        sock.settimeout(timeout)
+        with context.wrap_socket(sock, server_hostname=host) as tls_sock:
+            cipher = tls_sock.cipher()
+            chain_fn = getattr(tls_sock, "get_verified_chain", None)
+            return _LibraryHandshake(
+                protocol=tls_sock.version(),
+                cipher_name=cipher[0] if cipher else None,
+                cipher_bits=cipher[2] if cipher else None,
+                group=_extract_negotiated_group(tls_sock),
+                cert=tls_sock.getpeercert() or {},
+                der_cert=tls_sock.getpeercert(binary_form=True),
+                chain_length=len(chain_fn()) if verified and callable(chain_fn) else None,
+                server_hint=(
+                    _detect_server_hint(tls_sock, host)
+                    if verified and starttls is None and port in (443, 8443)
+                    else None
+                ),
+            )
+
+
+def _certificate_reading_context() -> ssl.SSLContext:
+    """Context for reading a certificate that has already failed verification.
+
+    Used only after a verifying handshake was refused, to describe the certificate
+    that was refused. Nothing is sent over the resulting connection.
+    """
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
+def _trust_error_text(exc: ssl.SSLCertVerificationError) -> str:
+    message = getattr(exc, "verify_message", "") or str(exc)
+    return message.strip().rstrip(".")
+
+
+def _failed_probe(host: str, port: int, starttls: str | None, error: str) -> TLSProbeResult:
+    return TLSProbeResult(
+        host=host,
+        port=port,
+        starttls=starttls,
+        protocol=None,
+        cipher_name=None,
+        cipher_bits=None,
+        cert_subject=None,
+        cert_not_after=None,
+        cert_key_algorithm=None,
+        cert_key_bits=None,
+        cert_sig_hash=None,
+        pq_status=PQ_STATUS_UNKNOWN,
+        error=error,
+    )
+
+
 def probe_tls_endpoint(
     host: str,
     port: int = 443,
     timeout: float = 5.0,
     starttls: str | None = None,
+    *,
+    addresses: tuple[str, ...] | None = None,
 ) -> TLSProbeResult:
-    """Connect to a live TLS or STARTTLS endpoint and inspect protocol, hybrid ML-KEM, and cert."""
-    context = _create_ssl_context()
-    server_hint: str | None = None
-    try:
-        with socket.create_connection((host, port), timeout=timeout) as sock:
-            sock.settimeout(timeout)
-            if starttls:
-                _negotiate_starttls(sock, starttls, host)
-            with context.wrap_socket(sock, server_hostname=host) as tls_sock:
-                protocol = tls_sock.version()
-                cipher = tls_sock.cipher()
-                cipher_name = cipher[0] if cipher else None
-                cipher_bits = cipher[2] if cipher else None
-                negotiated_group = _extract_negotiated_group(tls_sock)
-                cert_dict = tls_sock.getpeercert()
-                der_cert = tls_sock.getpeercert(binary_form=True)
-                chain_fn = getattr(tls_sock, "get_verified_chain", None)
-                chain_len = len(chain_fn()) if callable(chain_fn) else None
-                if starttls is None and port in (443, 8443):
-                    server_hint = _detect_server_hint(tls_sock, host)
-    except Exception as exc:
-        return TLSProbeResult(
-            host=host,
-            port=port,
-            starttls=starttls,
-            protocol=None,
-            cipher_name=None,
-            cipher_bits=None,
-            cert_subject=None,
-            cert_not_after=None,
-            cert_key_algorithm=None,
-            cert_key_bits=None,
-            cert_sig_hash=None,
-            error=str(exc),
-        )
+    """Connect to a live TLS or STARTTLS endpoint and inspect protocol, hybrid ML-KEM, and cert.
 
-    # Always run the raw TLS 1.3 hybrid ML-KEM wire probe when TLS 1.3 is negotiated
-    # (or when local OpenSSL did not expose the negotiated group) so OpenSSL < 3.5
-    # clients still accurately detect server-side X25519MLKEM768 support.
-    middlebox_drop = False
-    hybrid_supported: bool | None = is_hybrid_pqc_group(negotiated_group) if negotiated_group else None
-    if not hybrid_supported and protocol and "1.3" in protocol:
-        wire_group, drop_detected = probe_tls13_hybrid_group(
-            host, port, timeout=timeout, starttls=starttls
+    ``error`` is set only when nothing could be learned about the key exchange. An
+    untrusted certificate is reported in ``cert_trusted`` and ``cert_trust_error``.
+    With addresses, connections go to those IPs while host is still used for SNI
+    and certificate checks.
+    """
+    kex = probe_key_exchange(host, port, timeout=timeout, starttls=starttls, addresses=addresses)
+    if not kex.reachable:
+        return _failed_probe(host, port, starttls, kex.error or "could not connect")
+
+    seen: _LibraryHandshake | None = None
+    trusted: bool | None = None
+    trust_error: str | None = None
+    library_error: str | None = None
+    try:
+        seen = _library_handshake(
+            host, port, timeout, starttls, _create_ssl_context(), addresses, verified=True
         )
-        if wire_group:
-            negotiated_group = wire_group
-            hybrid_supported = is_hybrid_pqc_group(wire_group)
-        elif drop_detected:
-            middlebox_drop = True
-            hybrid_supported = False
-    elif hybrid_supported is None:
+        trusted = True
+    except ssl.SSLCertVerificationError as exc:
+        trusted = False
+        trust_error = _trust_error_text(exc)
+        try:
+            seen = _library_handshake(
+                host,
+                port,
+                timeout,
+                starttls,
+                _certificate_reading_context(),
+                addresses,
+                verified=False,
+            )
+        except Exception as retry_exc:
+            library_error = str(retry_exc) or type(retry_exc).__name__
+    except Exception as exc:
+        library_error = str(exc) or type(exc).__name__
+
+    if seen is None and kex.negotiated_group is None:
+        return _failed_probe(host, port, starttls, library_error or kex.error or "no TLS handshake")
+
+    status = kex.status
+    negotiated_group = kex.negotiated_group
+    supported_group = kex.supported_group
+    if seen is not None:
+        protocol, cipher_name, cipher_bits = seen.protocol, seen.cipher_name, seen.cipher_bits
+        if negotiated_group is not None and "1.3" not in (protocol or ""):
+            # This machine's library cannot do what the server just did on the wire.
+            protocol, cipher_name, cipher_bits = "TLSv1.3", kex.cipher_name, kex.cipher_bits
+        elif is_hybrid_pqc_group(seen.group):
+            # A completed hybrid handshake outranks anything inferred from half of one.
+            status, negotiated_group, supported_group = PQ_STATUS_NEGOTIATED, seen.group, None
+        elif negotiated_group is None:
+            negotiated_group = seen.group
+            if status == PQ_STATUS_UNKNOWN and "1.3" not in (protocol or ""):
+                status = PQ_STATUS_NOT_FOUND
+    else:
+        protocol, cipher_name, cipher_bits = "TLSv1.3", kex.cipher_name, kex.cipher_bits
+
+    hybrid_supported: bool | None = None
+    if status in (PQ_STATUS_NEGOTIATED, PQ_STATUS_SUPPORTED_NOT_PREFERRED):
+        hybrid_supported = True
+    elif status in (PQ_STATUS_NOT_FOUND, PQ_STATUS_BLOCKED):
         hybrid_supported = False
 
+    cert_dict = seen.cert if seen is not None else {}
+    der_cert = seen.der_cert if seen is not None else None
     info = parse_x509_metadata(der_cert) if der_cert else None
-    days_remaining: int | None = None
-    expired = False
-    now = datetime.now(timezone.utc)
+    not_after_text = cert_dict.get("notAfter")
+    not_after_dt: datetime | None = None
     if info and info.not_after is not None:
-        days_remaining = (info.not_after - now).days
-        expired = info.not_after < now
-    elif cert_dict and cert_dict.get("notAfter"):
+        not_after_dt = info.not_after
+    elif not_after_text:
         try:
-            ts = ssl.cert_time_to_seconds(cert_dict["notAfter"])
+            ts = ssl.cert_time_to_seconds(not_after_text)
             not_after_dt = datetime.fromtimestamp(ts, tz=timezone.utc)
-            days_remaining = (not_after_dt - now).days
-            expired = not_after_dt < now
         except Exception:
             pass
+    days_remaining: int | None = None
+    expired = False
+    if not_after_dt is not None:
+        now = datetime.now(timezone.utc)
+        days_remaining = (not_after_dt - now).days
+        expired = not_after_dt < now
+        if not_after_text is None:
+            # The library withholds the decoded certificate when it did not verify it.
+            not_after_text = not_after_dt.strftime("%b %d %H:%M:%S %Y GMT")
 
     return TLSProbeResult(
         host=host,
@@ -650,17 +969,45 @@ def probe_tls_endpoint(
         cipher_bits=cipher_bits,
         negotiated_group=negotiated_group,
         hybrid_pqc_supported=hybrid_supported,
-        middlebox_intolerance=middlebox_drop,
-        server_hint=server_hint,
-        cert_subject=_format_subject(cert_dict),
-        cert_not_after=cert_dict.get("notAfter") if cert_dict else None,
+        middlebox_intolerance=kex.middlebox_drop and status == PQ_STATUS_BLOCKED,
+        server_hint=seen.server_hint if seen is not None else None,
+        pq_status=status,
+        pq_group_supported=supported_group,
+        cert_subject=_format_subject(cert_dict) or (info.subject if info else None),
+        cert_not_after=not_after_text,
         cert_days_remaining=days_remaining,
         cert_expired=expired,
-        cert_chain_length=chain_len,
+        cert_chain_length=seen.chain_length if seen is not None else None,
         cert_key_algorithm=info.pubkey_primitive if info else None,
         cert_key_bits=info.key_bits if info else None,
         cert_sig_hash=info.sig_hash if info else None,
+        cert_trusted=trusted,
+        cert_trust_error=trust_error,
     )
+
+
+def describe_tls_probe(probe: TLSProbeResult) -> str:
+    """One-line summary of a successful probe, shared by every text output."""
+    parts = [f"{probe.protocol or 'unknown'} / {probe.cipher_name or 'unknown'}"]
+    if probe.negotiated_group:
+        parts.append(f"group: {probe.negotiated_group}")
+    if probe.pq_status == PQ_STATUS_SUPPORTED_NOT_PREFERRED:
+        parts.append(f"supports {probe.pq_group_supported} but prefers the classical group")
+    elif probe.pq_status == PQ_STATUS_NOT_FOUND:
+        parts.append("no hybrid support found")
+    elif probe.pq_status == PQ_STATUS_UNKNOWN:
+        parts.append("hybrid support not determined")
+    if probe.cert_key_algorithm:
+        parts.append(f"cert: {probe.cert_key_algorithm}")
+    elif probe.cert_trusted is None:
+        parts.append("cert: not read")
+    if probe.cert_trusted is False:
+        parts.append(f"cert not trusted: {probe.cert_trust_error or 'verification failed'}")
+    if probe.server_hint:
+        parts.append(f"server: {probe.server_hint}")
+    if probe.middlebox_intolerance:
+        parts.append("WARNING: hybrid ML-KEM ClientHello dropped by a middlebox")
+    return " | ".join(parts)
 
 
 def discoveries_from_tls_probe(probe: TLSProbeResult) -> tuple[DiscoveryItem, ...]:
@@ -695,6 +1042,7 @@ def discoveries_from_tls_probe(probe: TLSProbeResult) -> tuple[DiscoveryItem, ..
                 probe.cipher_name,
                 probe.protocol,
                 probe.negotiated_group,
+                probe.pq_group_supported,
             )
         ):
             extra = (hint_note + drop_note) if idx == 0 else ""
@@ -718,6 +1066,8 @@ def discoveries_from_tls_probe(probe: TLSProbeResult) -> tuple[DiscoveryItem, ..
             expiry_note = f", expires {probe.cert_not_after}"
         else:
             expiry_note = ""
+        if probe.cert_trusted is False:
+            expiry_note += f"; not trusted by this machine: {probe.cert_trust_error or 'verification failed'}"
         items.append(
             make_discovery(
                 source="tls_endpoint",
@@ -748,8 +1098,10 @@ def discoveries_from_tls_probe(probe: TLSProbeResult) -> tuple[DiscoveryItem, ..
 def discover_tls_endpoint(
     target: str,
     timeout: float = 5.0,
+    *,
+    addresses: tuple[str, ...] | None = None,
 ) -> tuple[TLSProbeResult, tuple[DiscoveryItem, ...]]:
     """Probe a target host[:port] or scheme://host[:port] and return (TLSProbeResult, DiscoveryItems)."""
     host, port, starttls = parse_endpoint_target(target)
-    probe = probe_tls_endpoint(host, port, timeout=timeout, starttls=starttls)
+    probe = probe_tls_endpoint(host, port, timeout=timeout, starttls=starttls, addresses=addresses)
     return (probe, discoveries_from_tls_probe(probe))

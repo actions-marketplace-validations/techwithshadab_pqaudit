@@ -99,7 +99,7 @@ def _call(
         raise AwsInventoryError(f"{target} returned HTTP {status}: {raw[:200]!r}")
     try:
         return json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise AwsInventoryError(f"{target} returned a malformed response: {exc}") from exc
 
 

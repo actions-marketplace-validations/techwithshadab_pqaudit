@@ -5,6 +5,8 @@ import re
 import pqaudit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+RELEASED = re.findall(r"(?m)^## \[(\d+\.\d+\.\d+)\]", (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))[0]
+IN_DEVELOPMENT = ".dev" in pqaudit.__version__
 
 
 def test_dockerfile_and_ghcr_workflow_integrity():
@@ -43,9 +45,8 @@ def test_mcp_registry_and_smithery_manifests():
     assert data["packages"][0]["transport"]["type"] == "stdio"
     assert data["packages"][0]["packageArguments"][0]["value"] == "mcp"
     # The MCP registry checks the declared version against the published PyPI
-    # package, so server.json has to track __version__ on every release.
-    assert data["version"] == pqaudit.__version__
-    assert data["packages"][0]["version"] == pqaudit.__version__
+    # package, so server.json names the newest release and follows on every release.
+    assert data["version"] == data["packages"][0]["version"] == RELEASED
     # The registry rejects a publish with HTTP 422 when the description runs
     # past 100 characters, so keep it inside the limit.
     assert len(data["description"]) <= 100
@@ -95,3 +96,32 @@ def test_leaderboard_rows_are_in_stable_identity_order():
     for key, ident in (("tls_domains", "host"), ("ssh_hosts", "host"), ("oss_repos", "repo")):
         rows = [str(row.get(ident, "")) for row in data[key]]
         assert rows == sorted(rows), f"{key} is not ordered by {ident}"
+
+
+def test_a_release_is_not_half_prepared():
+    """Between releases main describes features that users cannot install yet, and says so.
+
+    To release: drop `.dev0` from the version, date the changelog section, remove the
+    notices, and give server.json the new version and the --root argument.
+    """
+    marker = "This page describes the next release"
+    pages = ("README.md", "docs/index.md", "docs/guides/mcp-server.md")
+    texts = {page: (REPO_ROOT / page).read_text(encoding="utf-8") for page in pages}
+    arguments = json.loads((REPO_ROOT / "server.json").read_text(encoding="utf-8"))["packages"][0]["packageArguments"]
+    root = next((a for a in arguments if a.get("name") == "--root"), None)
+    if IN_DEVELOPMENT:
+        upcoming = pqaudit.__version__.split(".dev")[0]
+        assert upcoming != RELEASED
+        for page, text in texts.items():
+            assert f"{marker}, {upcoming}." in text and RELEASED in text, page
+        assert root is None, "server.json describes the published package, which has no --root"
+    else:
+        assert pqaudit.__version__ == RELEASED, "date the changelog section for this version"
+        for page, text in texts.items():
+            assert marker not in text, page
+        assert root and root["type"] == "named" and root["isRepeated"] and not root["isRequired"]
+
+
+def test_a_tag_that_does_not_match_the_version_is_not_published():
+    workflow = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert workflow.index("Check that the tag matches the version") < workflow.index("Build sdist and wheel")

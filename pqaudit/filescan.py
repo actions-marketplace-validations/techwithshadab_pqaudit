@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import partial
 import json
 from pathlib import Path
 import re
 import struct
+import warnings
 
 from .aiscan import is_supported_ai_file, scan_ai_text
 from .archivescan import is_supported_archive_file, scan_archive_file
@@ -75,10 +78,24 @@ _PUBKEY_OIDS: dict[str, str] = {
     "2.16.840.1.101.3.4.3.17": "ml-dsa-44",
     "2.16.840.1.101.3.4.3.18": "ml-dsa-65",
     "2.16.840.1.101.3.4.3.19": "ml-dsa-87",
-    "2.16.840.1.101.3.4.3.20": "slh-dsa",
-    "2.16.840.1.101.3.4.3.21": "slh-dsa",
-    "2.16.840.1.101.3.4.3.22": "slh-dsa",
-    "2.16.840.1.101.3.4.3.23": "slh-dsa",
+    # NIST registers ML-KEM under kems.1-3, the twelve SLH-DSA parameter sets under
+    # sigAlgs.20-31, and the pre-hash variants under sigAlgs.32-34 and 35-46.
+    "2.16.840.1.101.3.4.4.1": "ml-kem-512",
+    "2.16.840.1.101.3.4.4.2": "ml-kem-768",
+    "2.16.840.1.101.3.4.4.3": "ml-kem-1024",
+    "2.16.840.1.101.3.4.3.32": "ml-dsa-44",
+    "2.16.840.1.101.3.4.3.33": "ml-dsa-65",
+    "2.16.840.1.101.3.4.3.34": "ml-dsa-87",
+    **{f"2.16.840.1.101.3.4.3.{n}": "slh-dsa" for n in (*range(20, 32), *range(35, 47))},
+}
+
+_SUBJECT_ATTRIBUTES: dict[str, str] = {
+    "2.5.4.3": "commonName",
+    "2.5.4.6": "countryName",
+    "2.5.4.7": "localityName",
+    "2.5.4.8": "stateOrProvinceName",
+    "2.5.4.10": "organizationName",
+    "2.5.4.11": "organizationalUnitName",
 }
 
 _SIG_HASH_OIDS: dict[str, str] = {
@@ -249,6 +266,25 @@ class X509Info:
     not_before: datetime | None = None
     not_after: datetime | None = None
     is_self_signed: bool | None = None
+    subject: str | None = None
+
+
+def _format_der_name(name_body: bytes) -> str | None:
+    """Render an X.501 name as `commonName=example.com, organizationName=Example`."""
+    parts: list[str] = []
+    for set_tag, set_body in _iter_der_children(name_body):
+        if set_tag != 0x31:
+            continue
+        for seq_tag, seq_body in _iter_der_children(set_body):
+            fields = _iter_der_children(seq_body) if seq_tag == 0x30 else []
+            if len(fields) < 2 or fields[0][0] != 0x06:
+                continue
+            label = _SUBJECT_ATTRIBUTES.get(_decode_oid(fields[0][1]))
+            if label:
+                encoding = "utf-16-be" if fields[1][0] == 0x1E else "utf-8"
+                value = fields[1][1].decode(encoding, errors="replace")
+                parts.append(f"{label}={''.join(c for c in value if c.isprintable())}")
+    return ", ".join(parts) or None
 
 
 def _parse_asn1_time(tag: int, raw: bytes) -> datetime | None:
@@ -297,6 +333,7 @@ def parse_x509_metadata(der: bytes) -> X509Info:
         not_before: datetime | None = None
         not_after: datetime | None = None
         is_self_signed: bool | None = None
+        subject: str | None = None
 
         if tbs_tag == 0x30:
             tbs_fields = _iter_der_children(tbs_body)
@@ -309,6 +346,7 @@ def parse_x509_metadata(der: bytes) -> X509Info:
             if len(tbs_fields) > subject_idx:
                 issuer_bytes = tbs_fields[issuer_idx][1]
                 subject_bytes = tbs_fields[subject_idx][1]
+                subject = _format_der_name(subject_bytes)
                 if issuer_bytes and subject_bytes:
                     is_self_signed = issuer_bytes == subject_bytes
 
@@ -335,6 +373,7 @@ def parse_x509_metadata(der: bytes) -> X509Info:
             not_before=not_before,
             not_after=not_after,
             is_self_signed=is_self_signed,
+            subject=subject,
         )
     except ValueError:
         return X509Info(None, None, None)
@@ -384,17 +423,31 @@ def _ssh_rsa_bits(b64_blob: str) -> int | None:
         return None
 
 
+def pem_blocks(text: str, label: str) -> list[str]:
+    """Return the body of every PEM block with this label.
+
+    Searching with `BEGIN(.*?)END` rereads the rest of the file for each BEGIN line that
+    has no END, so a file of nothing but BEGIN lines took time squared in its size.
+    """
+    begin, end = f"-----BEGIN {label}-----", f"-----END {label}-----"
+    blocks: list[str] = []
+    start = text.find(begin)
+    while start != -1:
+        stop = text.find(end, start)
+        if stop == -1:
+            break
+        blocks.append(text[start + len(begin) : stop])
+        start = text.find(begin, stop)
+    return blocks
+
+
 def _parse_pkcs8_private_key_algorithm(pem_text: str) -> str | None:
     """Extract only the public algorithm OID from an unencrypted PKCS#8 PrivateKeyInfo block."""
-    match = re.search(
-        r"-----BEGIN PRIVATE KEY-----(.*?)-----END PRIVATE KEY-----",
-        pem_text,
-        flags=re.DOTALL,
-    )
-    if not match:
+    blocks = pem_blocks(pem_text, "PRIVATE KEY")
+    if not blocks:
         return None
     try:
-        der = base64.b64decode("".join(match.group(1).split()), validate=True)
+        der = base64.b64decode("".join(blocks[0].split()), validate=True)
         tag, seq_body, _ = _read_der_tlv(der, 0)
         if tag != 0x30:
             return None
@@ -468,11 +521,7 @@ def _scan_pem_certificates(
     items: list[DiscoveryItem] = []
     rel = _relpath(path, base)
     ref_now = now or datetime.now(timezone.utc)
-    blocks = re.findall(
-        r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----",
-        text,
-        flags=re.DOTALL,
-    )
+    blocks = pem_blocks(text, "CERTIFICATE")
     for idx, block in enumerate(blocks):
         try:
             der = base64.b64decode("".join(block.split()), validate=True)
@@ -579,10 +628,11 @@ def _parse_requirements_txt(path: Path, text: str, base: Path) -> list[Discovery
 
 
 
-_TOML_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$", re.M)
-_TOML_ARRAY_RE = re.compile(r"^\s*(?:dependencies|[A-Za-z0-9_.-]+)\s*=\s*\[", re.M)
+_TOML_SECTION_RE = re.compile(r"^[^\S\n]*\[\[?([^\[\]\n]+)\]\]?[^\S\n]*(?:#.*)?$", re.M)
+_TOML_DEPENDENCIES_RE = re.compile(r"^[^\S\n]*dependencies\s*=\s*\[", re.M)
+_TOML_ARRAY_RE = re.compile(r"^[^\S\n]*[A-Za-z0-9_.-]+\s*=\s*\[", re.M)
 _TOML_REQUIREMENT_RE = re.compile(r"[\"\']\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
-_TOML_POETRY_KEY_RE = re.compile(r"^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*=", re.M)
+_TOML_POETRY_KEY_RE = re.compile(r"^[^\S\n]*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*=", re.M)
 
 
 def _toml_sections(text: str) -> list[tuple[str, str]]:
@@ -597,18 +647,21 @@ def _toml_sections(text: str) -> list[tuple[str, str]]:
     return out
 
 
-def _balanced_array(body: str, open_at: int) -> str:
-    """Return the text inside the array starting at the '[' index, nesting aware."""
-    depth, i = 0, open_at
-    while i < len(body):
-        if body[i] == "[":
-            depth += 1
-        elif body[i] == "]":
-            depth -= 1
+def _toml_arrays(body: str, assignment: re.Pattern[str]) -> list[str]:
+    """Return the text inside each array that `assignment` opens, nesting aware."""
+    arrays: list[str] = []
+    match = assignment.search(body)
+    while match:
+        depth, stop = 1, len(body)
+        for bracket in re.compile(r"[\[\]]").finditer(body, match.end()):
+            depth += 1 if bracket.group() == "[" else -1
             if depth == 0:
-                return body[open_at + 1 : i]
-        i += 1
-    return body[open_at + 1 :]
+                stop = bracket.start()
+                break
+        arrays.append(body[match.end() : stop])
+        # Carry on after this array: what is inside it is not another assignment.
+        match = assignment.search(body, stop)
+    return arrays
 
 
 def _fallback_pyproject_deps(text: str) -> list[str]:
@@ -622,12 +675,10 @@ def _fallback_pyproject_deps(text: str) -> list[str]:
     found: list[str] = []
     for name, body in _toml_sections(text):
         if name == "project":
-            for m in re.finditer(r"^\s*dependencies\s*=\s*\[", body, re.M):
-                inner = _balanced_array(body, body.index("[", m.start()))
+            for inner in _toml_arrays(body, _TOML_DEPENDENCIES_RE):
                 found.extend(_TOML_REQUIREMENT_RE.findall(inner))
         elif name == "project.optional-dependencies":
-            for m in _TOML_ARRAY_RE.finditer(body):
-                inner = _balanced_array(body, body.index("[", m.start()))
+            for inner in _toml_arrays(body, _TOML_ARRAY_RE):
                 found.extend(_TOML_REQUIREMENT_RE.findall(inner))
         elif name in ("tool.poetry.dependencies", "tool.poetry.dev-dependencies") or (
             name.startswith("tool.poetry.group.") and name.endswith(".dependencies")
@@ -733,7 +784,7 @@ def _parse_cargo_toml(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
     rel = _relpath(path, base)
     seen: set[str] = set()
     for crate, (primitive, note) in _RUST_CRYPTO_DEPS.items():
-        match = re.search(rf"(?m)^\s*{re.escape(crate)}\s*=\s*([^\r\n]+)", text)
+        match = re.search(rf"(?m)^[^\S\n]*{re.escape(crate)}\s*=\s*([^\r\n]+)", text)
         if not match or crate in seen:
             continue
         rhs = match.group(1)
@@ -789,7 +840,7 @@ def _parse_gemfile(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
     items: list[DiscoveryItem] = []
     rel = _relpath(path, base)
     for gem, (primitive, note) in _RUBY_CRYPTO_DEPS.items():
-        if re.search(rf"""(?m)^\s*gem\s+['"]{re.escape(gem)}['"]""", text):
+        if re.search(rf"""(?m)^[^\S\n]*gem\s+['"]{re.escape(gem)}['"]""", text):
             items.append(
                 make_discovery(
                     source="manifest",
@@ -856,7 +907,7 @@ def _parse_python_lockfile(path: Path, text: str, base: Path) -> list[DiscoveryI
     items: list[DiscoveryItem] = []
     rel = _relpath(path, base)
     seen: set[str] = set()
-    for match in re.finditer(r'(?m)^\s*name\s*=\s*"([^"]+)"', text):
+    for match in re.finditer(r'(?m)^[^\S\n]*name\s*=\s*"([^"]+)"', text):
         pkg = match.group(1).strip()
         norm = _normalize_name(pkg)
         if norm in seen:
@@ -882,7 +933,7 @@ def _parse_package_lock_json(path: Path, text: str, base: Path) -> list[Discover
     rel = _relpath(path, base)
     try:
         data = json.loads(text)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         return items
     if not isinstance(data, dict):
         return items
@@ -945,7 +996,7 @@ def _parse_cargo_lock(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
     items: list[DiscoveryItem] = []
     rel = _relpath(path, base)
     seen: set[str] = set()
-    for match in re.finditer(r'(?m)^\s*name\s*=\s*"([^"]+)"', text):
+    for match in re.finditer(r'(?m)^[^\S\n]*name\s*=\s*"([^"]+)"', text):
         crate = match.group(1).strip()
         low = crate.lower()
         if low in seen:
@@ -989,6 +1040,136 @@ def _parse_go_sum(path: Path, text: str, base: Path) -> list[DiscoveryItem]:
                         )
                     )
     return items
+
+
+@dataclass(frozen=True)
+class _FileKinds:
+    """Which scanners apply to one file."""
+
+    infra_config: bool
+    cloud_iac: bool
+    code: bool
+    ai: bool
+    key_or_cert: bool
+
+
+def _collect(items: list[DiscoveryItem], rel_str: str, scan: Callable[[], Iterable[DiscoveryItem]]) -> None:
+    """Add one file's findings, so that a file no scanner can cope with costs only itself.
+
+    One such file, sent in a pull request, used to end the whole scan with a traceback.
+    What was found before the failure is kept, and the gap is reported.
+    """
+    try:
+        for item in scan():
+            items.append(item)
+    except Exception as exc:
+        warnings.warn(
+            f"{rel_str} could not be scanned completely ({type(exc).__name__}); review it by hand",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+
+
+def _scan_text_file(
+    file_path: Path,
+    text: str,
+    rel_str: str,
+    base: Path,
+    kinds: _FileKinds,
+    suppressed_out: list[SuppressedFinding] | None,
+) -> Iterator[DiscoveryItem]:
+    lower_name = file_path.name.lower()
+    suffix = file_path.suffix.lower()
+
+    if kinds.infra_config:
+        yield from scan_config_text(file_path, text, rel_str)
+
+    if kinds.cloud_iac:
+        yield from scan_cloud_text(file_path, text, rel_str)
+
+    if kinds.code:
+        yield from scan_source_text(file_path, text, rel_str, suppressed_out=suppressed_out)
+
+    if kinds.ai:
+        yield from scan_ai_text(text, rel_str, suppressed_out=suppressed_out)
+
+    if lower_name in ("uv.lock", "poetry.lock"):
+        yield from _parse_python_lockfile(file_path, text, base)
+    elif lower_name == "package-lock.json":
+        yield from _parse_package_lock_json(file_path, text, base)
+    elif lower_name in ("pnpm-lock.yaml", "yarn.lock"):
+        yield from _parse_pnpm_or_yarn_lock(file_path, text, base)
+    elif lower_name == "cargo.lock":
+        yield from _parse_cargo_lock(file_path, text, base)
+    elif lower_name == "go.sum":
+        yield from _parse_go_sum(file_path, text, base)
+
+    if lower_name == "pyproject.toml":
+        yield from _parse_pyproject_toml(file_path, text, base)
+    elif lower_name == "package.json":
+        yield from _parse_package_json(file_path, text, base)
+    elif lower_name == "go.mod":
+        yield from _parse_go_mod(file_path, text, base)
+    elif lower_name == "cargo.toml":
+        yield from _parse_cargo_toml(file_path, text, base)
+    elif lower_name in ("pom.xml", "build.gradle", "build.gradle.kts"):
+        yield from _parse_java_manifest(file_path, text, base)
+    elif suffix == ".csproj":
+        yield from _parse_csproj(file_path, text, base)
+    elif lower_name == "gemfile":
+        yield from _parse_gemfile(file_path, text, base)
+    elif lower_name == "composer.json":
+        yield from _parse_composer_json(file_path, text, base)
+    elif lower_name.startswith("requirements") and lower_name.endswith(".txt"):
+        yield from _parse_requirements_txt(file_path, text, base)
+
+    if kinds.key_or_cert:
+        if "-----BEGIN CERTIFICATE-----" in text:
+            yield from _scan_pem_certificates(file_path, text, base)
+
+        if re.search(r"(?m)^-----BEGIN OPENSSH PRIVATE KEY-----", text):
+            algo = _parse_openssh_private_key_type(text) or "unknown-ssh-key"
+            yield (
+                make_discovery(
+                    source="ssh_key",
+                    location=rel_str,
+                    primitive=algo,
+                    detail=f"OpenSSH private key file ({algo})",
+                )
+            )
+        elif re.search(r"(?m)^-----BEGIN PRIVATE KEY-----", text):
+            algo = _parse_pkcs8_private_key_algorithm(text) or "unknown-pkcs8-key"
+            yield (
+                make_discovery(
+                    source="ssh_key",
+                    location=rel_str,
+                    primitive=algo,
+                    detail=f"PKCS#8 private key file ({algo})",
+                )
+            )
+        elif re.search(r"(?m)^-----BEGIN ENCRYPTED PRIVATE KEY-----", text):
+            yield (
+                make_discovery(
+                    source="ssh_key",
+                    location=rel_str,
+                    primitive="encrypted-pkcs8-key",
+                    detail="Encrypted PKCS#8 private key file (verify algorithm manually)",
+                )
+            )
+        else:
+            for header, (primitive, detail) in _PEM_KEY_HEADERS.items():
+                if re.search(rf"(?m)^{re.escape(header)}", text):
+                    yield (
+                        make_discovery(
+                            source="ssh_key",
+                            location=rel_str,
+                            primitive=primitive,
+                            detail=detail,
+                        )
+                    )
+
+        if suffix == ".pub" or lower_name == "authorized_keys":
+            yield from _scan_ssh_pub_text(file_path, text, base)
 
 
 def scan_path(
@@ -1054,7 +1235,7 @@ def scan_path(
         is_ai = not in_test_path and is_supported_ai_file(file_path)
 
         if is_archive:
-            items.extend(scan_archive_file(file_path, rel_str))
+            _collect(items, rel_str, partial(scan_archive_file, file_path, rel_str))
             continue
 
         if not (is_manifest or is_lockfile or is_key_or_cert or is_infra_config or is_cloud_iac or is_code or is_ai):
@@ -1065,94 +1246,9 @@ def scan_path(
         except OSError:
             continue
 
-        if is_infra_config:
-            items.extend(scan_config_text(file_path, text, rel_str))
-
-        if is_cloud_iac:
-            items.extend(scan_cloud_text(file_path, text, rel_str))
-
-        if is_code:
-            items.extend(scan_source_text(file_path, text, rel_str, suppressed_out=suppressed_out))
-
-        if is_ai:
-            items.extend(scan_ai_text(text, rel_str, suppressed_out=suppressed_out))
-
-        if lower_name in ("uv.lock", "poetry.lock"):
-            items.extend(_parse_python_lockfile(file_path, text, base))
-        elif lower_name == "package-lock.json":
-            items.extend(_parse_package_lock_json(file_path, text, base))
-        elif lower_name in ("pnpm-lock.yaml", "yarn.lock"):
-            items.extend(_parse_pnpm_or_yarn_lock(file_path, text, base))
-        elif lower_name == "cargo.lock":
-            items.extend(_parse_cargo_lock(file_path, text, base))
-        elif lower_name == "go.sum":
-            items.extend(_parse_go_sum(file_path, text, base))
-
-        if lower_name == "pyproject.toml":
-            items.extend(_parse_pyproject_toml(file_path, text, base))
-        elif lower_name == "package.json":
-            items.extend(_parse_package_json(file_path, text, base))
-        elif lower_name == "go.mod":
-            items.extend(_parse_go_mod(file_path, text, base))
-        elif lower_name == "cargo.toml":
-            items.extend(_parse_cargo_toml(file_path, text, base))
-        elif lower_name in ("pom.xml", "build.gradle", "build.gradle.kts"):
-            items.extend(_parse_java_manifest(file_path, text, base))
-        elif suffix == ".csproj":
-            items.extend(_parse_csproj(file_path, text, base))
-        elif lower_name == "gemfile":
-            items.extend(_parse_gemfile(file_path, text, base))
-        elif lower_name == "composer.json":
-            items.extend(_parse_composer_json(file_path, text, base))
-        elif lower_name.startswith("requirements") and lower_name.endswith(".txt"):
-            items.extend(_parse_requirements_txt(file_path, text, base))
-
-        if is_key_or_cert:
-            if "-----BEGIN CERTIFICATE-----" in text:
-                items.extend(_scan_pem_certificates(file_path, text, base))
-
-            if re.search(r"(?m)^-----BEGIN OPENSSH PRIVATE KEY-----", text):
-                algo = _parse_openssh_private_key_type(text) or "unknown-ssh-key"
-                items.append(
-                    make_discovery(
-                        source="ssh_key",
-                        location=rel_str,
-                        primitive=algo,
-                        detail=f"OpenSSH private key file ({algo})",
-                    )
-                )
-            elif re.search(r"(?m)^-----BEGIN PRIVATE KEY-----", text):
-                algo = _parse_pkcs8_private_key_algorithm(text) or "unknown-pkcs8-key"
-                items.append(
-                    make_discovery(
-                        source="ssh_key",
-                        location=rel_str,
-                        primitive=algo,
-                        detail=f"PKCS#8 private key file ({algo})",
-                    )
-                )
-            elif re.search(r"(?m)^-----BEGIN ENCRYPTED PRIVATE KEY-----", text):
-                items.append(
-                    make_discovery(
-                        source="ssh_key",
-                        location=rel_str,
-                        primitive="encrypted-pkcs8-key",
-                        detail="Encrypted PKCS#8 private key file (verify algorithm manually)",
-                    )
-                )
-            else:
-                for header, (primitive, detail) in _PEM_KEY_HEADERS.items():
-                    if re.search(rf"(?m)^{re.escape(header)}", text):
-                        items.append(
-                            make_discovery(
-                                source="ssh_key",
-                                location=rel_str,
-                                primitive=primitive,
-                                detail=detail,
-                            )
-                        )
-
-            if suffix == ".pub" or lower_name == "authorized_keys":
-                items.extend(_scan_ssh_pub_text(file_path, text, base))
+        kinds = _FileKinds(
+            infra_config=is_infra_config, cloud_iac=is_cloud_iac, code=is_code, ai=is_ai, key_or_cert=is_key_or_cert
+        )
+        _collect(items, rel_str, partial(_scan_text_file, file_path, text, rel_str, base, kinds, suppressed_out))
 
     return tuple(items)

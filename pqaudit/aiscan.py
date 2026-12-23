@@ -80,7 +80,7 @@ _MODEL_ASSET_RE = re.compile(
 )
 _ENCRYPTION_OFF_RE = re.compile(r"(?i)\b(?:encrypted|server_side_encryption)\s*[:=]\s*false\b")
 _AES128_ASSIGN_RE = re.compile(
-    r"""(?i)\b[a-z0-9_]*(?:cipher|alg(?:orithm)?|encryption|sse|kms|mode|key_spec)[a-z0-9_]*\s*[:=]\s*['"]?[^'"#\r\n]*aes[-_]?128\b"""
+    r"""(?i)\b[a-z0-9_]{0,64}(?:cipher|alg(?:orithm)?|encryption|sse|kms|mode|key_spec)[a-z0-9_]{0,64}\s*[:=]\s*['"]?[^'"#\r\n]{0,200}aes[-_]?128\b"""
 )
 _NHI_STATIC_KEY_RE = re.compile(
     r"(?i)\b(API_KEY|ACCESS_TOKEN|BEARER_TOKEN|AUTH_TOKEN|CLIENT_SECRET|PRIVATE_KEY|JWT_SECRET)\b"
@@ -140,7 +140,7 @@ def _scan_mcp_json(
 
     try:
         data = json.loads(text)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         return (items, remote_https_targets)
     if not isinstance(data, dict):
         return (items, remote_https_targets)
@@ -227,7 +227,7 @@ def _scan_service_account_json(text: str, location: str) -> list[DiscoveryItem]:
         return []
     try:
         data = json.loads(text)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         return []
     if not isinstance(data, dict) or data.get("type") != "service_account":
         return []
@@ -272,6 +272,7 @@ def scan_ai_text(
     has_vector_ctx = bool(_VECTOR_DB_RE.search(text))
     has_model_ctx = bool(_MODEL_ASSET_RE.search(text) or _MODEL_ASSET_RE.search(location))
     has_agent_ctx = bool(_AGENT_CONTEXT_RE.search(text))
+    has_long_ttl = has_agent_ctx and bool(_LONG_TTL_RE.search(text))
 
     if not (has_vector_ctx or has_model_ctx or has_agent_ctx):
         return items
@@ -416,8 +417,7 @@ def scan_ai_text(
         # 4. Non-Human Identity (NHI) long-lived classical token signing
         if has_agent_ctx:
             m_jwt = _CLASSICAL_JWT_RE.search(raw_line)
-            m_ttl = _LONG_TTL_RE.search(raw_line)
-            if m_jwt and (m_ttl or _LONG_TTL_RE.search(text)):
+            if m_jwt and has_long_ttl:
                 alg = m_jwt.group(1).upper()
                 prim = "ecdsa" if alg.startswith("ES") else "rsa"
                 if ignore_reason is not None:

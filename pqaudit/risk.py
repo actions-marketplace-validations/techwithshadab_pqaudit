@@ -11,8 +11,8 @@ from enum import Enum
 import re
 from typing import Any
 
-from .classify import Category, Exposure
-from .inventory import DiscoveryItem
+from .classify import NOT_ADVISED_MARKER, PRE_STANDARD_MARKER, Category, Exposure
+from .inventory import PREFERS_CLASSICAL_NOTE, DiscoveryItem
 
 
 class Priority(Enum):
@@ -213,7 +213,8 @@ _PQC_PRIMITIVE_MARKERS: tuple[str, ...] = (
     "XMSS",
     "FN-DSA",
     "HQC",
-    "X25519MLKEM",
+    "MLKEM",
+    "sntrup761",
     "Classic McEliece",
     "FrodoKEM",
 )
@@ -264,7 +265,7 @@ def is_test_fixture_path(location: str) -> bool:
         ("_test", "-test", "_spec", ".spec", "_tests")
     )
 _PQC_SIG_MARKERS: tuple[str, ...] = ("ML-DSA", "SLH-DSA", "LMS", "XMSS", "FN-DSA")
-_PQC_KEM_MARKERS: tuple[str, ...] = ("ML-KEM", "X25519MLKEM", "HQC", "Classic McEliece", "FrodoKEM")
+_PQC_KEM_MARKERS: tuple[str, ...] = ("ML-KEM", "MLKEM", "HQC", "Classic McEliece", "FrodoKEM")
 _EPHEMERAL_JWT_RE = re.compile(r"(?i)\b(jsonwebtoken|pyjwt|jose|jwt\.|rs256|es256|ps256)\b")
 _LARGE_MODULUS_RE = re.compile(r"(?i)\b(rsa[-_ ]?(?:3072|4096)|p-?384|p-?521|secp384r1|secp521r1|x448|ed448)\b")
 
@@ -617,7 +618,7 @@ def _infer_caraf_treatment(
 
 def _migration_safety_note(item: DiscoveryItem, role: UsageRole) -> str:
     text = f"{item.primitive} {item.finding.primitive} {item.detail}"
-    if _UNSAFE_DRAFT_PQC_RE.search(text):
+    if _UNSAFE_DRAFT_PQC_RE.search(text) or PRE_STANDARD_MARKER in item.finding.primitive:
         return (
             "Migration safety warning: deprecated/draft PQC parameter set detected; "
             "use finalized NIST FIPS 203 (ML-KEM-768/1024) or hybrid X25519MLKEM768 instead."
@@ -644,6 +645,10 @@ def _suggest_next_step(item: DiscoveryItem, role: UsageRole = UsageRole.GENERAL)
             f"Renew the soon-to-expire certificate at `{item.location}` and verify "
             "automated renewal is active."
         )
+    if PRE_STANDARD_MARKER in finding.primitive:
+        return f"Replace the draft algorithm at `{item.location}` with {finding.replacement}."
+    if NOT_ADVISED_MARKER in finding.primitive:
+        return f"Do not extend its use at `{item.location}`; choose {finding.replacement} for anything new."
     if finding.exposure is Exposure.ACCEPTABLE:
         return "No immediate migration needed; keep dependencies patched."
     if item.source == "ai_mcp":
@@ -697,6 +702,12 @@ def _suggest_next_step(item: DiscoveryItem, role: UsageRole = UsageRole.GENERAL)
         )
     if item.source in ("tls_endpoint", "pcap"):
         if finding.category is Category.KEY_EXCHANGE:
+            if PREFERS_CLASSICAL_NOTE in item.detail:
+                return (
+                    "The server already supports a hybrid group but picks a classical one. Put the "
+                    "hybrid group first in the server's TLS group list, for example "
+                    "`X25519MLKEM768:X25519`, and scan again."
+                )
             return (
                 "Enable TLS 1.3 with hybrid X25519MLKEM768 (or OpenSSH 9.9+ mlkem768x25519-sha256) "
                 "on your CDN, load balancer, reverse proxy, or SSH daemon."
@@ -849,6 +860,15 @@ def assess_item(
     elif "EXPIRING SOON" in item.detail and finding.exposure is Exposure.ACCEPTABLE:
         priority = Priority.P1
         reason = f"Certificate at `{item.location}` expires within 30 days."
+    elif PRE_STANDARD_MARKER in finding.primitive:
+        priority = Priority.P2
+        reason = (
+            f"{finding.primitive} resists quantum attack but was superseded by {finding.replacement}, "
+            "which it does not interoperate with."
+        )
+    elif NOT_ADVISED_MARKER in finding.primitive:
+        priority = Priority.P3
+        reason = f"{finding.primitive}: {finding.rationale}"
     elif finding.exposure is Exposure.ACCEPTABLE:
         priority = Priority.OK
         reason = f"{finding.primitive} meets current post-quantum readiness guidance."

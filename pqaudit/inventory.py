@@ -8,6 +8,11 @@ from typing import Any
 
 from .classify import Finding, classify
 
+# Appears in a finding's detail when a TLS server supports a hybrid group but
+# picked a classical one. The recommended fix is different: an order change, not
+# an upgrade.
+PREFERS_CLASSICAL_NOTE = "server prefers it over the supported hybrid group"
+
 
 _IGNORE_RE = re.compile(r"pqaudit:\s*ignore\b(.*)$", re.IGNORECASE)
 _REASON_QUOTED_RE = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)'|(\S+))""", re.IGNORECASE)

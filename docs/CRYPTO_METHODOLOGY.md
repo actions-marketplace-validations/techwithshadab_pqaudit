@@ -12,8 +12,8 @@ independent cryptographic review, reproducible audits, and transparent risk comm
 - **NIST FIPS 204** (August 2024): *Module-Lattice-Based Digital Signature Standard (ML-DSA)*: primary replacement for RSA/ECDSA/Ed25519/DSA signatures.
 - **NIST FIPS 205** (August 2024): *Stateless Hash-Based Digital Signature Standard (SLH-DSA)*: conservative hash-based signature alternative.
 - **NIST SP 800-208**: Stateful hash-based signatures (`LMS`, `XMSS`) for code and firmware signing.
-- **NIST IR 8547** (2024): *Transition to Post-Quantum Cryptography Standards*: classical public-key algorithms deprecated after 2030 and disallowed after 2035.
-- **NSA CNSA 2.0**: High-assurance transition (2025-2033) mandating `ML-KEM-1024`, `ML-DSA-87`, `LMS`/`XMSS`, `AES-256`, and `SHA-384`/`SHA-512`.
+- **NIST IR 8547** (final, October 2026): *Transition to Post-Quantum Cryptography Standards*: RSA, ECDSA, EdDSA, DH and ECDH deprecated after 2030 and disallowed after 2035, at every approved key size.
+- **NSA CNSA 2.0**: US National Security Systems (new acquisitions from 1 January 2027, phase-out of equipment that cannot support it by 31 December 2030, mandated use by 31 December 2031), requiring `ML-KEM-1024`, `ML-DSA-87`, `LMS`/`XMSS`, `AES-256`, and `SHA-384`/`SHA-512`.
 - **NIST SP 800-131A Rev. 2**: Disallowing `MD5`, `SHA-1`, `DES`, `3DES`, `RC4`, and `<2048`-bit RSA against classical attackers today.
 - **CycloneDX v1.6 Specification**: Cryptographic Bill of Materials (`cryptoProperties`, OIDs, and NIST quantum security levels).
 

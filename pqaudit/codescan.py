@@ -54,8 +54,8 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
     _CodeRule(_PY, re.compile(r"\bX25519PrivateKey\.generate\s*\("), "x25519", "Python X25519 key generation"),
     _CodeRule(_PY, re.compile(r"\bMLKEM(?:512|768|1024)PrivateKey\.generate\s*\("), "ml-kem", "Python NIST FIPS 203 ML-KEM key generation"),
     _CodeRule(_PY, re.compile(r"\bMLDSA(?:44|65|87)PrivateKey\.generate\s*\("), "ml-dsa", "Python NIST FIPS 204 ML-DSA key generation"),
-    _CodeRule(_PY, re.compile(r"\bjwt\.encode\s*\([^)]*algorithm\s*=\s*['\"]RS(?:256|384|512)['\"]"), "rsa", "Python JWT signed with RSA"),
-    _CodeRule(_PY, re.compile(r"\bjwt\.encode\s*\([^)]*algorithm\s*=\s*['\"]ES(?:256|384|512)['\"]"), "ecdsa", "Python JWT signed with ECDSA"),
+    _CodeRule(_PY, re.compile(r"\bjwt\.encode\s*\([^)]{0,600}algorithm\s*=\s*['\"]RS(?:256|384|512)['\"]"), "rsa", "Python JWT signed with RSA"),
+    _CodeRule(_PY, re.compile(r"\bjwt\.encode\s*\([^)]{0,600}algorithm\s*=\s*['\"]ES(?:256|384|512)['\"]"), "ecdsa", "Python JWT signed with ECDSA"),
     _CodeRule(_PY, re.compile(r"\bssl\.PROTOCOL_(?:TLSv1|TLSv1_1|SSLv23|SSLv3)\b"), "sha-1", "Python legacy SSL/TLS protocol constant", internet_facing=True),
     # JavaScript / TypeScript
     _CodeRule(_JS, re.compile(r"\bcreateHash\s*\(\s*['\"]md5['\"]\s*\)", re.I), "md5", "Node crypto createHash MD5 call"),
@@ -73,8 +73,8 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
     _CodeRule(_GO, re.compile(r"\brsa\.GenerateKey\s*\("), "rsa", "Go RSA GenerateKey call"),
     _CodeRule(_GO, re.compile(r"\becdsa\.GenerateKey\s*\("), "ecdsa", "Go ECDSA GenerateKey call"),
     _CodeRule(_GO, re.compile(r"\bed25519\.GenerateKey\s*\("), "ed25519", "Go Ed25519 GenerateKey call"),
-    _CodeRule(_GO, re.compile(r'"[^"]*secp256k1[^"]*"'), "secp256k1", "Go secp256k1 elliptic-curve import"),
-    _CodeRule(_GO, re.compile(r'"[^"]*bls12381[^"]*"'), "bls12-381", "Go BLS12-381 pairing-based cryptography import"),
+    _CodeRule(_GO, re.compile(r'"[^"\n]{0,200}secp256k1[^"\n]{0,200}"'), "secp256k1", "Go secp256k1 elliptic-curve import"),
+    _CodeRule(_GO, re.compile(r'"[^"\n]{0,200}bls12381[^"\n]{0,200}"'), "bls12-381", "Go BLS12-381 pairing-based cryptography import"),
     _CodeRule(_GO, re.compile(r"\b(?:MinVersion|MaxVersion)\s*:\s*tls\.VersionTLS1[01]\b"), "sha-1", "Go legacy TLS 1.0/1.1 version configured", internet_facing=True),
     # C / C++
     _CodeRule(_CPP, re.compile(r"\b(?:EVP_md5|MD5_Init)\s*\("), "md5", "C/C++ OpenSSL MD5 usage"),
@@ -86,7 +86,7 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
     _CodeRule(_CPP, re.compile(r"\bEC_KEY_new_by_curve_name\s*\("), "ecdsa", "C/C++ OpenSSL elliptic-curve key usage"),
     _CodeRule(_CPP, re.compile(r"\bsecp256k1_(?:context_create|ecdsa_sign|ec_pubkey_create)\s*\("), "secp256k1", "C/C++ libsecp256k1 ECDSA operation"),
     _CodeRule(_CPP, re.compile(r"\bsecp256k1_schnorrsig_(?:sign|verify)\w*\s*\("), "schnorr", "C/C++ libsecp256k1 Schnorr signature operation"),
-    _CodeRule(_CPP, re.compile(r"\bSSL_CTX_set_min_proto_version\s*\([^,]+,\s*TLS1(?:_1)?_VERSION\b"), "sha-1", "C/C++ OpenSSL legacy TLS 1.0/1.1 minimum version", internet_facing=True),
+    _CodeRule(_CPP, re.compile(r"\bSSL_CTX_set_min_proto_version\s*\([^,]{1,200},\s*TLS1(?:_1)?_VERSION\b"), "sha-1", "C/C++ OpenSSL legacy TLS 1.0/1.1 minimum version", internet_facing=True),
     # Rust
     _CodeRule(_RUST, re.compile(r"\b(?:md5::compute|Md5::new)\s*\("), "md5", "Rust MD5 digest call"),
     _CodeRule(_RUST, re.compile(r"\bSha1::new\s*\("), "sha-1", "Rust SHA-1 digest call"),
@@ -160,7 +160,7 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
     # Dockerfile / Containerfile
     _CodeRule(
         _DOCKER,
-        re.compile(r"\bopenssl\s+(?:genrsa|req\b[^\n]*-newkey\s+rsa:)", re.I),
+        re.compile(r"\bopenssl\s+(?:genrsa|req\b[^\n]{0,1000}-newkey\s+rsa:)", re.I),
         "rsa",
         "Dockerfile generates RSA key material via OpenSSL",
     ),
@@ -172,19 +172,19 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
     ),
     _CodeRule(
         _DOCKER,
-        re.compile(r"\bopenssl\s+(?:req|x509|dgst)\b[^\n]*-sha1\b", re.I),
+        re.compile(r"\bopenssl\s+(?:req|x509|dgst)\b[^\n]{0,1000}-sha1\b", re.I),
         "sha-1",
         "Dockerfile invokes OpenSSL with broken SHA-1 digest",
     ),
     _CodeRule(
         _DOCKER,
-        re.compile(r"\bopenssl\s+enc\b[^\n]*-(?:des|des3|rc4)\b", re.I),
+        re.compile(r"\bopenssl\s+enc\b[^\n]{0,1000}-(?:des|des3|rc4)\b", re.I),
         "3des",
         "Dockerfile invokes OpenSSL with classically broken DES/3DES/RC4 cipher",
     ),
     _CodeRule(
         _DOCKER,
-        re.compile(r"\bopenssl\s+enc\b[^\n]*-aes-128-", re.I),
+        re.compile(r"\bopenssl\s+enc\b[^\n]{0,1000}-aes-128-", re.I),
         "aes-128",
         "Dockerfile invokes OpenSSL with Grover-weakened AES-128 cipher",
     ),
@@ -245,16 +245,16 @@ def is_supported_code_file(path: Path) -> bool:
     return _effective_code_extension(path) in SUPPORTED_CODE_EXTENSIONS
 
 
+_PAREN_RE = re.compile(r"[()]")
+
+
 def _balanced_args(text: str, open_paren: int) -> str:
     """Return the argument text of a call, across newlines, or '' if unbalanced."""
     depth = 0
-    for i in range(open_paren, min(len(text), open_paren + 4000)):
-        if text[i] == "(":
-            depth += 1
-        elif text[i] == ")":
-            depth -= 1
-            if depth == 0:
-                return text[open_paren + 1 : i]
+    for paren in _PAREN_RE.finditer(text, open_paren, open_paren + 4000):
+        depth += 1 if paren.group() == "(" else -1
+        if depth == 0:
+            return text[open_paren + 1 : paren.start()]
     return ""
 
 

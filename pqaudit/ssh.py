@@ -8,11 +8,11 @@ authentication or login.
 from __future__ import annotations
 
 from dataclasses import dataclass
-import socket
 import struct
 from typing import Any
 
 from .inventory import DiscoveryItem, make_discovery
+from .netutil import DeadlineSocket, open_socket
 
 
 _SSH_MSG_KEXINIT = 20
@@ -159,7 +159,7 @@ def parse_ssh_kexinit_payload(
     return (kex, host_keys, ciphers, macs)
 
 
-def _recv_exact(sock: socket.socket, size: int) -> bytes:
+def _recv_exact(sock: DeadlineSocket, size: int) -> bytes:
     buf = bytearray()
     while len(buf) < size:
         chunk = sock.recv(size - len(buf))
@@ -169,7 +169,7 @@ def _recv_exact(sock: socket.socket, size: int) -> bytes:
     return bytes(buf)
 
 
-def _read_ssh_banner(sock: socket.socket) -> str:
+def _read_ssh_banner(sock: DeadlineSocket) -> str:
     """Read lines until the RFC 4253 'SSH-...' identification string arrives."""
     for _ in range(32):
         chunks: list[bytes] = []
@@ -192,11 +192,13 @@ def probe_ssh_endpoint(
     host: str,
     port: int = 22,
     timeout: float = 5.0,
+    *,
+    addresses: tuple[str, ...] | None = None,
 ) -> SSHProbeResult:
     """Connect to an SSHv2 server, inspect its KEXINIT algorithms, and disconnect cleanly."""
     try:
-        with socket.create_connection((host, port), timeout=timeout) as sock:
-            sock.settimeout(timeout)
+        with open_socket(host, port, timeout, addresses) as raw_sock:
+            sock = DeadlineSocket(raw_sock, timeout)
             banner = _read_ssh_banner(sock)
             sock.sendall(b"SSH-2.0-pqaudit_1.0\r\n")
             header = _recv_exact(sock, 5)
@@ -393,8 +395,10 @@ def discoveries_from_ssh_probe(probe: SSHProbeResult) -> tuple[DiscoveryItem, ..
 def discover_ssh_endpoint(
     target: str,
     timeout: float = 5.0,
+    *,
+    addresses: tuple[str, ...] | None = None,
 ) -> tuple[SSHProbeResult, tuple[DiscoveryItem, ...]]:
     """Probe a live SSHv2 target and return (SSHProbeResult, DiscoveryItems)."""
     host, port = parse_ssh_target(target)
-    probe = probe_ssh_endpoint(host, port, timeout=timeout)
+    probe = probe_ssh_endpoint(host, port, timeout=timeout, addresses=addresses)
     return (probe, discoveries_from_ssh_probe(probe))

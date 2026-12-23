@@ -155,12 +155,14 @@ def scan_python_ast(
 ) -> list[DiscoveryItem] | None:
     """Semantically analyze Python source text via stdlib `ast`.
 
-    Returns a list of DiscoveryItem on success, or None if the file has a SyntaxError
-    so the caller can fall back to line-based scanning.
+    Returns a list of DiscoveryItem on success, or None if Python cannot parse the file,
+    so the caller can fall back to line-based scanning. Besides a SyntaxError that covers
+    null bytes (ValueError) and code nested too deeply for the parser, which Python
+    reports as RecursionError or MemoryError.
     """
     try:
         tree = ast.parse(text)
-    except SyntaxError:
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return None
 
     lines = text.splitlines()

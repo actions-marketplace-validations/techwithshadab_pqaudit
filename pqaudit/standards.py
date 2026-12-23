@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import json
 from typing import Any
 
-STANDARDS_LAST_REVIEWED = "2026-12-17"
+STANDARDS_LAST_REVIEWED = "2026-12-22"
 
 
 @dataclass(frozen=True)
@@ -72,46 +72,67 @@ AUTHORITATIVE_STANDARDS: tuple[StandardRecord, ...] = (
         authority="NIST",
         identifier="NIST IR 8547",
         title="Transition to Post-Quantum Cryptography Standards",
-        status="Transition Guidance (2024)",
+        status="Final (Oct 2026)",
         algorithms=("RSA", "ECDSA", "ECDH", "EdDSA", "DH"),
-        key_deadline="Deprecate classical public-key by 2030; disallow after 2035",
-        url="https://csrc.nist.gov/pubs/ir/8547/ipd",
+        key_deadline="Deprecated after 2030 and disallowed after 2035, at every approved key size",
+        url="https://csrc.nist.gov/pubs/ir/8547/final",
     ),
     StandardRecord(
         authority="NIST",
         identifier="HQC / FIPS 206",
-        title="Round 4 Backup KEM (HQC) & Compact Lattice Signature (FN-DSA / FALCON)",
-        status="Selected / Draft (2025)",
+        title="Backup KEM (HQC) & Compact Lattice Signature (FN-DSA / FALCON)",
+        status="Selected; no public draft of either (Dec 2026)",
         algorithms=("HQC", "FN-DSA (FALCON)"),
-        key_deadline="Track final FIPS publication; deploy ML-KEM/ML-DSA today",
+        key_deadline="Not usable as standards yet; deploy ML-KEM/ML-DSA today",
         url="https://csrc.nist.gov/projects/post-quantum-cryptography",
     ),
     StandardRecord(
         authority="NSA",
         identifier="CNSA 2.0",
         title="Commercial National Security Algorithm Suite 2.0",
-        status="Active Mandate (2022-2033)",
+        status="In force for US National Security Systems (FAQ v2.2, Oct 2026)",
         algorithms=("ML-KEM-1024", "ML-DSA-87", "LMS", "XMSS", "AES-256", "SHA-384", "SHA-512"),
-        key_deadline="Software/firmware signing 2025-2030; web/cloud/networking 2025-2033",
-        url="https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF",
+        key_deadline=(
+            "New acquisitions from 1 Jan 2027; equipment that cannot support it phased out by "
+            "31 Dec 2030; mandated for use by 31 Dec 2031"
+        ),
+        url="https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF",
     ),
     StandardRecord(
         authority="IETF",
-        identifier="TLS 1.3 & SSH Hybrid PQC",
-        title="Hybrid Post-Quantum Key Exchange for TLS 1.3 and OpenSSH",
-        status="Widely Deployed (2024-2026)",
-        algorithms=("X25519MLKEM768", "SecP256r1MLKEM768", "mlkem768x25519-sha256"),
-        key_deadline="Immediate HNDL mitigation on internet-facing TLS and SSH",
-        url="https://datatracker.ietf.org/wg/tls/documents/",
+        identifier="RFC 10024 (TLS 1.3 hybrids)",
+        title="Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3",
+        status="Proposed Standard (Aug 2026)",
+        algorithms=("X25519MLKEM768 (Recommended)", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"),
+        key_deadline="Immediate HNDL mitigation on internet-facing TLS",
+        url="https://www.rfc-editor.org/rfc/rfc10024",
+    ),
+    StandardRecord(
+        authority="IETF",
+        identifier="RFC 9941 (SSH sntrup761)",
+        title="SSH Key Exchange Method Using Hybrid Streamlined NTRU Prime sntrup761 and X25519",
+        status="Informational (Apr 2026)",
+        algorithms=("sntrup761x25519-sha512",),
+        key_deadline="Post-quantum but not a NIST standard; prefer mlkem768x25519-sha256 (OpenSSH 9.9+)",
+        url="https://www.rfc-editor.org/rfc/rfc9941",
     ),
     StandardRecord(
         authority="UK NCSC / BSI / ANSSI",
         identifier="European PQC Roadmaps",
         title="National PQC Migration Timelines & Hybrid Recommendations",
         status="Active Guidance",
-        algorithms=("ML-KEM", "ML-DSA", "SLH-DSA", "FrodoKEM", "Classic McEliece"),
+        algorithms=("ML-KEM", "ML-DSA", "SLH-DSA", "FrodoKEM"),
         key_deadline="NCSC: discover by 2028, high-priority by 2031, complete by 2035",
         url="https://www.ncsc.gov.uk/guidance/pqc-migration-timelines",
+    ),
+    StandardRecord(
+        authority="BSI",
+        identifier="Classic McEliece notice",
+        title="Notes on recent developments concerning Classic McEliece",
+        status="Advises against new use (29 Sep 2026)",
+        algorithms=("Classic McEliece",),
+        key_deadline="Choose ML-KEM or FrodoKEM for new systems; no practical attack is known",
+        url="https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Crypto/Notes_Classic_McEliece.pdf",
     ),
 )
 

@@ -38,7 +38,6 @@ from .mcp import serve_mcp_stdio
 from .pcap import audit_pcap_file
 from .policy import (
     COMPLIANCE_POLICIES,
-    CustomPolicyRules,
     evaluate_policy,
     list_policies,
     resolve_policy_id,
@@ -67,7 +66,7 @@ from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
 from .ssh import SSHProbeResult, discover_ssh_endpoint, parse_ssh_target
 from .standards import render_standards_json, render_standards_text
-from .tls import TLSProbeResult, discover_tls_endpoint, parse_endpoint_target
+from .tls import TLSProbeResult, describe_tls_probe, discover_tls_endpoint, parse_endpoint_target
 
 
 def _pq_kex_gate_fails(
@@ -243,14 +242,7 @@ def _run_scan(args: argparse.Namespace) -> int:
             if probe.error:
                 print(f"  {prefix}{probe.host}:{probe.port} -> ERROR: {probe.error}")
             else:
-                cert_info = probe.cert_key_algorithm or "unknown-cert"
-                group_note = f", group: {probe.negotiated_group}" if probe.negotiated_group else ""
-                srv_note = f", server: {probe.server_hint}" if probe.server_hint else ""
-                drop_note = " [WARNING: ML-KEM ClientHello dropped by middlebox]" if probe.middlebox_intolerance else ""
-                print(
-                    f"  {prefix}{probe.host}:{probe.port} -> {probe.protocol} "
-                    f"{probe.cipher_name} (cert: {cert_info}{group_note}{srv_note}){drop_note}"
-                )
+                print(f"  {prefix}{probe.host}:{probe.port} -> {describe_tls_probe(probe)}")
 
     if ssh_probes:
         print("SSH endpoints:")
@@ -819,13 +811,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument(
         "--require-pq-kex",
         action="store_true",
-        help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
+        help="Exit with code 2 unless every probed TLS endpoint negotiates, and every SSH endpoint offers, hybrid/pure PQC key exchange",
     )
     s.add_argument(
         "--require-mlkem",
         action="store_true",
-        help="Stricter form of --require-pq-kex: SSH must offer FIPS 203 ML-KEM, "
-        "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
+        help="Stricter form of --require-pq-kex: only FIPS 203 ML-KEM counts, "
+        "not sntrup761 or a Kyber draft (required for CNSA 2.0 and NIST IR 8547)",
     )
     s.add_argument(
         "--scan-tests",
@@ -951,13 +943,13 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument(
         "--require-pq-kex",
         action="store_true",
-        help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
+        help="Exit with code 2 unless every probed TLS endpoint negotiates, and every SSH endpoint offers, hybrid/pure PQC key exchange",
     )
     a.add_argument(
         "--require-mlkem",
         action="store_true",
-        help="Stricter form of --require-pq-kex: SSH must offer FIPS 203 ML-KEM, "
-        "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
+        help="Stricter form of --require-pq-kex: only FIPS 203 ML-KEM counts, "
+        "not sntrup761 or a Kyber draft (required for CNSA 2.0 and NIST IR 8547)",
     )
     a.add_argument(
         "--scan-tests",
@@ -1049,9 +1041,22 @@ def main(argv: list[str] | None = None) -> int:
         help="Output format",
     )
 
-    sub.add_parser(
+    mcp = sub.add_parser(
         "mcp",
         help="Run zero-dependency Model Context Protocol (MCP) JSON-RPC server over stdio",
+    )
+    mcp.add_argument(
+        "--root",
+        action="append",
+        default=[],
+        metavar="FOLDER",
+        help="Also let the file tools read this folder (repeatable). The folder the server is "
+        "started in is always included, unless that is the root of the disk",
+    )
+    mcp.add_argument(
+        "--allow-private",
+        action="store_true",
+        help="Let probe_tls and probe_ssh reach loopback, private, link-local and metadata addresses",
     )
 
     es = sub.add_parser(
@@ -1205,7 +1210,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "standards":
         return _run_standards(args)
     if args.command == "mcp":
-        return serve_mcp_stdio()
+        try:
+            return serve_mcp_stdio(roots=args.root, allow_private=args.allow_private)
+        except ValueError as exc:
+            print(f"mcp: {exc}", file=sys.stderr)
+            return 2
     if args.command == "enrich-sbom":
         return _run_enrich_sbom(args)
     if args.command == "pcap":

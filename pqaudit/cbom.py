@@ -150,10 +150,38 @@ _CBOM_ALGORITHM_META: dict[str, dict[str, Any]] = {
         "classicalSecurityLevel": 128,
         "nistQuantumSecurityLevel": 1,
     },
+    "ML-KEM-512 (FIPS 203)": {
+        "primitive": "kem",
+        "oid": "2.16.840.1.101.3.4.4.1",
+        "classicalSecurityLevel": 128,
+        "nistQuantumSecurityLevel": 1,
+    },
+    "ML-KEM-768 (FIPS 203)": {
+        "primitive": "kem",
+        "oid": "2.16.840.1.101.3.4.4.2",
+        "classicalSecurityLevel": 192,
+        "nistQuantumSecurityLevel": 3,
+    },
+    "ML-KEM-1024 (FIPS 203)": {
+        "primitive": "kem",
+        "oid": "2.16.840.1.101.3.4.4.3",
+        "classicalSecurityLevel": 256,
+        "nistQuantumSecurityLevel": 5,
+    },
     "Hybrid X25519MLKEM768": {
         "primitive": "kem",
         "classicalSecurityLevel": 192,
         "nistQuantumSecurityLevel": 3,
+    },
+    "Hybrid SecP256r1MLKEM768": {
+        "primitive": "kem",
+        "classicalSecurityLevel": 192,
+        "nistQuantumSecurityLevel": 3,
+    },
+    "Hybrid SecP384r1MLKEM1024": {
+        "primitive": "kem",
+        "classicalSecurityLevel": 256,
+        "nistQuantumSecurityLevel": 5,
     },
 }
 

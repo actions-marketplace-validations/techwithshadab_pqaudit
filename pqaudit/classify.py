@@ -47,6 +47,10 @@ class Finding:
         return data
 
 
+# NIST IR 8547 (final, 27 October 2026) sets the same two dates for RSA, ECDSA,
+# EdDSA, DH, MQV and ECDH at every approved strength.
+_IR_8547 = "NIST IR 8547 (deprecated after 2030, disallowed after 2035)"
+
 _RULES: dict[str, Finding] = {
     # --- Classically broken primitives (urgent even without a quantum computer) ---
     "md2": Finding(
@@ -173,7 +177,7 @@ _RULES: dict[str, Finding] = {
         "ML-KEM (FIPS 203) / ML-DSA (FIPS 204); CNSA 2.0: ML-KEM-1024 / ML-DSA-87",
         "Shor's algorithm breaks integer factorisation; larger key sizes do not restore quantum safety.",
         Category.ASYMMETRIC,
-        "NIST IR 8547 (deprecated 2030, disallowed 2035)",
+        _IR_8547,
         "deprecated",
     ),
     "dsa": Finding(
@@ -191,7 +195,7 @@ _RULES: dict[str, Finding] = {
         "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205); CNSA 2.0: ML-DSA-87",
         "Shor's algorithm breaks the discrete log problem over elliptic curves.",
         Category.SIGNATURE,
-        "NIST IR 8547 (deprecated 2030, disallowed 2035)",
+        _IR_8547,
         "deprecated",
     ),
     "ecdh": Finding(
@@ -200,7 +204,7 @@ _RULES: dict[str, Finding] = {
         "ML-KEM (FIPS 203) or hybrid X25519MLKEM768; CNSA 2.0: ML-KEM-1024",
         "Shor's algorithm breaks elliptic-curve discrete log; recorded handshakes face harvest-now-decrypt-later.",
         Category.KEY_EXCHANGE,
-        "NIST IR 8547 (deprecated 2030, disallowed 2035)",
+        _IR_8547,
         "deprecated",
     ),
     "dh": Finding(
@@ -209,7 +213,7 @@ _RULES: dict[str, Finding] = {
         "ML-KEM (FIPS 203); CNSA 2.0: ML-KEM-1024",
         "Shor's algorithm breaks finite-field discrete log; recorded key exchanges face harvest-now-decrypt-later.",
         Category.KEY_EXCHANGE,
-        "NIST IR 8547 (deprecated 2030, disallowed 2035)",
+        _IR_8547,
         "deprecated",
     ),
     "ed25519": Finding(
@@ -218,7 +222,7 @@ _RULES: dict[str, Finding] = {
         "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)",
         "Modern and safe classically, but relies on elliptic-curve discrete log which Shor's algorithm breaks.",
         Category.SIGNATURE,
-        "NIST FIPS 186-5; NIST IR 8547 (disallowed 2035)",
+        f"NIST FIPS 186-5; {_IR_8547}",
         "deprecated",
     ),
     "ed448": Finding(
@@ -227,7 +231,7 @@ _RULES: dict[str, Finding] = {
         "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)",
         "Elliptic-curve signature scheme broken by Shor's algorithm.",
         Category.SIGNATURE,
-        "NIST FIPS 186-5; NIST IR 8547 (disallowed 2035)",
+        f"NIST FIPS 186-5; {_IR_8547}",
         "deprecated",
     ),
     "x25519": Finding(
@@ -236,7 +240,7 @@ _RULES: dict[str, Finding] = {
         "ML-KEM (FIPS 203) or hybrid X25519MLKEM768",
         "Elliptic-curve key agreement broken by Shor's algorithm; vulnerable to harvest-now-decrypt-later.",
         Category.KEY_EXCHANGE,
-        "RFC 7748; NIST IR 8547 (disallowed 2035)",
+        f"RFC 7748; {_IR_8547}, as ECDH",
         "deprecated",
     ),
     "x448": Finding(
@@ -245,7 +249,7 @@ _RULES: dict[str, Finding] = {
         "ML-KEM (FIPS 203) or hybrid X25519MLKEM768",
         "Elliptic-curve key agreement broken by Shor's algorithm; vulnerable to harvest-now-decrypt-later.",
         Category.KEY_EXCHANGE,
-        "RFC 7748; NIST IR 8547 (disallowed 2035)",
+        f"RFC 7748; {_IR_8547}, as ECDH",
         "deprecated",
     ),
     "elgamal": Finding(
@@ -738,51 +742,127 @@ _RULES: dict[str, Finding] = {
         "approved",
     ),
     "fn-dsa": Finding(
-        "FN-DSA / FALCON (FIPS 206 draft)",
+        "FN-DSA / FALCON (FIPS 206, in development)",
         Exposure.ACCEPTABLE,
-        "track final NIST FIPS 206 publication before wide production deployment",
-        "Compact lattice-based signature selected by NIST for FIPS 206 standardisation.",
+        "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) in production until FIPS 206 is published",
+        "Compact lattice-based signature selected by NIST. No public draft of FIPS 206 exists yet, "
+        "so today's FALCON implementations may not match the final standard.",
         Category.SIGNATURE,
-        "NIST FIPS 206 (draft)",
+        "NIST FIPS 206 (in development, no public draft)",
         "not-listed",
     ),
     "hqc": Finding(
-        "HQC (NIST Round 4 selected)",
+        "HQC (selected, not standardised)",
         Exposure.ACCEPTABLE,
-        "track upcoming NIST HQC FIPS standard; use ML-KEM (FIPS 203) in production today",
-        "Code-based KEM selected by NIST (March 2025) as a non-lattice backup to ML-KEM.",
+        "ML-KEM (FIPS 203) in production until the HQC standard is published",
+        "Code-based KEM selected by NIST (March 2025) as a non-lattice backup to ML-KEM. "
+        "No draft standard has been published yet.",
         Category.KEY_EXCHANGE,
-        "NIST Round 4 Selection (March 2025, draft)",
+        "NIST selection (March 2025); no draft standard yet",
         "not-listed",
     ),
     "classic-mceliece": Finding(
-        "Classic McEliece",
+        "Classic McEliece (not advised for new systems)",
         Exposure.ACCEPTABLE,
-        "none required (note large public keys; ML-KEM is standard for general TLS)",
-        "Conservative code-based KEM recommended by BSI/ISO for high-assurance long-term confidentiality.",
+        "ML-KEM (FIPS 203) or FrodoKEM, in hybrid mode",
+        "Code-based KEM. BSI advised against new use on 29 September 2026 after progress in its "
+        "cryptanalysis; no practical attack on the recommended parameters is known.",
         Category.KEY_EXCHANGE,
-        "BSI TR-02102-1; ISO/IEC 18033-2 (draft)",
+        "ISO/IEC 18033-2:2006/Amd 2:2026; BSI notice of 29 September 2026",
         "not-listed",
     ),
     "frodokem": Finding(
         "FrodoKEM",
         Exposure.ACCEPTABLE,
         "none required (ML-KEM is faster/smaller for general TLS)",
-        "Conservative unstructured-lattice KEM recommended by BSI/ISO for high-assurance deployments.",
+        "Conservative unstructured-lattice KEM recommended by BSI for high-assurance deployments, in hybrid mode.",
         Category.KEY_EXCHANGE,
-        "BSI TR-02102-1; ISO/IEC 18033-2 (draft)",
+        "BSI TR-02102-1; ISO/IEC 18033-2:2006/Amd 2:2026",
         "not-listed",
     ),
     "x25519mlkem768": Finding(
         "Hybrid X25519MLKEM768",
         Exposure.ACCEPTABLE,
-        "none required",
+        "none required (NSA CNSA 2.0 asks for ML-KEM-1024)",
         "Hybrid classical + NIST ML-KEM key exchange protecting against both classical and quantum adversaries.",
         Category.KEY_EXCHANGE,
-        "IETF TLS 1.3 Hybrid; OpenSSH 9.9+; BSI/ANSSI transition",
+        "RFC 10024 (TLS 1.3, Recommended); OpenSSH 9.9+; BSI/ANSSI transition",
         "transition-hybrid",
     ),
+    "secp256r1mlkem768": Finding(
+        "Hybrid SecP256r1MLKEM768",
+        Exposure.ACCEPTABLE,
+        "none required (NSA CNSA 2.0 asks for ML-KEM-1024)",
+        "Hybrid P-256 + NIST ML-KEM-768 key exchange protecting against both classical and quantum adversaries.",
+        Category.KEY_EXCHANGE,
+        "RFC 10024 (TLS 1.3)",
+        "transition-hybrid",
+    ),
+    "secp384r1mlkem1024": Finding(
+        "Hybrid SecP384r1MLKEM1024",
+        Exposure.ACCEPTABLE,
+        "none required",
+        "Hybrid P-384 + NIST ML-KEM-1024 key exchange. It uses the ML-KEM strength CNSA 2.0 asks for, but NSA "
+        "advises against hybrids outside the profiles it recommends.",
+        Category.KEY_EXCHANGE,
+        "RFC 10024 (TLS 1.3)",
+        "transition-hybrid",
+    ),
+    # --- Post-quantum, but not a NIST standard ---
+    "sntrup761x25519-sha512": Finding(
+        "Hybrid sntrup761x25519",
+        Exposure.ACCEPTABLE,
+        "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required",
+        "Hybrid Streamlined NTRU Prime + X25519 SSH key exchange. It resists recorded-traffic attacks, "
+        "but NTRU Prime is not a NIST standard, so it does not satisfy FIPS, CNSA 2.0 or NIST IR 8547.",
+        Category.KEY_EXCHANGE,
+        "RFC 9941 (Informational); OpenSSH 8.5+",
+        "not-listed",
+    ),
+    # --- Superseded drafts of what became FIPS 203, 204 and 205 ---
+    "kyber": Finding(
+        "Kyber (pre-standard draft)",
+        Exposure.ACCEPTABLE,
+        "ML-KEM (FIPS 203)",
+        "Round 3 submission that became ML-KEM. The final standard changed it, so the two do not interoperate.",
+        Category.KEY_EXCHANGE,
+        "NIST PQC Round 3 (superseded by FIPS 203)",
+        "not-listed",
+    ),
+    "x25519kyber768draft00": Finding(
+        "Hybrid X25519Kyber768 (pre-standard draft)",
+        Exposure.ACCEPTABLE,
+        "hybrid X25519MLKEM768 (RFC 10024)",
+        "Experimental TLS group 0x6399 built on Round 3 Kyber. Browsers and CDNs replaced it with X25519MLKEM768.",
+        Category.KEY_EXCHANGE,
+        "Expired Internet-Draft (superseded by RFC 10024)",
+        "not-listed",
+    ),
+    "dilithium": Finding(
+        "Dilithium (pre-standard draft)",
+        Exposure.ACCEPTABLE,
+        "ML-DSA (FIPS 204)",
+        "Round 3 submission that became ML-DSA. The final standard changed it, so signatures do not verify across the two.",
+        Category.SIGNATURE,
+        "NIST PQC Round 3 (superseded by FIPS 204)",
+        "not-listed",
+    ),
+    "sphincs+": Finding(
+        "SPHINCS+ (pre-standard draft)",
+        Exposure.ACCEPTABLE,
+        "SLH-DSA (FIPS 205)",
+        "Round 3 submission that became SLH-DSA. The final standard changed it, so signatures do not verify across the two.",
+        Category.SIGNATURE,
+        "NIST PQC Round 3 (superseded by FIPS 205)",
+        "not-listed",
+    ),
 }
+
+# Marks a superseded draft in Finding.primitive. These resist quantum attack, so
+# their exposure is acceptable, but they still need replacing.
+PRE_STANDARD_MARKER = "pre-standard draft"
+# Marks a published algorithm that an authority has since advised against.
+NOT_ADVISED_MARKER = "not advised for new systems"
 
 _ALIASES: dict[str, str] = {
     # Classically broken aliases
@@ -910,19 +990,22 @@ _ALIASES: dict[str, str] = {
     "mlkem512": "ml-kem-512",
     "mlkem768": "ml-kem-768",
     "mlkem1024": "ml-kem-1024",
-    "kyber": "ml-kem",
-    "kyber512": "ml-kem-512",
-    "kyber768": "ml-kem-768",
-    "kyber1024": "ml-kem-1024",
+    "kyber512": "kyber",
+    "kyber768": "kyber",
+    "kyber1024": "kyber",
+    "kyber-512": "kyber",
+    "kyber-768": "kyber",
+    "kyber-1024": "kyber",
+    "crystals-kyber": "kyber",
     "fips-203": "ml-kem",
     "mldsa": "ml-dsa",
     "mldsa44": "ml-dsa-44",
     "mldsa65": "ml-dsa-65",
     "mldsa87": "ml-dsa-87",
-    "dilithium": "ml-dsa",
-    "dilithium2": "ml-dsa-44",
-    "dilithium3": "ml-dsa-65",
-    "dilithium5": "ml-dsa-87",
+    "dilithium2": "dilithium",
+    "dilithium3": "dilithium",
+    "dilithium5": "dilithium",
+    "crystals-dilithium": "dilithium",
     "fips-204": "ml-dsa",
     "slhdsa": "slh-dsa",
     "slh-dsa-128s": "slh-dsa",
@@ -931,8 +1014,9 @@ _ALIASES: dict[str, str] = {
     "slh-dsa-192f": "slh-dsa",
     "slh-dsa-256s": "slh-dsa",
     "slh-dsa-256f": "slh-dsa",
-    "sphincs+": "slh-dsa",
-    "sphincs-plus": "slh-dsa",
+    "sphincs": "sphincs+",
+    "sphincs-plus": "sphincs+",
+    "sphincsplus": "sphincs+",
     "fips-205": "slh-dsa",
     "hss": "lms",
     "lms-sha256": "lms",
@@ -950,12 +1034,12 @@ _ALIASES: dict[str, str] = {
     "mceliece": "classic-mceliece",
     "frodo": "frodokem",
     "x25519-mlkem768": "x25519mlkem768",
-    "x25519kyber768": "x25519mlkem768",
-    "x25519kyber768draft00": "x25519mlkem768",
-    "secp256r1mlkem768": "x25519mlkem768",
-    "secp384r1mlkem1024": "x25519mlkem768",
+    "x25519kyber768": "x25519kyber768draft00",
+    "mlkem768nistp256-sha256": "secp256r1mlkem768",
+    "mlkem1024nistp384-sha384": "secp384r1mlkem1024",
     "mlkem768x25519-sha256": "x25519mlkem768",
-    "sntrup761x25519-sha512": "x25519mlkem768",
+    "sntrup761x25519-sha512@openssh.com": "sntrup761x25519-sha512",
+    "sntrup761x25519": "sntrup761x25519-sha512",
     "plaintext": "plaintext-transport",
     "http-unencrypted": "plaintext-transport",
     "unverified-tls": "plaintext-transport",
@@ -966,6 +1050,22 @@ def _normalize_primitive(primitive: str) -> str:
     cleaned = re.sub(r"[\s_]+", "-", primitive.strip().lower())
     cleaned = re.sub(r"-+", "-", cleaned)
     return _ALIASES.get(cleaned, cleaned)
+
+
+def pq_group_primitive(group: str | None) -> str:
+    """Return the rule key for a post-quantum TLS group or SSH key exchange name."""
+    low = (group or "").strip().lower()
+    if "kyber" in low:
+        return "x25519kyber768draft00" if "x25519" in low else "kyber"
+    if "sntrup" in low:
+        return "sntrup761x25519-sha512"
+    if low.startswith("mlkem") and low[5:] in ("512", "768", "1024"):
+        return f"ml-kem-{low[5:]}"
+    if low.startswith("secp256r1mlkem") or "nistp256" in low:
+        return "secp256r1mlkem768"
+    if low.startswith("secp384r1mlkem") or "nistp384" in low:
+        return "secp384r1mlkem1024"
+    return "x25519mlkem768"
 
 
 def list_primitives() -> tuple[str, ...]:

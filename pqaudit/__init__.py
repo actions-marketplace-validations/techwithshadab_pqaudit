@@ -1,6 +1,6 @@
 """pqaudit: post-quantum readiness auditing for small organisations, by Shadab Hussain."""
 
-__version__ = "1.0.5"
+__version__ = "1.1.0.dev0"
 ORGANIZATION = "Shadab Hussain"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"
@@ -52,6 +52,7 @@ from .fleet import (
 from .htmlreport import render_badge_svg, render_html
 from .inventory import DiscoveryItem, SuppressedFinding, extract_ignore_reason, make_discovery
 from .mcp import MCP_TOOLS, handle_mcp_request, serve_mcp_stdio
+from .mcpguard import MCPAccess
 from .pcap import (
     PcapAnalysisResult,
     PcapSSHFlow,
@@ -143,6 +144,7 @@ from .standards import (
 )
 from .tls import (
     TLS_NAMED_GROUPS,
+    KeyExchangeProbe,
     TLSProbeResult,
     build_tls13_client_hello,
     discover_tls_endpoint,
@@ -150,6 +152,7 @@ from .tls import (
     is_hybrid_pqc_group,
     parse_endpoint_target,
     parse_tls_server_hello,
+    probe_key_exchange,
     probe_tls13_hybrid_group,
     probe_tls_endpoint,
 )
@@ -225,11 +228,13 @@ __all__ = [
     "generate_remediation_patches",
     "apply_remediation_patches",
     "TLS_NAMED_GROUPS",
+    "KeyExchangeProbe",
     "TLSProbeResult",
     "is_hybrid_pqc_group",
     "parse_endpoint_target",
     "build_tls13_client_hello",
     "parse_tls_server_hello",
+    "probe_key_exchange",
     "probe_tls13_hybrid_group",
     "probe_tls_endpoint",
     "discoveries_from_tls_probe",
@@ -243,6 +248,7 @@ __all__ = [
     "probe_ssh_endpoint",
     "discoveries_from_ssh_probe",
     "discover_ssh_endpoint",
+    "MCPAccess",
     "MCP_TOOLS",
     "handle_mcp_request",
     "serve_mcp_stdio",

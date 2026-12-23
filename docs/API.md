@@ -63,3 +63,28 @@ print(pqaudit.render_diff_text(diff))
 - Audit JSON (`schema_version: "1.0.0"`): [docs/schemas/audit-v1.schema.json](schemas/audit-v1.schema.json)
 - Diff JSON (`schema_version: "1.0.0"`): [docs/schemas/diff-v1.schema.json](schemas/diff-v1.schema.json)
 - CycloneDX 1.6 CBOM (`specVersion: "1.6"`): [docs/schemas/cbom-v1.6.schema.json](schemas/cbom-v1.6.schema.json)
+
+## TLS verdicts
+
+`TLSProbeResult` separates three questions:
+
+| Question | Field |
+|---|---|
+| What does a client that offers hybrid and classical groups get? | `negotiated_group`, `pq_kex_negotiated` |
+| What can the server do? | `hybrid_pqc_supported`, `pq_group_supported`, `pq_status` |
+| Does this machine trust the certificate? | `cert_trusted`, `cert_trust_error` |
+
+Gate on `pq_kex_negotiated`. A server can support a hybrid group and still give every visitor a
+classical one, and then `hybrid_pqc_supported` is `True` while `pq_kex_negotiated` is `False`.
+
+`error` is set only when nothing could be learned about the key exchange. Code that treated `error`
+as "the certificate is bad" should read `cert_trusted` instead.
+
+## Embedding the MCP server
+
+`handle_mcp_request(request)` applies no limits of its own. Pass an access object to confine it:
+
+```python
+access = pqaudit.MCPAccess.for_server(["/srv/project"], allow_private=False)
+response = pqaudit.handle_mcp_request(request, access)
+```

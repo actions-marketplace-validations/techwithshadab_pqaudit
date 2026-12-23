@@ -13,7 +13,7 @@ from typing import Any
 from .classify import Exposure
 from .risk import Priority, RemediationItem
 from .ssh import SSHProbeResult
-from .tls import TLSProbeResult, is_hybrid_pqc_group
+from .tls import TLSProbeResult
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,7 @@ def _grade_for_score(score: int) -> str:
     return "F"
 
 
-_PQC_MARKERS = ("ml-kem", "ml-dsa", "slh-dsa", "x25519mlkem", "lms", "xmss", "hqc", "fn-dsa")
+_PQC_MARKERS = ("ml-kem", "ml-dsa", "slh-dsa", "mlkem", "sntrup761", "lms", "xmss", "hqc", "fn-dsa")
 
 
 def compute_crypto_agility(
@@ -180,7 +180,7 @@ def compute_crypto_agility(
 
     # 5. Missing TLS 1.3 / hybrid PQC on live endpoints or server/cloud configs
     missing_hybrid_live = any(
-        (not p.error and p.hybrid_pqc_supported is not True and not is_hybrid_pqc_group(p.negotiated_group))
+        (not p.error and not p.pq_kex_negotiated)
         for p in tls_probes
     ) or any((not s.error and not s.pq_kex_supported) for s in ssh_probes)
     legacy_tls_config = any(
