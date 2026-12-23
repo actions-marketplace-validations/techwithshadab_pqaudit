@@ -1,0 +1,58 @@
+name: TLS scanner lab
+
+# Runs the TLS probe against the servers of a published scanner lab, whose key exchange is known,
+# and fails on any wrong answer. See scripts/tls_lab.py.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "pqaudit/tls.py"
+      - "pqaudit/hybridgap.py"
+      - "pqaudit/netutil.py"
+      - "scripts/tls_lab.py"
+      - ".github/workflows/tls-lab.yml"
+  schedule:
+    - cron: "23 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LAB_IMAGE: ghcr.io/securagenai/pqc-tls-lab:2.0.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the lab, version 2.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: securagenai/pqc-tls-benchmark-dataset
+          ref: 8c4238c7658fa6747f22ce30091e8d09c416dc22 # v2.0.0
+          path: tls-lab
+          persist-credentials: false
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install pqaudit
+        run: pip install -e .
+      - name: Start the servers
+        working-directory: tls-lab
+        run: |
+          docker pull "$LAB_IMAGE"
+          make lab-up LAB_IMAGE="$LAB_IMAGE" | tee ../servers.txt
+      - name: Probe every server
+        run: python scripts/tls_lab.py answers servers.txt answers.json
+      - name: Let the lab check the answers
+        run: |
+          make -C tls-lab selfcheck TRUTH=v2 INPUT="$PWD/answers.json" OUT="$PWD/lab-report"
+          cat lab-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+          python scripts/tls_lab.py check lab-report/report.json
+      - name: Stop the servers
+        if: always()
+        working-directory: tls-lab
+        run: make lab-down LAB_IMAGE="$LAB_IMAGE"
