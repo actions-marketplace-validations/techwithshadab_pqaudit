@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, datetime, timezone
 from enum import Enum
+import os
 import re
 from typing import Any
 
@@ -132,6 +134,37 @@ class DataTier(Enum):
         }[self]
 
 
+# The last year in which NIST IR 8547 allows RSA, elliptic curves and Diffie-Hellman.
+PLANNING_YEAR = 2035
+
+
+def years_to_planning_deadline(today: date | None = None) -> float:
+    """Whole years left until 2035, the planning horizon when none is given.
+
+    Nobody can say when a quantum computer will break RSA. NIST has said when it stops
+    allowing RSA, so that is the date to plan for. `SOURCE_DATE_EPOCH` fixes "today" for a
+    report that has to come out the same on another day.
+    """
+    if today is None:
+        epoch = os.environ.get("SOURCE_DATE_EPOCH", "")
+        now = datetime.fromtimestamp(int(epoch), timezone.utc) if epoch.isdigit() else datetime.now(timezone.utc)
+        today = now.date()
+    return float(max(0, PLANNING_YEAR - today.year))
+
+
+PLANNING_REASON = (
+    f"the years left until {PLANNING_YEAR}, after which NIST IR 8547 disallows RSA, elliptic curves and "
+    "Diffie-Hellman"
+)
+
+
+def resolve_horizon(years: float | None, reason: str = "set for this run") -> tuple[float, str]:
+    """The planning horizon to use, and why it is what it is."""
+    if years is None:
+        return years_to_planning_deadline(), PLANNING_REASON
+    return years, reason
+
+
 @dataclass(frozen=True)
 class OrgProfile:
     """Organization size/sector calibration for Mosca's X, Y, and Z."""
@@ -139,8 +172,17 @@ class OrgProfile:
     name: str
     data_lifetime_years: float
     migration_scale: float
-    quantum_horizon_years: float
+    fixed_horizon_years: float | None
     summary: str
+
+    @property
+    def quantum_horizon_years(self) -> float:
+        fixed = self.fixed_horizon_years
+        return years_to_planning_deadline() if fixed is None else fixed
+
+    @property
+    def horizon_reason(self) -> str:
+        return PLANNING_REASON if self.fixed_horizon_years is None else f"set by the `{self.name}` profile"
 
 
 ORG_PROFILES: dict[str, OrgProfile] = {
@@ -148,35 +190,35 @@ ORG_PROFILES: dict[str, OrgProfile] = {
         name="startup",
         data_lifetime_years=3.0,
         migration_scale=0.35,
-        quantum_horizon_years=10.0,
+        fixed_horizon_years=None,
         summary="Cloud-native small team with fast edge/CDN configuration changes.",
     ),
     "smb": OrgProfile(
         name="smb",
         data_lifetime_years=5.0,
         migration_scale=1.0,
-        quantum_horizon_years=10.0,
-        summary="Standard baseline (5y data lifetime, 10y CRQC horizon, NIST 2030/2035).",
+        fixed_horizon_years=None,
+        summary="Standard baseline (5y data lifetime, horizon at NIST's 2035 deadline).",
     ),
     "enterprise": OrgProfile(
         name="enterprise",
         data_lifetime_years=10.0,
         migration_scale=2.0,
-        quantum_horizon_years=8.0,
+        fixed_horizon_years=8.0,
         summary="Multi-team enterprise PKI and vendor dependency cycles (2029/2030 target).",
     ),
     "regulated-fin-health": OrgProfile(
         name="regulated-fin-health",
         data_lifetime_years=15.0,
         migration_scale=2.5,
-        quantum_horizon_years=7.0,
+        fixed_horizon_years=7.0,
         summary="Financial/healthcare regulated records (HIPAA/PCI/DORA/FS-ISAC) with HSM/vendor cycles.",
     ),
     "gov-defense": OrgProfile(
         name="gov-defense",
         data_lifetime_years=25.0,
         migration_scale=3.0,
-        quantum_horizon_years=5.0,
+        fixed_horizon_years=5.0,
         summary="National security / critical infrastructure long-term secrets (CNSA 2.0).",
     ),
 }
@@ -742,7 +784,7 @@ def assess_item(
     item: DiscoveryItem,
     *,
     data_lifetime_years: float = 5.0,
-    quantum_horizon_years: float = 10.0,
+    quantum_horizon_years: float | None = None,
     org_profile: str = "smb",
     target_type: str = "app",
     data_tier: DataTier | str = DataTier.STANDARD,
@@ -751,6 +793,8 @@ def assess_item(
     include_test_paths: bool = False,
 ) -> RemediationItem:
     """Apply Scoring v2 (Mosca timing + CARAF impact + confidence + usage role + qubit tier)."""
+    if quantum_horizon_years is None:
+        quantum_horizon_years = years_to_planning_deadline()
     finding = item.finding
     profile = resolve_org_profile(org_profile)
     ttype = resolve_target_type(target_type)
@@ -962,7 +1006,7 @@ def build_remediation_plan(
     items: list[DiscoveryItem] | tuple[DiscoveryItem, ...],
     *,
     data_lifetime_years: float = 5.0,
-    quantum_horizon_years: float = 10.0,
+    quantum_horizon_years: float | None = None,
     lifetime_resolver: Callable[[str], float] | None = None,
     asset_policy_resolver: Callable[[str], Any] | None = None,
     org_profile: str = "smb",
@@ -970,6 +1014,8 @@ def build_remediation_plan(
     include_test_paths: bool = False,
 ) -> tuple[RemediationItem, ...]:
     """Score, deduplicate, and rank discovered items from highest priority to lowest."""
+    if quantum_horizon_years is None:
+        quantum_horizon_years = years_to_planning_deadline()
     unique: dict[tuple[str, str, str], DiscoveryItem] = {}
     for item in items:
         key = (item.source, item.location, item.finding.primitive)

@@ -264,7 +264,7 @@ def render_html(report: AuditReport) -> str:
         Python {html.escape(report.environment.python_version)} &bull;
         {html.escape(report.environment.openssl_version or "SSL unavailable")}<br>
         Data lifetime (X): <strong>{report.data_lifetime_years:g}y</strong> &bull;
-        Quantum horizon (Z): <strong>{report.quantum_horizon_years:g}y</strong> &bull;
+        Planning horizon (Z): <strong title="{html.escape(report.horizon_reason)}">{report.quantum_horizon_years:g}y</strong> &bull;
         Profile: <code>{html.escape(report.org_profile)}</code> &bull;
         Target: <code>{html.escape(report.target_type)}</code> &bull;
         Scope: <code>{html.escape(paths_text)}</code>

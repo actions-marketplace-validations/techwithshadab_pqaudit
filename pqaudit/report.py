@@ -8,6 +8,7 @@ from typing import Any
 
 from . import AUDIT_SCHEMA_VERSION, ORGANIZATION, __version__
 from .agility import AgilityAssessment, compute_crypto_agility
+from .diff import DiffResult
 from .inventory import SuppressedFinding
 from .policy import PolicyEvaluation
 from .risk import (
@@ -44,6 +45,13 @@ class AuditReport:
     policy_evaluation: PolicyEvaluation | None = None
     org_profile: str = "smb"
     target_type: str = "app"
+    horizon_reason: str = ""
+    baseline: DiffResult | None = None
+
+    def horizon_text(self) -> str:
+        """The horizon with where it comes from: `9y (the years left until 2035, ...)`."""
+        reason = f" ({self.horizon_reason})" if self.horizon_reason else ""
+        return f"{self.quantum_horizon_years:g}y{reason}"
 
     def summary_counts(self) -> dict[str, int]:
         counts = {p.value: 0 for p in Priority}
@@ -94,6 +102,7 @@ class AuditReport:
             "parameters": {
                 "data_lifetime_years": self.data_lifetime_years,
                 "quantum_horizon_years": self.quantum_horizon_years,
+                "quantum_horizon_reason": self.horizon_reason,
                 "org_profile": self.org_profile,
                 "target_type": self.target_type,
                 "scanned_paths": list(self.scanned_paths),
@@ -107,6 +116,8 @@ class AuditReport:
         }
         if self.policy_evaluation is not None:
             payload["policy"] = self.policy_evaluation.to_dict()
+        if self.baseline is not None:
+            payload["baseline"] = self.baseline.to_dict()
         return payload
 
 
@@ -239,6 +250,8 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
         f"quantum horizon {report.quantum_horizon_years:g}y | "
         f"profile={report.org_profile} | target={report.target_type}"
     )
+    if report.horizon_reason:
+        lines.append(f"Horizon:    {report.horizon_text()}")
     if report.scanned_paths:
         lines.append(f"Scanned paths: {', '.join(report.scanned_paths)}")
 
@@ -281,6 +294,13 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
         f"P0={counts['P0']}  P1={counts['P1']}  P2={counts['P2']}  "
         f"P3={counts['P3']}  OK={counts['OK']}"
     )
+    if report.baseline is not None:
+        lines.append(f"Since baseline: {report.baseline.summary_line()}")
+        if report.baseline.added:
+            lines.append("")
+            lines.append(f"New since baseline ({len(report.baseline.added)}):")
+            for change in report.baseline.added:
+                lines.append(f"  + [{change.after_priority}] {change.primitive} at {change.location} ({change.source})")
 
     if assessment.waterfall:
         lines.append("")
@@ -378,7 +398,8 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
         f"- **Python:** `{report.environment.python_version}`",
         f"- **SSL library:** `{report.environment.openssl_version or 'unavailable'}`",
         f"- **Data confidentiality lifetime (X):** `{report.data_lifetime_years:g}` years",
-        f"- **Quantum horizon estimate (Z):** `{report.quantum_horizon_years:g}` years",
+        f"- **Planning horizon (Z):** `{report.quantum_horizon_years:g}` years"
+        + (f", {report.horizon_reason}" if report.horizon_reason else ""),
         f"- **Org profile / Target type:** `{report.org_profile}` / `{report.target_type}`",
         f"- **Coverage:** `{cov.status}` (`{cov.score_pct}%`) - {cov.summary}",
     ]
@@ -413,6 +434,12 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
         f"| **P3** | {counts['P3']} | Monitor (Grover-weakened, short-lived data) |",
         f"| **OK** | {counts['OK']} | Acceptable / post-quantum ready |",
     ])
+    if report.baseline is not None:
+        lines.extend(["", "## Since Baseline", "", f"{report.baseline.summary_line()}."])
+        if report.baseline.added:
+            lines.extend(["", "| New | Priority | Location |", "|---|---|---|"])
+            for change in report.baseline.added:
+                lines.append(f"| {change.primitive} | {change.after_priority} | `{change.location}` |")
 
     if assessment.waterfall:
         lines.extend([

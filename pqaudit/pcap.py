@@ -19,7 +19,7 @@ from .classify import pq_group_primitive
 from .filescan import parse_x509_der
 from .inventory import DiscoveryItem, make_discovery
 from .report import AuditReport
-from .risk import build_remediation_plan
+from .risk import build_remediation_plan, resolve_horizon
 from .scan import ScanResult
 from .ssh import (
     _map_ssh_cipher_primitive,
@@ -916,19 +916,21 @@ def audit_pcap_file(
     path: str | Path,
     *,
     data_lifetime_years: float = 5.0,
-    quantum_horizon_years: float = 10.0,
+    quantum_horizon_years: float | None = None,
 ) -> tuple[PcapAnalysisResult, AuditReport]:
     """Run passive PCAP/PCAPNG discovery and return both flow details and an AuditReport."""
     analysis = scan_pcap_file(path)
+    horizon, reason = resolve_horizon(quantum_horizon_years)
     plan = build_remediation_plan(
         analysis.discoveries,
         data_lifetime_years=data_lifetime_years,
-        quantum_horizon_years=quantum_horizon_years,
+        quantum_horizon_years=horizon,
     )
     report = AuditReport(
         environment=ScanResult(python_version="pcap-offline", openssl_version=None, tls_packages=()),
         data_lifetime_years=data_lifetime_years,
-        quantum_horizon_years=quantum_horizon_years,
+        quantum_horizon_years=horizon,
+        horizon_reason=reason,
         plan=plan,
         scanned_paths=(str(path),),
     )

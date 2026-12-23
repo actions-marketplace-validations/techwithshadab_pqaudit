@@ -94,3 +94,15 @@ def make_discovery(
         internet_facing=internet_facing,
         confidence=confidence,
     )
+
+
+# Sources whose locations are files. Everything else is `host:port`, where the number is no line.
+_FILE_SOURCES = frozenset(
+    "ai_mcp ai_nhi certificate cloud_iac code config lockfile manifest ssh_key".split()
+)
+
+
+def split_location(location: str, source: str) -> tuple[str, int | None]:
+    """Split `src/app.py:12` into the file and the line. A host keeps its port."""
+    match = re.fullmatch(r"(?!arn:)(.+):(\d{1,9})", location) if source in _FILE_SOURCES else None
+    return (match[1], int(match[2])) if match else (location, None)

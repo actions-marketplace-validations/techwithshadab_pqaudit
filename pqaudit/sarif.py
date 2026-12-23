@@ -94,7 +94,13 @@ def build_sarif(report: AuditReport) -> dict[str, Any]:
         if line_no is not None and d.source in ("code", "ssh_key"):
             phys_loc["region"] = {"startLine": line_no}
 
+        state: dict[str, str] = {}
+        if report.baseline is not None:
+            new = report.baseline.is_new(d.source, d.location, finding.primitive)
+            state = {"baselineState": "new" if new else "unchanged"}
+
         results.append({
+            **state,
             "ruleId": rid,
             "level": _sarif_level(entry.priority),
             "message": {

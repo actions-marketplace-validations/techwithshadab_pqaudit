@@ -17,7 +17,7 @@ from .filescan import (
 )
 from .inventory import DiscoveryItem, make_discovery
 from .report import AuditReport
-from .risk import build_remediation_plan
+from .risk import build_remediation_plan, resolve_horizon
 from .scan import CRYPTO_PACKAGE_HINTS, _normalize_name, scan_environment
 
 
@@ -162,7 +162,7 @@ def enrich_sbom_file(
     sbom_path: str | Path,
     *,
     data_lifetime_years: float = 5.0,
-    quantum_horizon_years: float = 10.0,
+    quantum_horizon_years: float | None = None,
 ) -> AuditReport:
     """Load a CycloneDX or SPDX JSON SBOM file and build a PQC-enriched AuditReport."""
     path = Path(sbom_path)
@@ -174,15 +174,17 @@ def enrich_sbom_file(
         raise ValueError(f"Invalid SBOM JSON in {sbom_path}: {exc}") from exc
 
     discoveries = discover_from_sbom_dict(data, sbom_label=path.name)
+    horizon, reason = resolve_horizon(quantum_horizon_years)
     plan = build_remediation_plan(
         discoveries,
         data_lifetime_years=data_lifetime_years,
-        quantum_horizon_years=quantum_horizon_years,
+        quantum_horizon_years=horizon,
     )
     return AuditReport(
         environment=scan_environment(),
         data_lifetime_years=data_lifetime_years,
-        quantum_horizon_years=quantum_horizon_years,
+        quantum_horizon_years=horizon,
+        horizon_reason=reason,
         plan=plan,
         scanned_paths=(str(path),),
     )

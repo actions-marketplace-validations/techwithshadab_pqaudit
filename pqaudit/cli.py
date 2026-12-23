@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 import json
 from pathlib import Path
 import sys
@@ -26,6 +27,8 @@ from .classify import classify, list_primitives
 from .config import PQAuditConfig, STARTER_PROFILES, load_config, render_starter_config
 from .diff import (
     diff_report_files,
+    diff_reports,
+    load_report,
     render_diff_json,
     render_diff_markdown,
     render_diff_text,
@@ -56,6 +59,7 @@ from .report import (
 from .risk import (
     ORG_PROFILES,
     TARGET_TYPES,
+    RemediationItem,
     build_remediation_plan,
     filter_plan_by_confidence,
     resolve_org_profile,
@@ -304,16 +308,24 @@ def _run_audit(args: argparse.Namespace) -> int:
         data_lifetime = cfg.data_lifetime_years
 
     if args.horizon is not None:
-        horizon = args.horizon
-    elif args.org_profile is not None:
-        horizon = profile.quantum_horizon_years
+        horizon, horizon_reason = args.horizon, "set with --horizon"
+    elif args.org_profile is None and cfg.quantum_horizon_years is not None:
+        horizon, horizon_reason = cfg.quantum_horizon_years, "set in the configuration file"
     else:
-        horizon = cfg.quantum_horizon_years
+        horizon, horizon_reason = profile.quantum_horizon_years, profile.horizon_reason
 
     if data_lifetime < 0 or horizon < 0:
         print("audit: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
         return 2
     fail_on = args.fail_on or cfg.fail_on
+
+    baseline: dict[str, Any] | None = None
+    if args.baseline:
+        try:
+            baseline = load_report(args.baseline)
+        except (OSError, ValueError) as exc:
+            print(f"audit: {exc}", file=sys.stderr)
+            return 2
 
     if args.probe_mcp:
         for path_str in paths:
@@ -345,9 +357,15 @@ def _run_audit(args: argparse.Namespace) -> int:
 
     for path_str in paths:
         try:
-            discoveries.extend(
-                scan_path(path_str, include_tests=args.include_tests, suppressed_out=suppressed)
-            )
+            skipped: list[SuppressedFinding] = []
+            found = scan_path(path_str, include_tests=args.include_tests, suppressed_out=skipped)
+            if len(paths) > 1:
+                # Locations are relative to the path given, so `a/app.py` and `b/app.py` would both
+                # be `app.py`, and one of two findings on the same line would be taken for a repeat.
+                found = tuple(replace(i, location=_under(path_str, i.location)) for i in found)
+                skipped = [replace(i, location=_under(path_str, i.location)) for i in skipped]
+            discoveries.extend(found)
+            suppressed.extend(skipped)
         except FileNotFoundError as exc:
             print(f"audit: {exc}", file=sys.stderr)
             return 2
@@ -410,6 +428,7 @@ def _run_audit(args: argparse.Namespace) -> int:
         environment=env_result,
         data_lifetime_years=data_lifetime,
         quantum_horizon_years=horizon,
+        horizon_reason=horizon_reason,
         plan=plan,
         scanned_paths=tuple(paths),
         tls_probes=tuple(tls_probes),
@@ -424,19 +443,17 @@ def _run_audit(args: argparse.Namespace) -> int:
             policy_id=policy_id,
             custom_rules=cfg.policy if not cfg.policy.is_empty else None,
         )
-        report = AuditReport(
-            environment=report.environment,
-            data_lifetime_years=report.data_lifetime_years,
-            quantum_horizon_years=report.quantum_horizon_years,
-            plan=report.plan,
-            scanned_paths=report.scanned_paths,
-            tls_probes=report.tls_probes,
-            ssh_probes=report.ssh_probes,
-            suppressed_findings=report.suppressed_findings,
-            policy_evaluation=policy_eval,
-            org_profile=report.org_profile,
-            target_type=report.target_type,
-        )
+        report = replace(report, policy_evaluation=policy_eval)
+    if baseline is not None:
+        report = replace(report, baseline=diff_reports(baseline, report.to_dict()))
+        made_by = str(baseline.get("version") or "")
+        if made_by and made_by != __version__:
+            print(
+                f"audit: {args.baseline} was written by pqaudit {made_by} and this is {__version__}. "
+                "Anything this version finds and that one did not counts as new. "
+                "Write the baseline again after an upgrade.",
+                file=sys.stderr,
+            )
 
     view = args.view
     if view == "agent":
@@ -468,13 +485,42 @@ def _run_audit(args: argparse.Namespace) -> int:
     else:
         print(rendered)
 
-    if exceeds_fail_threshold(plan, fail_on):
+    if exceeds_fail_threshold(_not_in_baseline(report), fail_on):
         return 2
     if _pq_kex_gate_fails(args, tls_probes, ssh_probes):
         return 2
-    if report.policy_evaluation is not None and not report.policy_evaluation.passed:
+    if _policy_fails(report):
         return 2
     return 0
+
+
+def _under(path: str, location: str) -> str:
+    folder = Path(path) if Path(path).is_dir() else Path(path).parent
+    return location if location.startswith("arn:") or Path(location).is_absolute() else str(folder / location)
+
+
+def _not_in_baseline(report: AuditReport) -> tuple[RemediationItem, ...]:
+    """The findings that can fail a build: all of them, or the new ones when there is a baseline."""
+    diff = report.baseline
+    if diff is None:
+        return report.plan
+    return tuple(
+        entry
+        for entry in report.plan
+        if diff.is_new(entry.item.source, entry.item.location, entry.item.finding.primitive)
+    )
+
+
+def _policy_fails(report: AuditReport) -> bool:
+    """With a baseline, a violation at a finding that was already there does not fail the build."""
+    policy = report.policy_evaluation
+    if policy is None or policy.passed:
+        return False
+    if report.baseline is None:
+        return True
+    new = {id(entry) for entry in _not_in_baseline(report)}
+    known = {(e.item.location, e.item.finding.primitive) for e in report.plan if id(e) not in new}
+    return any((v.location, v.primitive) not in known for v in policy.violations)
 
 
 def _run_init(args: argparse.Namespace) -> int:
@@ -521,7 +567,7 @@ def _run_standards(args: argparse.Namespace) -> int:
 
 
 def _run_enrich_sbom(args: argparse.Namespace) -> int:
-    if args.data_lifetime < 0 or args.horizon < 0:
+    if args.data_lifetime < 0 or (args.horizon is not None and args.horizon < 0):
         print("enrich-sbom: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
         return 2
     policy_id: str | None = None
@@ -542,15 +588,7 @@ def _run_enrich_sbom(args: argparse.Namespace) -> int:
         return 2
 
     if policy_id is not None:
-        pe = evaluate_policy(report, policy_id=policy_id)
-        report = AuditReport(
-            environment=report.environment,
-            data_lifetime_years=report.data_lifetime_years,
-            quantum_horizon_years=report.quantum_horizon_years,
-            plan=report.plan,
-            scanned_paths=report.scanned_paths,
-            policy_evaluation=pe,
-        )
+        report = replace(report, policy_evaluation=evaluate_policy(report, policy_id=policy_id))
 
     if args.format == "json":
         rendered = render_json(report)
@@ -581,7 +619,7 @@ def _run_enrich_sbom(args: argparse.Namespace) -> int:
 
 
 def _run_pcap(args: argparse.Namespace) -> int:
-    if args.data_lifetime < 0 or args.horizon < 0:
+    if args.data_lifetime < 0 or (args.horizon is not None and args.horizon < 0):
         print("pcap: --data-lifetime and --horizon must be non-negative", file=sys.stderr)
         return 2
     policy_id: str | None = None
@@ -602,15 +640,7 @@ def _run_pcap(args: argparse.Namespace) -> int:
         return 2
 
     if policy_id is not None:
-        pe = evaluate_policy(report, policy_id=policy_id)
-        report = AuditReport(
-            environment=report.environment,
-            data_lifetime_years=report.data_lifetime_years,
-            quantum_horizon_years=report.quantum_horizon_years,
-            plan=report.plan,
-            scanned_paths=report.scanned_paths,
-            policy_evaluation=pe,
-        )
+        report = replace(report, policy_evaluation=evaluate_policy(report, policy_id=policy_id))
 
     if args.format == "json":
         payload = report.to_dict()
@@ -981,7 +1011,7 @@ def main(argv: list[str] | None = None) -> int:
         "--horizon",
         type=float,
         default=None,
-        help="Estimated years to a CRQC (Mosca's Z, default: 10 or pqaudit.toml value)",
+        help="Planning horizon in years (Mosca's Z, default: pqaudit.toml value, or the years left until 2035)",
     )
     a.add_argument("--timeout", type=float, default=5.0, help="TLS probe timeout in seconds")
     a.add_argument(
@@ -992,6 +1022,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     a.add_argument("--output", help="Optional path to write the rendered report")
     a.add_argument("--badge", help="Optional path to write a Shields-style readiness SVG badge")
+    a.add_argument(
+        "--baseline",
+        help="Earlier JSON report of the same target: --fail-on and --policy then only count what is new",
+    )
     a.add_argument(
         "--fail-on",
         type=str.lower,
@@ -1073,8 +1107,8 @@ def main(argv: list[str] | None = None) -> int:
     es.add_argument(
         "--horizon",
         type=float,
-        default=10.0,
-        help="Estimated years to a CRQC (Mosca's Z, default: 10)",
+        default=None,
+        help="Planning horizon in years (Mosca's Z, default: the years left until 2035)",
     )
     es.add_argument(
         "--format",
@@ -1108,8 +1142,8 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument(
         "--horizon",
         type=float,
-        default=10.0,
-        help="Estimated years to a CRQC (Mosca's Z, default: 10)",
+        default=None,
+        help="Planning horizon in years (Mosca's Z, default: the years left until 2035)",
     )
     pc.add_argument(
         "--policy",

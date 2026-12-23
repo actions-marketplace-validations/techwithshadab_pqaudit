@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 import json
 from pathlib import Path
 from typing import Any
 
 from . import DIFF_SCHEMA_VERSION
+from .inventory import split_location
 from .risk import Priority
 
 
@@ -46,6 +48,20 @@ class DiffResult:
     current_agility_score: int | None = None
     baseline_maturity: str | None = None
     current_maturity: str | None = None
+
+    def summary_line(self) -> str:
+        return (
+            f"{len(self.added)} new, {len(self.regressed)} worse, {len(self.improved)} better, "
+            f"{len(self.resolved)} resolved, {self.unchanged_count} unchanged"
+        )
+
+    def is_new(self, source: str, location: str, primitive: str) -> bool:
+        """Whether this finding was not in the baseline."""
+        return (source, location, primitive) in self._added_keys
+
+    @cached_property
+    def _added_keys(self) -> frozenset[tuple[str, str, str]]:
+        return frozenset((c.source, c.location, c.primitive) for c in self.added)
 
     @property
     def has_regressions(self) -> bool:
@@ -106,6 +122,40 @@ def _index_plan(report_data: dict[str, Any]) -> dict[tuple[str, str, str], dict[
     return indexed
 
 
+_Key = tuple[str, str, str]
+
+# Above this many pairs in one file, uses are matched in order instead of by distance.
+_MAX_PAIRS = 40_000
+
+
+def _moved(baseline: set[_Key], current: set[_Key]) -> dict[_Key, _Key]:
+    """Match uses that only changed line, because something above them was added or removed.
+
+    Within one file, uses of the same primitive are matched to the nearest line, each once.
+    A file with more uses than before therefore has exactly that many new ones.
+    """
+    groups: dict[_Key, tuple[list[tuple[int, _Key]], list[tuple[int, _Key]]]] = {}
+    for side, keys in enumerate((baseline - current, current - baseline)):
+        for key in keys:
+            source, location, primitive = key
+            path, line = split_location(location, source)
+            if line is not None:
+                groups.setdefault((source, path, primitive), ([], []))[side].append((line, key))
+    moved: dict[_Key, _Key] = {}
+    for before, after in groups.values():
+        before.sort()
+        after.sort()
+        if len(before) * len(after) > _MAX_PAIRS:
+            moved.update((new[1], old[1]) for old, new in zip(before, after))
+            continue
+        used: set[_Key] = set()
+        for _, old, new in sorted((abs(o[0] - n[0]), o[1], n[1]) for o in before for n in after):
+            if old not in used and new not in moved:
+                used.add(old)
+                moved[new] = old
+    return moved
+
+
 def _priority_rank(code: str | None) -> int:
     if not code:
         return 99
@@ -126,10 +176,11 @@ def diff_reports(baseline: dict[str, Any], current: dict[str, Any]) -> DiffResul
     regressed: list[DiffChange] = []
     unchanged = 0
 
-    all_keys = sorted(set(base_idx) | set(curr_idx))
+    moved = _moved(set(base_idx), set(curr_idx))
+    all_keys = sorted((set(base_idx) - set(moved.values())) | set(curr_idx))
     for key in all_keys:
         source, location, primitive = key
-        b_entry = base_idx.get(key)
+        b_entry = base_idx.get(moved.get(key, key))
         c_entry = curr_idx.get(key)
 
         b_prio = b_entry.get("priority") if b_entry else None
@@ -181,11 +232,23 @@ def diff_reports(baseline: dict[str, Any], current: dict[str, Any]) -> DiffResul
     )
 
 
+def load_report(path: str | Path) -> dict[str, Any]:
+    """Read a report written with `--format json`, and say so plainly if a file is something else."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError(f"{path} is not JSON: {exc}") from exc
+    plan = data.get("remediation_plan") if isinstance(data, dict) else None
+    if not isinstance(plan, list) or not all(
+        isinstance(entry, dict) and isinstance(entry.get("discovery"), dict) for entry in plan
+    ):
+        raise ValueError(f"{path} is not a pqaudit JSON report (write one with --format json)")
+    return data
+
+
 def diff_report_files(baseline_path: str | Path, current_path: str | Path) -> DiffResult:
     """Load two JSON audit report files and compute their DiffResult."""
-    base_data = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
-    curr_data = json.loads(Path(current_path).read_text(encoding="utf-8"))
-    return diff_reports(base_data, curr_data)
+    return diff_reports(load_report(baseline_path), load_report(current_path))
 
 
 def render_diff_json(result: DiffResult) -> str:

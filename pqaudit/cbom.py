@@ -9,6 +9,7 @@ import uuid
 
 from . import ORGANIZATION, __version__
 from .classify import Category, Exposure
+from .inventory import split_location
 from .report import AuditReport
 
 # Representative OIDs and security levels for CycloneDX 1.6 cryptoProperties
@@ -67,6 +68,26 @@ _CBOM_ALGORITHM_META: dict[str, dict[str, Any]] = {
         "classicalSecurityLevel": 224,
         "nistQuantumSecurityLevel": 0,
     },
+    "AES (key size not seen)": {
+        "primitive": "block-cipher",
+    },
+    "HMAC": {
+        "primitive": "mac",
+    },
+    "HMAC-SHA-1": {
+        "primitive": "mac",
+    },
+    "HMAC-MD5": {
+        "primitive": "mac",
+    },
+    "KMAC": {
+        "primitive": "mac",
+    },
+    "XSalsa20-Poly1305": {
+        "primitive": "ae",
+        "classicalSecurityLevel": 256,
+        "nistQuantumSecurityLevel": 5,
+    },
     "AES-128": {
         "primitive": "block-cipher",
         "oid": "2.16.840.1.101.3.4.1.6",
@@ -94,13 +115,13 @@ _CBOM_ALGORITHM_META: dict[str, dict[str, Any]] = {
         "primitive": "hash",
         "oid": "2.16.840.1.101.3.4.2.1",
         "classicalSecurityLevel": 128,
-        "nistQuantumSecurityLevel": 1,
+        "nistQuantumSecurityLevel": 2,
     },
     "SHA-384": {
         "primitive": "hash",
         "oid": "2.16.840.1.101.3.4.2.2",
         "classicalSecurityLevel": 192,
-        "nistQuantumSecurityLevel": 3,
+        "nistQuantumSecurityLevel": 4,
     },
     "SHA-512": {
         "primitive": "hash",
@@ -168,6 +189,24 @@ _CBOM_ALGORITHM_META: dict[str, dict[str, Any]] = {
         "classicalSecurityLevel": 256,
         "nistQuantumSecurityLevel": 5,
     },
+    **{
+        f"ML-DSA-{size} (FIPS 204)": {
+            "primitive": "signature",
+            "oid": f"2.16.840.1.101.3.4.3.{arc}",
+            "classicalSecurityLevel": bits,
+            "nistQuantumSecurityLevel": level,
+        }
+        for size, arc, bits, level in ((44, 17, 128, 2), (65, 18, 192, 3), (87, 19, 256, 5))
+    },
+    # RFC 10073 has several identifiers for each, one per classical partner, so none is given here.
+    **{
+        f"Composite ML-DSA-{size}": {
+            "primitive": "signature",
+            "classicalSecurityLevel": bits,
+            "nistQuantumSecurityLevel": level,
+        }
+        for size, bits, level in ((44, 128, 2), (65, 192, 3), (87, 256, 5))
+    },
     "Hybrid X25519MLKEM768": {
         "primitive": "kem",
         "classicalSecurityLevel": 192,
@@ -193,6 +232,13 @@ _CATEGORY_TO_CDX_PRIMITIVE: dict[Category, str] = {
     Category.HASH: "hash",
     Category.UNKNOWN: "unknown",
 }
+
+
+def _occurrence(location: str, source: str) -> dict[str, Any]:
+    """Where a finding is, with the line number in the field CycloneDX has for it."""
+    path, line = split_location(location, source)
+    place: dict[str, Any] = {"location": path} if line is None else {"location": path, "line": line}
+    return {**place, "additionalContext": f"source={source}"}
 
 
 def build_cbom(
@@ -240,12 +286,7 @@ def build_cbom(
             "description": d.detail,
             "cryptoProperties": crypto_props,
             "evidence": {
-                "occurrences": [
-                    {
-                        "location": d.location,
-                        "additionalContext": f"source={d.source}",
-                    }
-                ]
+                "occurrences": [_occurrence(d.location, d.source)]
             },
             "properties": [
                 {"name": "pqaudit:priority", "value": entry.priority.value},
@@ -283,6 +324,11 @@ def build_cbom(
                 },
                 {"name": "pqaudit:data_lifetime_years", "value": f"{report.data_lifetime_years:g}"},
                 {"name": "pqaudit:quantum_horizon_years", "value": f"{report.quantum_horizon_years:g}"},
+                *(
+                    [{"name": "pqaudit:quantum_horizon_reason", "value": report.horizon_reason}]
+                    if report.horizon_reason
+                    else []
+                ),
             ],
         },
         "components": components,

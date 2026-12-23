@@ -163,6 +163,8 @@ def _normalize_single_report(
                 hndl += 1
             occs = (comp.get("evidence") or {}).get("occurrences") or []
             loc = str(occs[0].get("location", "unknown")) if occs and isinstance(occs[0], dict) else "unknown"
+            if occs and isinstance(occs[0], dict) and isinstance(occs[0].get("line"), int):
+                loc = f"{loc}:{occs[0]['line']}"
             ctx = str(occs[0].get("additionalContext", "cbom")) if occs and isinstance(occs[0], dict) else "cbom"
             src = ctx.split("source=", 1)[1] if "source=" in ctx else "cbom"
             findings.append(
