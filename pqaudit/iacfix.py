@@ -15,6 +15,7 @@ import re
 from typing import Any
 
 from .envoytls import Setting, is_envoy, read_contexts
+from .ipsec import connections_without_mlkem, is_ipsec
 
 
 _AWS_ELB_DOC = (
@@ -303,6 +304,29 @@ def manual_steps(name: str, text: str, location: str) -> list[ManualStep]:
                     "  # or, for clients that all support it:\n  # compliance_policies: [CNSA2_202603]",
                     "https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/transport_sockets/tls/v3/common.proto",
                 ))
+    kind = is_ipsec(text)
+    missing = connections_without_mlkem(text) if kind else []
+    if missing:
+        first = missing[0]
+        names = ", ".join(c.name[:60] for c in missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
+        named = first.get("proposals", "ike")
+        kept = named.value.split(",")[0].strip().rstrip("!") if named and not first.ikev1 else ""
+        old = first.ikev1 or not kept or kept == "default"
+        steps.append(ManualStep(
+            f"{location}:{named.line if named else first.line}",
+            f"Add ML-KEM to the IKE key exchange of {names}",
+            "Both ends have to support it, and pqaudit sees only this one: strongSwan 6.0 or Libreswan 5.4, or newer. "
+            "The second proposal keeps the tunnel up while the other end still runs the old settings. Take it out "
+            "once both ends have changed." + (" IKEv1 cannot do this, so move to IKEv2 first." if first.ikev1 else ""),
+            f"version = 2\nproposals = aes256gcm16-prfsha384-x25519-ke1_mlkem768, {'default' if old else kept}"
+            if kind == "swanctl"
+            else "keyexchange=ikev2\n# strongSwan 6.0 or newer:\n"
+            f"ike=aes256gcm16-prfsha384-x25519-ke1_mlkem768,{'aes256-sha256-x25519' if old else kept}!\n"
+            "# Libreswan 5.4 or newer:\nike=aes_gcm256-sha2_512;dh31;addke1=ml_kem_768,aes_gcm256-sha2_512;dh31",
+            "https://strongswan.org/blog/2024/12/03/strongswan-6.0.0-released.html"
+            if kind == "swanctl"
+            else "https://github.com/libreswan/libreswan/blob/v5.4/CHANGES",
+        ))
     if suffix == ".tf":
         for kind, resource, start, end in terraform_blocks(text, "aws_kms_key|google_kms_crypto_key"):
             block = text[start:end]
