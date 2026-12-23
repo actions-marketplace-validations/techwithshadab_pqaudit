@@ -1011,6 +1011,7 @@ _ARM_AFTER_RE = {
     ",": re.compile(r"\s*(?:,\s*[\w:.]{1,80}\s*){0,20}=>"),
     ":": re.compile(r"\s*:(?!=)(?!\s*true\b)"),
 }
+_KEY_CLOSES_RE = re.compile(r"\s*\]\s*:")
 _GO_SET_RE = re.compile(r"\]struct\s*\{\s*\}\s*$")
 _CASE_RE = re.compile(r"\b(?:case|when)\s(?:[\w:., \t(]|(?<=,)\r?\n)*$")
 
@@ -1024,6 +1025,8 @@ def _only_compared(source: Source, start: int, end: int) -> bool:
     if _COMPARED_BEFORE_RE.search(bare[max(0, start - 120) : start]) or _COMPARED_AFTER_RE.match(bare, end):
         return True
     if _refused(source, start):
+        return True
+    if bare[max(0, start - 1) : start] == "[" and _KEY_CLOSES_RE.match(bare, end):  # { [Alg.RS256]: "RSA" }
         return True
     arms = source.language.match_arms
     if arms is not None and _ARM_AFTER_RE[arms].match(bare, end):

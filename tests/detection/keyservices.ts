@@ -35,3 +35,5 @@ export function choose(old: boolean, algorithm: string) {
   if (!['HS256', 'HS384'].includes(algorithm)) return kind;
   return ['RS256'].includes(algorithm) ? kind : undefined;
 }
+
+export const labels = { [SigningAlgorithm.RSASSA_PSS_SHA_512]: 'RSA-PSS', [KeySpec.ECC_NIST_P256]: 'P-256' };
