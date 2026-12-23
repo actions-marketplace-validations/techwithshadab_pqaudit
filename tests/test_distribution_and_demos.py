@@ -5,7 +5,9 @@ import re
 import pqaudit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-RELEASED = re.findall(r"(?m)^## \[(\d+\.\d+\.\d+)\]", (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))[0]
+RELEASED = re.findall(
+    r"(?m)^## \[(\d+\.\d+\.\d+)\]", (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+)[0]
 IN_DEVELOPMENT = ".dev" in pqaudit.__version__
 
 
@@ -25,7 +27,8 @@ def test_dockerfile_and_ghcr_workflow_integrity():
 
 
 def test_homebrew_formula_integrity():
-    formula = REPO_ROOT / "packaging" / "homebrew" / "pqaudit.rb"
+    # Homebrew looks for formulae in Formula/, HomebrewFormula/ or the root of a tap, and nowhere else.
+    formula = REPO_ROOT / "HomebrewFormula" / "pqaudit.rb"
     assert formula.is_file()
     text = formula.read_text(encoding="utf-8")
     assert "class Pqaudit < Formula" in text
@@ -33,6 +36,10 @@ def test_homebrew_formula_integrity():
     assert 'license "Apache-2.0"' in text
     assert re.search(r'sha256 "[0-9a-f]{64}"', text), "Missing 64-char sha256 in Homebrew formula"
     assert "virtualenv_install_with_resources" in text
+    guide = (REPO_ROOT / "docs" / "guides" / "getting-started.md").read_text(encoding="utf-8")
+    # It refuses a formula given by URL.
+    assert "brew install --formula http" not in guide
+    assert "brew tap techwithshadab/pqaudit https://github.com/techwithshadab/pqaudit" in guide
 
 
 def test_mcp_registry_and_smithery_manifests():
@@ -90,9 +97,7 @@ def test_leaderboard_rows_are_in_stable_identity_order():
     # latency order. Writing that straight to disk reshuffled the committed file
     # on every nightly run: hundreds of changed lines, no changed figures, and a
     # host genuinely flipping to hybrid PQC lost inside the noise.
-    data = json.loads(
-        (REPO_ROOT / "docs" / "leaderboard" / "data.json").read_text(encoding="utf-8")
-    )
+    data = json.loads((REPO_ROOT / "docs" / "leaderboard" / "data.json").read_text(encoding="utf-8"))
     for key, ident in (("tls_domains", "host"), ("ssh_hosts", "host"), ("oss_repos", "repo")):
         rows = [str(row.get(ident, "")) for row in data[key]]
         assert rows == sorted(rows), f"{key} is not ordered by {ident}"
@@ -107,7 +112,9 @@ def test_a_release_is_not_half_prepared():
     marker = "This page describes the next release"
     pages = ("README.md", "docs/index.md", "docs/guides/mcp-server.md")
     texts = {page: (REPO_ROOT / page).read_text(encoding="utf-8") for page in pages}
-    arguments = json.loads((REPO_ROOT / "server.json").read_text(encoding="utf-8"))["packages"][0]["packageArguments"]
+    arguments = json.loads((REPO_ROOT / "server.json").read_text(encoding="utf-8"))["packages"][0][
+        "packageArguments"
+    ]
     root = next((a for a in arguments if a.get("name") == "--root"), None)
     if IN_DEVELOPMENT:
         upcoming = pqaudit.__version__.split(".dev")[0]

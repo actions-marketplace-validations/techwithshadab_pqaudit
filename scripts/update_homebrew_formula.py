@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Refresh packaging/homebrew/pqaudit.rb from the live PyPI JSON metadata for a version."""
+"""Refresh HomebrewFormula/pqaudit.rb from the live PyPI JSON metadata for a version.
+
+Homebrew reads this repository as a tap, and looks for formulae in a folder of this name.
+"""
 
 from __future__ import annotations
 
@@ -25,7 +28,9 @@ def main() -> None:
     if not sdist:
         raise SystemExit(f"No sdist found on PyPI for pqaudit {version}")
 
-    formula = f'''class Pqaudit < Formula
+    formula = f"""# frozen_string_literal: true
+
+class Pqaudit < Formula
   include Language::Python::Virtualenv
 
   desc "Zero-dependency post-quantum cryptography readiness auditor and AI/MCP scanner"
@@ -45,8 +50,8 @@ def main() -> None:
     assert_match "broken_by_shor", shell_output("#{{bin}}/pqaudit classify rsa-2048")
   end
 end
-'''
-    out = REPO_ROOT / "packaging" / "homebrew" / "pqaudit.rb"
+"""
+    out = REPO_ROOT / "HomebrewFormula" / "pqaudit.rb"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(formula, encoding="utf-8")
     print(f"Updated {out} for pqaudit {version}")
