@@ -32,7 +32,10 @@ def fixed(text: str, name: str = "envoy.yaml") -> str:
     ("before", "after"),
     [
         # A second, unquoted key next to a quoted one would change nothing: Envoy keeps the last.
-        ('  tls_params:\n    "ecdh_curves": ["P-256"]\n', '  tls_params:\n    "ecdh_curves": ["X25519MLKEM768", "P-256"]\n'),
+        (
+            '  tls_params:\n    "ecdh_curves": ["P-256"]\n',
+            '  tls_params:\n    "ecdh_curves": ["X25519MLKEM768", "P-256"]\n',
+        ),
         (
             '  tls_params: { tls_minimum_protocol_version: TLSv1_1, ecdh_curves: ["X25519"] }\n',
             '  tls_params: { tls_minimum_protocol_version: TLSv1_2, ecdh_curves: ["X25519MLKEM768", "X25519"] }\n',
@@ -40,10 +43,13 @@ def fixed(text: str, name: str = "envoy.yaml") -> str:
         ("  tls_params: {}\n", f"  tls_params: {{ecdh_curves: {CURVES}}}\n"),
         (
             "  'tls_params': {tls_maximum_protocol_version: TLSv1_2}  # old: {ecdh_curves: [X25519]}\n",
-            "  'tls_params': {\"ecdh_curves\": [\"X25519MLKEM768\", \"X25519\", \"P-256\", \"P-384\"], "
+            '  \'tls_params\': {"ecdh_curves": ["X25519MLKEM768", "X25519", "P-256", "P-384"], '
             "tls_maximum_protocol_version: TLSv1_3}  # old: {ecdh_curves: [X25519]}\n",
         ),
-        ("  # tls_params: {}\n  tls_certificates: []\n", f"  # tls_params: {{}}\n  tls_params:\n    ecdh_curves: {CURVES}\n  tls_certificates: []\n"),
+        (
+            "  # tls_params: {}\n  tls_certificates: []\n",
+            f"  # tls_params: {{}}\n  tls_params:\n    ecdh_curves: {CURVES}\n  tls_certificates: []\n",
+        ),
     ],
 )
 def test_envoy_styles(before, after):
@@ -58,12 +64,21 @@ def test_envoy_styles(before, after):
 
 def test_envoy_context_in_braces_and_in_json():
     text = TYPE + "common_tls_context: { alpn_protocols: [h2] }\n"
-    assert fixed(text) == TYPE + f"common_tls_context: {{ tls_params: {{ecdh_curves: {CURVES}}}, alpn_protocols: [h2] }}\n"
-    for params in ({}, {"tls_params": {}}, {"tls_params": {"ecdh_curves": ["P-256"], "tls_minimum_protocol_version": "TLSv1_0"}}):
+    assert (
+        fixed(text)
+        == TYPE + f"common_tls_context: {{ tls_params: {{ecdh_curves: {CURVES}}}, alpn_protocols: [h2] }}\n"
+    )
+    for params in (
+        {},
+        {"tls_params": {}},
+        {"tls_params": {"ecdh_curves": ["P-256"], "tls_minimum_protocol_version": "TLSv1_0"}},
+    ):
         kind = "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext"
         config = {"@type": kind, "common_tls_context": {"alpn_protocols": ["h2"], **params}}
         for indent in (None, 2):
-            after = json.loads(fixed(json.dumps(config, indent=indent), "envoy.json"))["common_tls_context"]["tls_params"]
+            after = json.loads(fixed(json.dumps(config, indent=indent), "envoy.json"))["common_tls_context"][
+                "tls_params"
+            ]
             assert after["ecdh_curves"][0] == "X25519MLKEM768" and "P-256" in after["ecdh_curves"]
             assert after.get("tls_minimum_protocol_version") in (None, "TLSv1_2")
 
@@ -78,10 +93,14 @@ def test_envoy_settings_are_read():
     assert found("    tls_minimum_protocol_version: TLSv1_1\n    ecdh_curves: [P-256]\n") == [
         ("sha-1", "envoy.yaml:4"), ("ecdh", "envoy.yaml:5"),
     ]  # fmt: skip
-    assert found("    ecdh_curves: [X25519MLKEM768]\n    tls_maximum_protocol_version: TLSv1_2\n") == [("ecdh", "envoy.yaml:5")]
+    assert found("    ecdh_curves: [X25519MLKEM768]\n    tls_maximum_protocol_version: TLSv1_2\n") == [
+        ("ecdh", "envoy.yaml:5")
+    ]
     assert found("    compliance_policies: [FIPS_202205]\n") == [("ecdh", "envoy.yaml:4")]
     assert found("    compliance_policies: [CNSA2_202603]\n") == [("ml-kem-1024", "envoy.yaml:4")]
-    assert ("rsa", "envoy.yaml:4") in found("    cipher_suites:\n    - AES128-SHA\n    ecdh_curves: [X25519MLKEM768]\n")
+    assert ("rsa", "envoy.yaml:4") in found(
+        "    cipher_suites:\n    - AES128-SHA\n    ecdh_curves: [X25519MLKEM768]\n"
+    )
 
 
 def test_many_silent_envoy_contexts_are_one_finding():
@@ -95,7 +114,9 @@ def test_a_fips_policy_is_a_decision_and_not_a_patch():
     assert [s.location for s in manual_steps("envoy.yaml", text, "envoy.yaml")] == ["envoy.yaml:4"]
 
 
-@pytest.mark.parametrize("piece", ["common_tls_context: {", "common_tls_context:\n", "[{", "tls_params: {}\n", "'", "- - ", "#\n"])
+@pytest.mark.parametrize(
+    "piece", ["common_tls_context: {", "common_tls_context:\n", "[{", "tls_params: {}\n", "'", "- - ", "#\n"]
+)
 def test_time_to_read_envoy_grows_with_the_file(piece):
     text = TYPE + "common_tls_context:\n  tls_params:\n" + piece * (300_000 // len(piece))
     started = time.perf_counter()
@@ -168,7 +189,11 @@ def macho(*libraries: str) -> bytes:
         body += b"\0" * (-len(body) % 8)
         commands += struct.pack("<IIIIII", 0xC, 24 + len(body), 24, 0, 0, 0) + body
     commands += struct.pack("<II", 0x2, 8)
-    return b"\xcf\xfa\xed\xfe" + struct.pack("<IIIIIII", 0, 0, 2, len(libraries) + 1, len(commands), 0, 0) + commands
+    return (
+        b"\xcf\xfa\xed\xfe"
+        + struct.pack("<IIIIIII", 0, 0, 2, len(libraries) + 1, len(commands), 0, 0)
+        + commands
+    )
 
 
 def test_libraries_of_a_macos_program():
@@ -189,7 +214,11 @@ def test_macos_libraries_are_found_beside_the_program(tmp_path, monkeypatch):
     monkeypatch.setattr(servertest, "_run", lambda command: asked.append(list(command)) or (0, "yes\n"))
     assert servertest.library_knows_group(str(program)) is True
     folder = os.path.realpath(tmp_path)
-    assert asked[0][-3:] == [f"{folder}/lib/libssl.3.dylib", "X25519MLKEM768", f"{folder}/lib/libcrypto.3.dylib"]
+    assert asked[0][-3:] == [
+        f"{folder}/lib/libssl.3.dylib",
+        "X25519MLKEM768",
+        f"{folder}/lib/libcrypto.3.dylib",
+    ]
 
 
 # -- databases and directories, which start in the clear ----------------------------------------
@@ -229,7 +258,12 @@ MYSQL_ASKS = bytes([32, 0, 0, 1])
     [
         ("postgres", b"", struct.pack("!II", 8, 80877103), b"S"),
         ("mysql", (len(MYSQL) + 2).to_bytes(3, "little") + b"\0" + MYSQL + b"\xff\xff", MYSQL_ASKS, b""),
-        ("ldap", b"", b"\x30\x1d\x02\x01\x01\x77", b"\x30\x0c\x02\x01\x01\x78\x07\x0a\x01\x00\x04\x00\x04\x00"),
+        (
+            "ldap",
+            b"",
+            b"\x30\x1d\x02\x01\x01\x77",
+            b"\x30\x0c\x02\x01\x01\x78\x07\x0a\x01\x00\x04\x00\x04\x00",
+        ),
     ],
 )
 def test_asks_for_tls_before_the_handshake(scheme, greeting, asks, answer):
@@ -246,7 +280,12 @@ def test_asks_for_tls_before_the_handshake(scheme, greeting, asks, answer):
     ("scheme", "greeting", "answer", "says"),
     [
         ("postgres", b"", b"N", "turned off on this PostgreSQL"),
-        ("mysql", (len(MYSQL) + 2).to_bytes(3, "little") + b"\0" + MYSQL + b"\xff\xf7", b"", "turned off on this MySQL"),
+        (
+            "mysql",
+            (len(MYSQL) + 2).to_bytes(3, "little") + b"\0" + MYSQL + b"\xff\xf7",
+            b"",
+            "turned off on this MySQL",
+        ),
         ("mysql", b"\x18\0\0\0\xff\x6a\x04#08004Too many clients", b"", "refused the connection"),
         ("ldap", b"", b"\x30\x0c\x02\x01\x01\x78\x07\x0a\x01\x02\x04\x00\x04\x00", "StartTLS rejected"),
     ],
@@ -258,14 +297,22 @@ def test_a_server_without_tls_is_not_called_classical(scheme, greeting, answer, 
 
 
 def test_known_ports_need_no_scheme():
-    assert [tls.parse_endpoint_target(f"db:{port}")[2] for port in (5432, 3306, 389, 636)] == ["postgres", "mysql", "ldap", None]
+    assert [tls.parse_endpoint_target(f"db:{port}")[2] for port in (5432, 3306, 389, 636)] == [
+        "postgres",
+        "mysql",
+        "ldap",
+        None,
+    ]
 
 
 @pytest.mark.parametrize(
     ("suites", "says"),
     [
         ("AES128-SHA", "RSA key exchange in `AES128-SHA`"),
-        ("ECDHE-RSA-AES128-GCM-SHA256:AES256-GCM-SHA384", "RSA key exchange in `AES256-GCM-SHA384`"),  # the worse one wins
+        (
+            "ECDHE-RSA-AES128-GCM-SHA256:AES256-GCM-SHA384",
+            "RSA key exchange in `AES256-GCM-SHA384`",
+        ),  # the worse one wins
         ("ECDHE-RSA-AES128-SHA:!AES128-SHA", "RSA authentication in `ECDHE-RSA-AES128-SHA`"),
         ("AES256:HIGH", None),  # a keyword for many suites
     ],

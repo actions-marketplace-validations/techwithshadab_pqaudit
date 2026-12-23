@@ -125,9 +125,9 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "probe_tls",
         "description": (
-            "Probe a live HTTPS/TLS or mail STARTTLS endpoint (e.g. 'cloudflare.com', "
-            "'smtp://mail.example.com:587', 'imap://mail.example.com:143') using a raw TLS 1.3 "
-            "hybrid ML-KEM ClientHello. Reports the key exchange group the server picks, whether it "
+            "Probe a live TLS endpoint (e.g. 'cloudflare.com', 'h3://cloudflare.com' for HTTP/3 over QUIC, "
+            "'smtp://mail.example.com:587', 'postgres://db.example.com', also imap, pop3, mysql, ldap and doq) "
+            "using a raw TLS 1.3 hybrid ML-KEM ClientHello. Reports the key exchange group the server picks, whether it "
             "supports a hybrid group it did not pick (pq_status: negotiated, supported_not_preferred, "
             "not_found, blocked or unknown), whether the certificate is trusted, the server/CDN hint, "
             "and X.509 certificate metadata. " + _HOST_LIMIT

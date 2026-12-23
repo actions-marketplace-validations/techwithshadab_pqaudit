@@ -31,7 +31,7 @@ _WORD_RE = re.compile(r"[\w.+|:!-]+")
 
 
 def is_envoy(text: str) -> bool:
-    return "transport_sockets.tls.v3" in text
+    return "transport_sockets.tls.v3" in text or "transport_sockets.quic.v3" in text
 
 
 @dataclass(frozen=True)

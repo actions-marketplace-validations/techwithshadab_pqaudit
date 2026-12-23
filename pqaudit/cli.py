@@ -951,7 +951,7 @@ def main(argv: list[str] | None = None) -> int:
         "--host",
         action="append",
         default=[],
-        help="Opt-in live TLS or mail STARTTLS endpoint, e.g. example.com, smtp://mail.example.com:587 (repeatable)",
+        help="Opt-in live TLS endpoint, e.g. example.com, h3://example.com (HTTP/3), smtp://mail.example.com:587, postgres://db.example.com (repeatable)",
     )
     s.add_argument(
         "--ssh",
@@ -1017,7 +1017,7 @@ def main(argv: list[str] | None = None) -> int:
         "--host",
         action="append",
         default=[],
-        help="Opt-in live TLS or mail STARTTLS endpoint, e.g. example.com:443, smtp://mail.example.com:587 (repeatable)",
+        help="Opt-in live TLS endpoint, e.g. example.com:443, h3://example.com (HTTP/3), smtp://mail.example.com:587, postgres://db.example.com (repeatable)",
     )
     a.add_argument(
         "--ssh",

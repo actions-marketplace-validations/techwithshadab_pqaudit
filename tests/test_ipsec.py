@@ -60,7 +60,9 @@ def test_the_fix_is_a_step_for_both_ends():
     text = "connections {\n a {\n  remote_addrs = x\n  proposals = aes256-sha256-x25519\n }\n}\n"
     assert detect_config_type("vpn.conf", text) is None  # no patch for one end alone
     step = manual_steps("vpn.conf", text, "vpn.conf")[0]
-    assert step.location == "vpn.conf:4" and step.snippet.endswith("-x25519-ke1_mlkem768, aes256-sha256-x25519")
+    assert step.location == "vpn.conf:4" and step.snippet.endswith(
+        "-x25519-ke1_mlkem768, aes256-sha256-x25519"
+    )
     assert "Both ends" in step.why_manual
     hybrid = text.replace("x25519\n", "x25519-ke1_mlkem768\n")
     assert manual_steps("vpn.conf", hybrid, "vpn.conf") == []
@@ -68,7 +70,9 @@ def test_the_fix_is_a_step_for_both_ends():
     assert "move to IKEv2 first" in manual_steps("ipsec.conf", old, "ipsec.conf")[0].why_manual
 
 
-@pytest.mark.parametrize("name", ["aes256gmac", "sha256", "prfsha1", "aesxcbc", "camelliaxcbc", "noesn", "", "ke1_", "x" * 5000])
+@pytest.mark.parametrize(
+    "name", ["aes256gmac", "sha256", "prfsha1", "aesxcbc", "camelliaxcbc", "noesn", "", "ke1_", "x" * 5000]
+)
 def test_names_that_say_nothing_about_quantum_attacks(name):
     proposal = read_proposal(name)
     assert not proposal.groups and not proposal.macs and proposal.mlkem is None
@@ -86,7 +90,16 @@ def test_names_that_say_nothing_about_quantum_attacks(name):
         "conn a\n\tleft=1\n\tike=" + "aes256," * 40_000,
         "conn a\n\tleft=1\n\talso=" + "a," * 100_000,
     ],
-    ids=["one-long-proposal", "open-sections", "deep-sections", "words", "inheritance", "also", "many-proposals", "also-itself"],
+    ids=[
+        "one-long-proposal",
+        "open-sections",
+        "deep-sections",
+        "words",
+        "inheritance",
+        "also",
+        "many-proposals",
+        "also-itself",
+    ],
 )
 def test_time_grows_with_the_file(text, tmp_path):
     (tmp_path / "vpn.conf").write_text(text)
