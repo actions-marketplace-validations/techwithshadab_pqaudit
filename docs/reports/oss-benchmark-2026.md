@@ -19,7 +19,7 @@ Take the counts as a minimum.
 | 3 | [**Anthropic (Claude)** (`anthropics/anthropic-sdk-python`)](https://github.com/anthropics/anthropic-sdk-python) | Flagship | `7258b8c` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | 7 | unchanged |
 | 4 | [**OpenAI** (`openai/openai-python`)](https://github.com/openai/openai-python) | Flagship | `daddffa` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | 6 | unchanged |
 | 5 | [**Microsoft** (`microsoft/semantic-kernel`)](https://github.com/microsoft/semantic-kernel) | Flagship | `bb8903d` | **83/100 (B)** | `ai-agent`: **83/B** | 100/A | **L2** | 0 | 7 | 3 | 9 | 77/B -> 83/B |
-| 6 | [**Caddy** (`caddyserver/caddy`)](https://github.com/caddyserver/caddy) | Infrastructure | `23ef0d1` | **82/100 (B)** | `infra`: **82/B** | 75/B | **L3** | 0 | 9 | 3 | 14 | 96/A -> 82/B |
+| 6 | [**Caddy** (`caddyserver/caddy`)](https://github.com/caddyserver/caddy) | Infrastructure | `23ef0d1` | **82/100 (B)** | `infra`: **82/B** | 75/B | **L3** | 0 | 8 | 3 | 13 | 96/A -> 82/B |
 | 7 | [**Rustls** (`rustls/rustls`)](https://github.com/rustls/rustls) | Infrastructure | `8745f77` | **70/100 (C)** | `library`: **83/B** | 75/B | **L3** | 0 | 152 | 22 | 129 | 96/A -> 70/C |
 | 8 | [**Cloudflare CIRCL** (`cloudflare/circl`)](https://github.com/cloudflare/circl) | Flagship | `db2e483` | **62/100 (C)** | `library`: **81/B** | 70/C | **L1** | 0 | 53 | 15 | 58 | 93/A -> 62/C |
 | 9 | [**Bitcoin** (`bitcoin/bitcoin`)](https://github.com/bitcoin/bitcoin) | Flagship | `7cdad3b` | **60/100 (C)** | `protocol`: **60/C** | 70/C | **L1** | 1 | 255 | 8 | 28 | 63/C -> 60/C |

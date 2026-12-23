@@ -98,6 +98,8 @@ answers correctly for TLS servers it got wrong before, and tests its own fixes o
 - AWS KMS keys of the types ML-DSA, ML-KEM and Ed25519 were listed as unknown.
 - Go code that asks which curve it has, as in `case ecdh.P256():`, and a library that defines its own names are
   no longer findings.
+- A table that turns names into constants, as in `"VersionTLS10": tls.VersionTLS10`, offers a choice and makes none, so
+  it is no longer a finding. curl, Traefik and others got a low score for such tables.
 - `verify-fix` looks at a source file together with its project. On its own, a caller could look fixed while the
   helper it calls still uses the old algorithm.
 - A folder that cannot be read costs only itself, with a warning, and no longer the whole scan.
