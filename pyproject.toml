@@ -69,3 +69,4 @@ pqaudit = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # `pytest` finds scripts/ too, and not only `python -m pytest`
