@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from functools import partial
 import json
@@ -25,11 +25,13 @@ from .archivescan import (
 )
 from .binaries import is_binary, scan_binary
 from .cloudscan import is_supported_cloud_file, scan_cloud_text
-from .codescan import is_supported_code_file, is_test_source_path, scan_source_text
+from .codescan import is_supported_code_file, is_test_source_path, scan_project, scan_source_text
 from .configs import is_supported_config_file, scan_config_text
 from .images import is_image_folder
 from .inventory import DiscoveryItem, SuppressedFinding, make_discovery
+from .project import Project
 from .rulefiles import RuleSet
+from .rules import LANGUAGES
 from .scan import CRYPTO_PACKAGE_HINTS, _normalize_name
 
 _SKIP_DIRS: frozenset[str] = frozenset(
@@ -1081,6 +1083,7 @@ class _FileKinds:
     key_or_cert: bool
     tests: bool = False
     rules: RuleSet | None = None
+    project: Project | None = None
 
 
 def _collect(items: list[DiscoveryItem], rel_str: str, scan: Callable[[], Iterable[DiscoveryItem]]) -> None:
@@ -1125,6 +1128,7 @@ def _scan_text_file(
             suppressed_out=suppressed_out,
             include_tests=kinds.tests,
             rules=kinds.rules,
+            project=kinds.project,
         )
 
     if kinds.ai:
@@ -1280,6 +1284,79 @@ def why_not_read(path: Path) -> str | None:
     return None
 
 
+# What marks the top of a project, or of one part of it.
+_PROJECT_MARKS = (
+    ".git", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts",
+    "package.json", "tsconfig.json",
+)  # fmt: skip
+_MAX_PROJECT_FILES = 20_000
+
+
+def _project_folders(file: Path, within: Path | None) -> list[Path]:
+    """The folders that can be the project a file belongs to, the largest first."""
+    found: list[Path] = []
+    home = Path.home()
+    for folder in file.parents:
+        if folder in (home, Path(folder.anchor)) or within is not None and not folder.is_relative_to(within):
+            break
+        if any((folder / mark).exists() for mark in _PROJECT_MARKS):
+            found.append(folder)
+        if (folder / ".git").exists():
+            break
+    return found[::-1]
+
+
+def scan_file_in_project(
+    target: str | Path, *, include_tests: bool = False, within: Path | None = None
+) -> tuple[DiscoveryItem, ...]:
+    """Scan one file, together with what the rest of its project says about it.
+
+    A helper in another file can be the reason for a finding here, so a file on its own can look
+    better than it is. Nothing outside `within` is read.
+    """
+    file = Path(target).resolve()
+    language = LANGUAGES.get(file.suffix.lower())
+    if language is None or not language.family:
+        return scan_path(file, include_tests=include_tests)
+    for folder in _project_folders(file, within):
+        files = _iter_files(folder)
+        if len(files) <= _MAX_PROJECT_FILES:
+            break
+    else:  # a file on its own, or a project too large to read: only what lies next to it
+        folder, files = file.parent, [
+            p for p in sorted(file.parent.iterdir()) if p.is_file() and not p.is_symlink()
+        ]
+    others = [
+        path
+        for path in files
+        if (other := LANGUAGES.get(path.suffix.lower())) and other.family == language.family
+    ]
+    project = Project(include_tests=include_tests)
+    items: list[DiscoveryItem] = []
+    for path in others:
+        name = _relpath(path, folder)
+        if path != file and not include_tests and is_test_source_path(Path(name)):
+            continue
+        try:
+            if path.stat().st_size > _MAX_FILE_BYTES:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        _collect(
+            items,
+            name,
+            partial(scan_source_text, path, text, name, include_tests=include_tests, project=project),
+        )
+    start = f"{_relpath(file, folder)}:"
+    code = [
+        replace(item, location=f"{file.name}:{item.location.removeprefix(start)}")
+        for item in scan_project(project, items)
+        if item.location.startswith(start)
+    ]
+    return (*scan_path(file, include_code=False, include_tests=include_tests), *code)
+
+
 def scan_path(
     target: str | Path,
     *,
@@ -1302,6 +1379,7 @@ def scan_path(
         _collect(items, root.name, partial(scan_oci_folder, root, root.name))
         return tuple(items)
 
+    project = Project(include_tests=include_tests)
     for file_path in _iter_files(root):
         rel_str = _relpath(file_path, base)
         rel_path = Path(rel_str)
@@ -1341,9 +1419,10 @@ def scan_path(
             key_or_cert="key_or_cert" in read_as,
             tests=include_tests,
             rules=rules,
+            project=project,
         )
         _collect(
             items, rel_str, partial(_scan_text_file, file_path, text, rel_str, base, kinds, suppressed_out)
         )
 
-    return tuple(items)
+    return tuple(scan_project(project, items, suppressed_out))

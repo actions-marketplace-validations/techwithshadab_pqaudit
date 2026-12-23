@@ -121,14 +121,22 @@ def read_group_list(value: str) -> list[tuple[str, str]]:
 
 
 _CONSTANT_PREFIX_RE = re.compile(
-    r"(?:(?:DEFAULT|KEY|HASH|DIGEST|CIPHER|MAC|SIGNATURE|SIGNING|ENCRYPTION|MESSAGE|ALGORITHM|ALGO|ALG|TYPE)_)+"
+    r"(?:(?:DEFAULT|KEY|HASH|DIGEST|CIPHER|MAC|SIGNATURE|SIGNING|ENCRYPTION|MESSAGE|ALGORITHM|ALGO|ALG|TYPE|BLOCK_MODE)_)+"
 )
+
+
+_ANDROID_PADDING = {
+    "ENCRYPTION_PADDING_NONE": "NoPadding", "ENCRYPTION_PADDING_PKCS7": "PKCS7Padding",
+    "ENCRYPTION_PADDING_RSA_OAEP": "OAEPPadding", "ENCRYPTION_PADDING_RSA_PKCS1": "PKCS1Padding",
+}  # fmt: skip
 
 
 def constant_name(name: str) -> tuple[str, ...]:
     """What a constant in capitals is named after: `KEY_ALGORITHM_AES` is `AES`."""
     if not re.fullmatch(r"[A-Z][A-Z0-9_]*[A-Z0-9]", name):
         return ()
+    if name in _ANDROID_PADDING:
+        return (_ANDROID_PADDING[name],)
     return (_CONSTANT_PREFIX_RE.sub("", name, count=1),)
 
 

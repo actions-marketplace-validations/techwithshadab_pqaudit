@@ -27,8 +27,10 @@ sys.path.insert(0, str(ROOT))
 
 from pqaudit.classify import classify  # noqa: E402
 from pqaudit.codescan import scan_source_text  # noqa: E402
+from pqaudit.filescan import scan_path  # noqa: E402
 
 SAMPLES = ROOT / "tests" / "detection"
+PROJECTS = ROOT / "tests" / "projects"  # each folder is a small project, scanned as a whole
 _LABEL_RE = re.compile(r"\b(expect|miss):\s*([a-z0-9+/, -]+?)\s*(?:\*/|$)")
 _LANGUAGES = {
     ".py": "Python", ".java": "Java", ".kt": "Kotlin", ".go": "Go", ".c": "C/C++", ".cpp": "C/C++", ".js": "JavaScript/TypeScript",
@@ -57,6 +59,22 @@ class Score:
     def precision(self) -> float:
         reported = len(self.found) + len(self.false)
         return len(self.found) / reported if reported else 1.0
+
+
+def measure_project(folder: Path) -> Score:
+    """Scan a whole folder, so that names lead from one file to another."""
+    score = Score()
+    expected: set[Use] = set()
+    for path in folder.rglob("*"):
+        if path.is_file():
+            name = path.relative_to(folder).as_posix()
+            expected |= {(name, line, primitive) for _, line, primitive in labels(path)[0]}
+    reported = set()
+    for item in scan_path(folder):
+        name, _, line = item.location.rpartition(":")
+        reported.add((name, int(line), item.finding.primitive))
+    score.found, score.missed, score.false = reported & expected, expected - reported, reported - expected
+    return score
 
 
 def labels(path: Path) -> tuple[set[Use], set[Use]]:
@@ -96,6 +114,8 @@ def main() -> int:
     options = parser.parse_args()
 
     scores = measure()
+    for folder in sorted(PROJECTS.iterdir()):
+        scores[f"Project: {folder.name}"] = measure_project(folder)
     print(f"{'Language':24}{'Labelled':>9}{'Found':>7}{'False':>7}{'Recall':>9}{'Precision':>11}")
     for language, score in sorted(scores.items()):
         labelled = len(score.found) + len(score.missed) + len(score.known_misses)

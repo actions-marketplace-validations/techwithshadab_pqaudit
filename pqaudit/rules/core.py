@@ -15,6 +15,7 @@ from ..algnames import (
     read_group_list,
 )
 from ..apiscan import TLS_SUITE, Arg, Call, Hit, Source
+from ..kmsnames import read_key_name
 
 Resolver = Callable[[Call], Iterable[Hit]]
 Parser = Callable[[str], tuple[str, ...]]
@@ -62,6 +63,9 @@ class Language:
     match_arms: str | None = None  # `RS256 => ...` is a branch taken for RS256; this separates several, and
     # ":" is for a map keyed by algorithm: `crypto.MD5: prefix` looks up what belongs to MD5
     bare_calls: bool = False  # `RSA.new 2048` is a call
+    family: str = ""  # languages whose files are looked at together: "jvm", "js" or "go"
+    template: re.Pattern[str] | None = None  # a name inside a string: `"$MODE"`, `${mode}`
+    named_arguments: bool = False  # `Digester(name = "MD5")`
     rules: dict[str, list[Rule]] = field(default_factory=dict)
     patterns: list[tuple[re.Pattern[str], Callable[[re.Match[str]], Rule | None]]] = field(
         default_factory=list
@@ -325,6 +329,35 @@ def hmac_type(call: Call) -> Iterable[Hit]:
             {"sha-1": "hmac-sha-1", "md5": "hmac-md5"}.get(digest, "hmac"), f"with {digest}" if digest else ""
         )
     ]
+
+
+# The classes that list what a key service offers: AWS KMS, then Google Cloud KMS and CA Service.
+KEY_SERVICE_TYPES = (
+    "KeySpec CustomerMasterKeySpec DataKeyPairSpec SigningAlgorithmSpec EncryptionAlgorithmSpec MacAlgorithmSpec"
+    " CryptoKeyVersionAlgorithm SignHashAlgorithm"
+)
+
+
+def key_service_names() -> tuple[str, Callable[[re.Match[str]], Rule | None]]:
+    """`KeySpec.ECC_NIST_P256`, `CryptoKeyVersionAlgorithm.EC_SIGN_P256_SHA256`, for `Language.match`."""
+
+    def build(match: re.Match[str]) -> Rule | None:
+        key = read_key_name(match[0])
+        return (
+            Rule(fixed(key[0], note=key[1]), after=frozenset(KEY_SERVICE_TYPES.split()), called=False)
+            if key
+            else None
+        )
+
+    return (
+        r"(?:RSA|ECC|EC|ECDSA|ED25519|ML|PQ|KEM|HMAC|AES|RSASSA|RSAES|SYMMETRIC|GOOGLE|SM2)[A-Z0-9_a-z]*",
+        build,
+    )
+
+
+def key_service_value(value: str) -> Iterable[Hit]:
+    key = read_key_name(value)
+    return [Hit(key[0], key[1])] if key else []
 
 
 def first_match(language: Language, name: str) -> Rule | None:

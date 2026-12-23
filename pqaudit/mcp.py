@@ -588,7 +588,8 @@ def _call_tool(
                 earlier = str(arguments.get("baseline_path", "")).strip()
                 before = load_report(allowed(earlier)) if earlier else None
                 primitive = str(arguments.get("primitive", "")).strip() or None
-                return (verify_path(path, primitive=primitive, before=before).to_dict(), False)
+                within = None if access is None else access.root_of(path)
+                return (verify_path(path, primitive=primitive, before=before, within=within).to_dict(), False)
             if target.lower().startswith("ssh://"):
                 host, port = parse_ssh_target(target)
             else:

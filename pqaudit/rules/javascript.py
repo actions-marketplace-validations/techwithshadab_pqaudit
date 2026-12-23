@@ -19,6 +19,8 @@ from .core import (
     groups_in,
     hash_in,
     IDENT,
+    key_service_names,
+    key_service_value,
     key_size,
     Language,
     legacy_tls,
@@ -40,6 +42,16 @@ _HASH_PACKAGES = {
     "js-sha1": "sha-1", "js-sha256": "sha-256", "sha256": "sha-256", "js-sha512": "sha-512", "crypto-js/md5": "md5",
     "crypto-js/sha1": "sha-1", "crypto-js/sha256": "sha-256", "crypto-js/sha512": "sha-512",
 }  # fmt: skip
+
+# What the documentation of a package calls it. A file may call it something else.
+_USUAL_NAMES = {
+    "bcrypt": "bcrypt", "bcryptjs": "bcrypt", "@node-rs/bcrypt": "bcrypt", "argon2": "argon2", "@node-rs/argon2": "argon2",
+    "jsonwebtoken": "jwt", "crypto-js": "CryptoJS", "tweetnacl": "nacl", "crypto": "crypto", "node:crypto": "crypto",
+}  # fmt: skip
+_PASSWORD_IMPORT_RE = re.compile(
+    r"import\s*\{(?P<a>[^{}]{1,400})\}\s*from\s*[\"'](?P<c>bcrypt|bcryptjs|@node-rs/bcrypt|argon2|@node-rs/argon2)[\"']"
+    r"|\{(?P<b>[^{}]{1,400})\}\s*=\s*require\s*\(\s*[\"'](?P<d>bcrypt|bcryptjs|@node-rs/bcrypt|argon2|@node-rs/argon2)[\"']"
+)
 
 
 def _js_imports(source: Source) -> None:
@@ -67,8 +79,16 @@ def _js_imports(source: Source) -> None:
         source.code,
     ):
         primitive = _HASH_PACKAGES.get(match["package"].removesuffix(".js"))
+        usual = _USUAL_NAMES.get(match["package"])
         if primitive:
             source.aliases[match["a"] or match["b"]] = f"hash_package.{primitive.replace('-', '')}"
+        elif usual and (match["a"] or match["b"]) != usual:
+            source.aliases[match["a"] or match["b"]] = usual
+    for match in _PASSWORD_IMPORT_RE.finditer(source.code):  # import { hash as hashPassword } from "bcrypt"
+        for original, local in re.findall(
+            rf"({IDENT})(?:\s*(?::|\bas\b)\s*({IDENT}))?", match["a"] or match["b"]
+        ):
+            source.aliases[local or original] = f"{_USUAL_NAMES[match['c'] or match['d']]}.{original}"
 
 
 _ARROW = re.compile(
@@ -89,6 +109,8 @@ JS = Language(
     imports=_js_imports,
     interpolation=re.compile(r"\$\{([^{}\n]{1,300})\}"),
     methods=True,
+    family="js",
+    template=re.compile(r"\$\{([\w.]{1,80})\}"),
     import_statement=re.compile(r"(?m)^[^\S\n]*import\s(?:[^;\n{(]|\{[^{}]{0,2000}\})*from[^;\n]*"),
 )
 
@@ -121,30 +143,25 @@ def _webcrypto(index: int) -> Resolver:
         args = call.args()
         if index >= len(args):
             return
-        text = args[index].text.strip()
-        if not text.startswith("{"):
-            variable = re.fullmatch(IDENT, text)
-            known = call.source.values().get(text, []) if variable else []
-            inline = [v.text for v in known if v.text.startswith("{")]
-            if not inline:
-                for value, at in call.strings(index):
-                    for primitive in parse_algorithm(value):
-                        yield Hit(primitive, f"`{value}`", at)
-                return
-            text = inline[-1]
-        name = _object_value(text, "name")
-        length = re.search(r"\blength\s*:\s*(128|192|256)\b", text)
-        curve = _object_value(text, "namedCurve").strip("\"'`")
-        bits = re.search(r"modulusLength\s*:\s*(\d{3,5})", text)
-        for value, at in call.source.strings(type(args[index])(name, args[index].start)):
-            for primitive in parse_algorithm(value):
-                if primitive == "hmac":
-                    yield from (Hit(p, f"`{value}`", at) for p in [_hmac_of(_object_value(text, "hash"))])
-                    continue
-                hit = key_size(primitive, int(length[1]) if length else int(bits[1]) if bits else None)
-                yield Hit(
-                    hit.primitive, f"`{value}`" + (f", {hit.note or curve}" if hit.note or curve else ""), at
-                )
+        objects = call.source.objects(args[index])
+        if not objects:
+            for value, at in call.strings(index):
+                for primitive in parse_algorithm(value):
+                    yield Hit(primitive, f"`{value}`", at)
+        for text, holder, start, place in objects:
+            name = _object_value(text, "name")
+            length = re.search(r"\blength\s*:\s*(128|192|256)\b", text)
+            curve = _object_value(text, "namedCurve").strip("\"'`")
+            bits = re.search(r"modulusLength\s*:\s*(\d{3,5})", text)
+            for value, at in holder.strings(Arg(name, start)):
+                at = place if place is not None else at if holder is call.source else None
+                for primitive in parse_algorithm(value):
+                    if primitive == "hmac":
+                        yield Hit(_hmac_of(_object_value(text, "hash")), f"`{value}`", at)
+                        continue
+                    hit = key_size(primitive, int(length[1]) if length else int(bits[1]) if bits else None)
+                    note = f", {hit.note or curve}" if hit.note or curve else ""
+                    yield Hit(hit.primitive, f"`{value}`{note}", at)
 
     return read
 
@@ -259,8 +276,13 @@ JS.add("keyPair open", fixed("x25519"), after="box")
 JS.add("detached keyPair", fixed("ed25519"), after="sign")
 JS.match(r"crypto_\w+", lambda m: first_match(C, m[0]))
 # Password hashing.
-JS.add("hash hashSync compare compareSync genSalt genSaltSync", fixed("bcrypt"), after="bcrypt bcryptjs")
-JS.add("hash verify", fixed("argon2"), after="argon2")
+JS.add(
+    "hash hashSync compare compareSync verify verifySync genSalt genSaltSync",
+    fixed("bcrypt"),
+    after="bcrypt bcryptjs",
+    called=False,
+)
+JS.add("hash verify hashSync verifySync", fixed("argon2"), after="argon2", called=False)
 
 
 def _jwt_sign(call: Call) -> Iterable[Hit]:
@@ -290,6 +312,11 @@ JS.add(
 JS.add("ecdhCurve", setting(groups_in), called=False)
 JS.add("minVersion secureProtocol", setting(legacy_tls), called=False)
 JS.add("ciphers", setting(suites_in), called=False)
+# Key services: `new CreateKeyCommand({ KeySpec: "ECC_NIST_P256" })`, `KeySpec.ECC_NIST_P256`.
+JS.match(*key_service_names())
+JS.add("KeySpec KeyPairSpec CustomerMasterKeySpec SigningAlgorithm", setting(key_service_value), called=False)
+JS.add("createRsaKey", fixed("rsa", note="Azure Key Vault"))
+JS.add("createEcKey", fixed("ecdsa", note="Azure Key Vault"))
 
 
 def _jose_header(call: Call) -> Iterable[Hit]:

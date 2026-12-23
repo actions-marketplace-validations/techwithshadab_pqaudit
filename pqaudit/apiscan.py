@@ -6,11 +6,12 @@ defeat a plain text search are handled:
 
 - renamed imports: `import stdaes "crypto/aes"`, `const { createHash: h } = require("crypto")`
 - constants and variables: `static final String ALG = "DES";` used further down
-- one level of wrapper: `cipher(String alg) { Cipher.getInstance(alg) }` called as `cipher("DES")`,
-  reported where the algorithm is named, since that is the line someone has to change
+- wrappers: `cipher(String alg) { Cipher.getInstance(alg) }` called as `cipher("DES")`, reported
+  where the algorithm is named, since that is the line someone has to change
 
-What it cannot see: algorithms read from a file or built at run time, and constants or
-wrappers defined in another file. The accuracy page states how often that matters.
+In Java, Kotlin, Go, JavaScript and TypeScript the constants and wrappers may be in other files:
+`pqaudit.project` finds them. What it cannot see: algorithms read from a file or built at run
+time. The accuracy page states how often that matters.
 """
 
 from __future__ import annotations
@@ -21,18 +22,23 @@ from dataclasses import dataclass, field
 import re
 from typing import TYPE_CHECKING
 
-from .algnames import constant_name
+from .algnames import constant_name, parse_cipher_list, parse_jose
+from .project import Place, Project, Type, enum_constants, find_types
 from .ssh import ssh_kex_in_string
 
 if TYPE_CHECKING:
     from .rules.core import Language, Rule
 
-__all__ = ["Arg", "Call", "Hit", "scan_api_calls"]
+__all__ = ["Arg", "Call", "Found", "Hit", "Place", "prepare", "scan_api_calls"]
+
+# What an argument can be: each string with where to report it, or None for the call itself.
+Found = list[tuple[str, "int | Place | None"]]
 
 TLS_SUITE = "TLS cipher suite"
 _MAX_ARGS_CHARS = 1500
 _MAX_WRAPPER_CALLS = 200
 _MAX_STRINGS = 200  # one argument can stand for
+_MAX_CONSTANTS = 8  # of an enum. A longer one lists what is possible and chooses nothing
 _IDENT = r"[A-Za-z_$][\w$]*"
 _CHAIN_RE = re.compile(
     rf"{_IDENT}(?:\s*(?:\?\.|\.|::|->)\s*{_IDENT}|(?:::)?<[\w\s,.:&'<>\[\]]{{1,80}}>(?:::|\.){_IDENT})*"
@@ -60,7 +66,7 @@ class Hit:
 
     primitive: str
     note: str = ""
-    at: int | None = None
+    at: int | Place | None = None
 
 
 @dataclass(frozen=True)
@@ -72,13 +78,14 @@ class Arg:
 
 
 @dataclass
-class _Function:
+class Function:
     name: str
     params: list[tuple[str, str]]  # (name, default literal)
     start: int
     body: int
     end: int
     parent: int = -1  # index of the function around this one
+    opens: int = -1  # the parenthesis before the parameters
 
 
 @dataclass
@@ -89,21 +96,30 @@ class Source:
     language: Language
     code: str = ""
     bare: str = ""
+    name: str = ""  # of the file, in the project
+    project: Project = field(default_factory=Project)
     aliases: dict[str, str] = field(default_factory=dict)
     packages: dict[str, str] = field(default_factory=dict)
     _lines: list[int] = field(default_factory=list)
     _values: dict[str, list[Arg]] | None = None
     _outside: dict[str, list[Arg]] = field(default_factory=dict)
-    _functions: list[_Function] | None = None
-    _passed: dict[tuple[int, int], list[tuple[str, int | None]]] = field(default_factory=dict)
+    _functions: list[Function] | None = None
+    _passed: dict[tuple[int, int], Found] = field(default_factory=dict)
     _consumed: list[tuple[int, int]] = field(default_factory=list)
     _suites: set[str] = field(default_factory=set)
     _refusals: list[int] | None = None  # where a list of refused algorithms begins
     _blocks: tuple[list[int], list[int], list[int]] | None = None
     # Indexes, so that a file with ten thousand functions is read once and not ten thousand times.
-    _strings: dict[tuple[int, str, int], list[tuple[str, int | None]]] = field(default_factory=dict)
+    _strings: dict[tuple[int, str, int], Found] = field(default_factory=dict)
     _calls: dict[str, list[int]] | None = None
     _classes: tuple[set[str], set[str]] | None = None
+    _types: list[Type] | None = None
+    _type_starts: list[int] = field(default_factory=list)
+    _by_name: dict[str, list[Function]] | None = None
+    _openings: set[int] = field(default_factory=set)
+    _declared: dict[str, set[str]] = field(default_factory=dict)
+    _words: set[str] | None = None
+    _imports: list[tuple[set[str], str]] | None = None
 
     def __post_init__(self) -> None:
         self.code, self.bare = _blank_comments_and_strings(self.text, self.language)
@@ -112,6 +128,11 @@ class Source:
         if not self.language.arrow_member:
             self.bare = self.bare.replace("->", "=>")
         self._lines = [m.start() for m in re.finditer("\n", self.text)]
+
+    def forget(self) -> None:
+        """Drop what was worked out, but keep what was read."""
+        for memory in (self._strings, self._passed, self._consumed, self._suites):
+            memory.clear()
 
     def leave_out(self, block: re.Pattern[str]) -> None:
         """Blank every block that starts with this pattern, up to its closing brace."""
@@ -150,37 +171,43 @@ class Source:
                 values.sort(key=lambda v: v.start)
         return self._values
 
-    def functions(self) -> list[_Function]:
+    def functions(self) -> list[Function]:
         if self._functions is None:
             self._functions = _find_functions(self)
         return self._functions
 
-    def enclosing(self, position: int) -> list[_Function]:
+    def enclosing(self, position: int) -> list[Function]:
         """The functions around a position, innermost first."""
         functions = self.functions()
         index = bisect_right(functions, position, key=lambda f: f.start) - 1
-        around: list[_Function] = []
+        around: list[Function] = []
         while index >= 0 and len(around) < 20:
             if position < functions[index].end:
                 around.append(functions[index])
             index = functions[index].parent
         return around
 
-    def strings(self, arg: Arg, depth: int = 0) -> list[tuple[str, int | None]]:
+    def strings(self, arg: Arg, depth: int = 0) -> Found:
         """Work out which strings an argument can be: [(string, position to report or None)]."""
         key = (arg.start, arg.text, depth)
         if key not in self._strings:
             self._strings[key] = self._read_strings(arg, depth)[:_MAX_STRINGS]
         return self._strings[key]
 
-    def _read_strings(self, arg: Arg, depth: int) -> list[tuple[str, int | None]]:
+    def _read_strings(self, arg: Arg, depth: int) -> Found:
         text = arg.text.strip()
+        if self.language.family:
+            text = text.rstrip(",")
         unwrapped = _SAME_NAME_RE.fullmatch(text)
         if unwrapped:
             inside = unwrapped["a"] or unwrapped["b"]
             return (
                 self.strings(Arg(inside, arg.start + arg.text.index(inside)), depth + 1) if depth < 4 else []
             )
+        if self.language.family and depth < 5:
+            joined = self._joined(arg, depth)
+            if joined is not None:
+                return [(joined, None)] if joined else []
         literals = list(_STRING_RE.finditer(text))
         if literals:
             values = [_INTERPOLATED_RE.sub("", m.group()[1:-1]) for m in literals[:6]]
@@ -190,36 +217,117 @@ class Source:
             elif _JOINED_RE.search(_STRING_RE.sub('""', text)):  # "aes-" + bits + "-cbc"
                 values = ["".join(values)]
             elif not _CHOICE_RE.search(rest):  # alg.sub("RS", "SHA") does not name an algorithm
-                return []
+                return self._returned(arg, text, depth)
             # What is left of "SHA" + bits says nothing about which SHA it is.
             return [(v, None) for v in values if not re.fullmatch(r"(?i)sha3?[-_]?", v) or v == text[1:-1]]
-        if depth > 3 or len(text) > 120 or not _NAME_RE.fullmatch(text):
+        if depth > 3 + 2 * bool(self.language.family) or len(text) > 120:
             return []
-        names = _PART_RE.findall(text)
-        return self._named(names[-1].lstrip("$"), arg.start, depth)
+        if text.endswith(")"):
+            found = self._returned(arg, text, depth)
+            if found:
+                return found
+        if not _NAME_RE.fullmatch(text):
+            return []
+        names = [name.lstrip("$") for name in _PART_RE.findall(text.partition(" as ")[0])]
+        return self._named(names, arg.start, depth)
 
-    def _named(self, name: str, position: int, depth: int) -> list[tuple[str, int | None]]:
+    def _joined(self, arg: Arg, depth: int) -> str | None:
+        """`KIND + "/CBC/" + PADDING` and `"$KIND/$MODE"` put together, or None for anything else."""
+        begin = arg.start + len(arg.text) - len(arg.text.lstrip())
+        end = arg.start + len(arg.text.rstrip().rstrip(","))
+        for _ in range(8):  # a value that goes on in the next line
+            if self.bare[end - 1 : end] != "+":
+                break
+            line = _LINE_RE.match(self.bare, end)
+            end = line.end() if line else len(self.bare)
+        pieces: list[tuple[int, int]] = []
+        depth_now, start = 0, begin
+        if "+" in self.bare[begin:end]:
+            for mark in _PLUS_RE.finditer(self.bare, begin, end):
+                if mark.group() == "+":
+                    if depth_now == 0:
+                        pieces.append((start, mark.start()))
+                        start = mark.end()
+                else:
+                    depth_now += 1 if mark.group() in "([{" else -1
+        pieces.append((start, end))
+        template = self.language.template
+        if len(pieces) == 1 and not (template and template.search(arg.text)) or len(pieces) > 12:
+            return None
+        known = ""
+        for first, last in pieces:
+            piece = self.code[first:last].strip()
+            if not _STRING_RE.fullmatch(piece):
+                known += self._only_string(piece, first, depth)
+            elif template:
+                known += template.sub(
+                    lambda m, at=first: self._only_string(m[m.lastindex or 0], at, depth), piece[1:-1]
+                )
+            else:
+                known += piece[1:-1]
+        named = _HASH_WITH_RE.fullmatch(known)  # "SHA1with" + key.getAlgorithm()
+        known = named[1] if named else known
+        return "" if re.fullmatch(r"(?i)sha3?[-_]?|[\W_]*", known) else known
+
+    def _only_string(self, text: str, start: int, depth: int) -> str:
+        """The one string a name stands for, or nothing when there are more."""
+        values = {value for value, _ in self.strings(Arg(text, start), depth + 1)}
+        return values.pop() if len(values) == 1 else ""
+
+    def _returned(self, arg: Arg, text: str, depth: int) -> Found:
+        """What a method gives back, where the argument is a call of one."""
+        called = _CALL_RE.match(text) if self.language.family else None
+        if called is None or not text.endswith(")"):
+            return []
+        opened = arg.start + len(arg.text) - len(arg.text.lstrip()) + called.end() - 1
+        closed = self.args(opened)
+        last = closed[-1].start + len(closed[-1].text) if closed else opened + 1
+        if (
+            self.bare[last:].lstrip()[:1] != ")"
+            or self.bare[last : arg.start + len(arg.text)].strip(" \t\r\n,") != ")"
+        ):
+            return []
+        return self.project.returned(self, _PART_RE.findall(called[0]), depth)
+
+    def _named(self, chain: list[str], position: int, depth: int) -> Found:
+        name = chain[-1]
         known = self.values().get(name, [])
         stop = bisect_right(known, position - 1, key=lambda v: v.start)
+        if stop and position < known[stop - 1].start + len(
+            known[stop - 1].text
+        ):  # factory = get(kdf.factory)
+            stop -= 1
+        inside = len(chain) == 1 or not self.language.family
         for function in self.enclosing(position):
             first = bisect_right(known, function.body, key=lambda v: v.start)
             if first < stop:
                 return self._all(known[max(first, stop - 4) : stop], depth)
             for index, (parameter, default) in enumerate(function.params):
-                if parameter == name:
+                if parameter == name and inside:
                     return [
-                        *self._from_callers(function, index, depth),
+                        *self.from_callers(function, index, depth),
                         *([(default, None)] if default else []),
                     ]
         if name not in self._outside:
             self._outside[name] = [v for v in known if not self.enclosing(v.start)] or known
-        # A constant from another file still says what it is: `KeyProperties.DIGEST_SHA256`.
         outside = self._outside[name]
-        return (
-            self._all(self._in_scope(outside, position)[-4:], depth)
-            or self._all(outside[-4:], depth)
-            or [(value, None) for value in constant_name(name)]
-        )
+        found = self._all(self._in_scope(outside, position)[-4:], depth) or self._all(outside[-4:], depth)
+        if not found and self.language.family:
+            found = self._elsewhere(chain, position, depth)
+        # A constant that is in no file here still says what it is: `KeyProperties.DIGEST_SHA256`.
+        return found or [(value, None) for value in constant_name(name)]
+
+    def _elsewhere(self, chain: list[str], position: int, depth: int) -> Found:
+        """What a name stands for that no variable in this file explains."""
+        name = chain[-1]
+        if len(chain) == 1 or chain[-2] in ("this", "self"):
+            owner = self.type_at(position)
+            held = self.constructor_parameter(owner, name) if owner else None
+            if held:
+                default = held[0].params[held[1]][1]
+                return [*self.from_callers(*held, depth), *([(default, None)] if default else [])]
+        found = self.project.constant(self, chain, position, depth)
+        return found or (self.project.property(self, chain, depth) if len(chain) > 1 else [])
 
     def _in_scope(self, values: list[Arg], position: int) -> list[Arg]:
         """Of several constants with one name, those of the class around a position."""
@@ -232,9 +340,7 @@ class Source:
 
     def _block_around(self, position: int) -> tuple[int, int]:
         """The innermost `{ ... }` around a position, or the whole file."""
-        if self._blocks is None:
-            self._blocks = _find_blocks(self.bare)
-        starts, ends, parents = self._blocks
+        starts, ends, parents = self.blocks()
         index = bisect_right(starts, position) - 1
         for _ in range(200):
             if index < 0:
@@ -244,30 +350,55 @@ class Source:
             index = parents[index]
         return -1, len(self.bare) + 1
 
-    def _all(self, values: list[Arg], depth: int) -> list[tuple[str, int | None]]:
+    def blocks(self) -> tuple[list[int], list[int], list[int]]:
+        """Where each `{ ... }` starts and ends, and which one is around it."""
+        if self._blocks is None:
+            self._blocks = _find_blocks(self.bare)
+        return self._blocks
+
+    def _all(self, values: list[Arg], depth: int) -> Found:
         return [found for value in values for found in self.strings(value, depth + 1)]
 
-    def _from_callers(self, function: _Function, index: int, depth: int) -> list[tuple[str, int | None]]:
-        """What callers in this file pass for a parameter, reported where they pass it."""
+    def from_callers(self, function: Function, index: int, depth: int) -> Found:
+        """What callers pass for a parameter, reported where they pass it."""
         key = (function.start, index)
         if key not in self._passed:
             self._passed[key] = []  # stops a function that calls itself
-            found: list[tuple[str, int | None]] = []
-            calls = self.calls_to(function.name)
-            if function.name in self.classes()[0]:  # a constructor, also called as `this(...)`
+            found: Found = []
+            builds = self.constructs(function) if self.language.family else None
+            calls = self.calls_to(builds.name if builds else function.name)
+            if builds or function.name in self.classes()[0]:  # a constructor, also called as `this(...)`
                 calls = sorted([*calls, *self.calls_to("this")])
+            if builds and builds.kind == "enum":
+                constants = enum_constants(self, builds)
+                calls = [opened for _, opened in constants] if len(constants) <= _MAX_CONSTANTS else []
             for open_paren in calls[:_MAX_WRAPPER_CALLS]:
-                if function.start <= open_paren < function.end:
+                if function.start <= open_paren < function.end or self.defines(open_paren):
                     continue
-                args = self.args(open_paren)
-                if index < len(args):
-                    start = args[index].start + len(args[index].text) - len(args[index].text.lstrip())
+                arg = self.argument(self.args(open_paren), function, index)
+                if arg is not None:
+                    start = arg.start + len(arg.text) - len(arg.text.lstrip())
                     found += [
-                        (value, start if at is None else at)
-                        for value, at in self.strings(args[index], depth + 1)
+                        (value, start if at is None else at) for value, at in self.strings(arg, depth + 1)
                     ]
+            if self.language.family and not self.is_private(function):
+                found += self.project.passed(self, function, index, depth)
             self._passed[key] = found
         return self._passed[key]
+
+    def argument(self, args: list[Arg], function: Function, index: int) -> Arg | None:
+        """The argument for one parameter, by its place or, in Kotlin, by its name."""
+        if self.language.named_arguments:
+            by_name = False
+            for arg in args:
+                match = _NAMED_ARGUMENT_RE.match(arg.text)
+                if match:
+                    by_name = True
+                    if match[1] == function.params[index][0]:
+                        return Arg(arg.text[match.end() :], arg.start + match.end())
+            if by_name and (index >= len(args) or _NAMED_ARGUMENT_RE.match(args[index].text)):
+                return None
+        return args[index] if index < len(args) else None
 
     def calls_to(self, name: str) -> list[int]:
         """Where the parentheses open that follow a name."""
@@ -283,6 +414,211 @@ class Source:
             named = {match[1] for match in _CLASS_RE.finditer(self.bare)}
             self._classes = named, {match[1] for match in _CLASS_BODY_RE.finditer(self.bare)}
         return self._classes
+
+    # -- types, and what a file knows of others ---------------------------------------------
+
+    def types(self) -> list[Type]:
+        if self._types is None:
+            self._types = find_types(self)
+            self._type_starts = [one.start for one in self._types]
+        return self._types
+
+    def type_at(self, position: int) -> Type | None:
+        """The innermost class, enum or object around a position."""
+        types = self.types()
+        index = bisect_right(self._type_starts, position) - 1
+        for _ in range(50):
+            if index < 0:
+                break
+            if position <= types[index].end:
+                return types[index]
+            index = types[index].parent
+        return None
+
+    def parameters(self, start: int, end: int) -> list[tuple[str, str]]:
+        """Read the parameters of a function or class that are written between two positions."""
+        written = _GENERICS_RE.sub("", self.code[start:end])
+        return [_parameter(part, self.language) for part in _split(_ANNOTATION_RE.sub("", written))]
+
+    def functions_called(self, name: str) -> list[Function]:
+        if self._by_name is None:
+            self._by_name = {}
+            for function in self.functions():
+                self._by_name.setdefault(function.name, []).append(function)
+        return self._by_name.get(name, [])[:20]
+
+    def defines(self, open_paren: int) -> bool:
+        """True where the parenthesis opens the parameters of a definition, not the arguments of a call."""
+        if not self._openings:
+            self._openings = {-1, *(function.opens for function in self.functions())}
+            self._openings.update(match.end() - 1 for match in _CLASS_HEADER_RE.finditer(self.bare))
+        return open_paren in self._openings
+
+    def is_private(self, function: Function) -> bool:
+        line = self.bare.rfind("\n", 0, max(function.opens, 0)) + 1
+        return re.search(r"\bprivate\b", self.bare[line : max(function.opens, line)]) is not None
+
+    def is_method(self, function: Function) -> bool:
+        """Go: `func (s *Service) Hash(...)` belongs to a type, `func Hash(...)` to its package."""
+        return (
+            self.language.family != "go"
+            or re.match(r"func\s*\(", self.bare[function.start : function.start + 20]) is not None
+        )
+
+    def constructs(self, function: Function) -> Type | None:
+        """The class a function builds, if it is a constructor."""
+        owner = self.type_at(function.start)
+        named = function.name == (
+            "constructor" if self.language.family == "js" else owner.name if owner else ""
+        )
+        return owner if named and self.language.family != "go" else None
+
+    def constructor_parameter(self, owner: Type, name: str) -> tuple[Function, int] | None:
+        """The constructor of a class, and which of its parameters a field gets its value from."""
+        for index, (parameter, _) in enumerate(owner.params):
+            if parameter == name:
+                return Function(owner.name, list(owner.params), owner.start, owner.start, owner.start), index
+        explicit = [
+            function
+            for function in self.functions_called(
+                "constructor" if self.language.family == "js" else owner.name
+            )
+            if owner.start < function.start < owner.end
+        ]
+        for function in explicit:
+            names = [parameter for parameter, _ in function.params]
+            for value in self.values().get(name, []):
+                if function.body <= value.start < function.end:
+                    words = _PART_RE.findall(value.text)
+                    if words and words[-1] in names:
+                        return function, names.index(words[-1])
+            if self.language.family == "js" and name in names:
+                index = names.index(name)
+                if re.search(
+                    rf"\b(?:private|public|protected|readonly)\s+{re.escape(name)}\b",
+                    self.bare[function.opens : function.body],
+                ):
+                    return function, index
+        if (
+            self.language.family == "jvm"
+            and not explicit
+            and _WRITES_CONSTRUCTOR_RE.search(self._before(owner))
+        ):
+            fields = [m[1] for m in _FINAL_FIELD_RE.finditer(self.bare, owner.start, owner.end)]
+            if name in fields:
+                params = [(one, "") for one in fields]
+                return Function(owner.name, params, owner.start, owner.start, owner.start), fields.index(name)
+        return None
+
+    def writes_getters(self, owner: Type) -> bool:
+        """Lombok adds `getName()` to a class that is marked for it, or that marks a field."""
+        return (
+            re.search(r"@(?:Getter|Data|Value)\b", self._before(owner) + self.bare[owner.start : owner.end])
+            is not None
+        )
+
+    def _before(self, owner: Type) -> str:
+        """The annotations and modifiers in front of a class."""
+        return re.split(r"[;{}]", self.bare[max(0, owner.start - 800) : owner.start])[-1]
+
+    def returns(self, function: Function) -> list[Arg]:
+        """What a function gives back: each `return`, or the expression that is its body."""
+        if self.bare[function.body - 1 : function.body] != "{":
+            return [Arg(self.code[function.body : function.end], function.body)]
+        ends = ";" if self.language.label == "Java" else ";\n"
+        found = []
+        for match in re.finditer(
+            rf"\breturn\b[ \t]*([^{ends}]{{1,300}})", self.bare[function.body : function.end]
+        ):
+            start = function.body + match.start(1)
+            if self.enclosing(start)[:1] == [function]:
+                found.append(Arg(self.code[start : function.body + match.end(1)], start))
+        return found
+
+    def objects(self, arg: Arg, depth: int = 0) -> list[tuple[str, Source, int, int | Place | None]]:
+        """The object literals an argument can be: text, the file they are in, where, and where to report them."""
+        text = arg.text.strip()
+        begin = arg.start + len(arg.text) - len(arg.text.lstrip())
+        if text.startswith("{"):
+            return [(text, self, begin, None)]
+        chain = _PART_RE.findall(text)
+        if depth > 3 or not _NAME_RE.fullmatch(text):
+            return []
+        name = chain[-1]
+        known = [
+            v
+            for v in self.values().get(name, [])
+            if v.start + len(v.text) <= begin or not self.enclosing(v.start)
+        ]
+        inline = [v for v in known if v.text.startswith("{")]
+        if inline:
+            return [(self.block_text(inline[-1].start), self, inline[-1].start, None)]
+        for function in self.enclosing(begin):
+            for index, (parameter, _) in enumerate(function.params):
+                if parameter == name and len(chain) == 1:
+                    return self.project.passed_objects(self, function, index, depth)
+        return [(found, other, start, None) for found, other, start in self.project.objects(self, chain)]
+
+    def before_call(self, open_paren: int, name: str) -> str:
+        """What is written in front of the name that is called here."""
+        text = self.bare[max(0, open_paren - len(name) - 90) : open_paren]
+        return text[: text.rfind(name)]
+
+    def block_text(self, start: int) -> str:
+        """An object literal from its `{` to its `}`."""
+        opened = self.code.find("{", start)
+        starts, ends, _ = self.blocks()
+        index = bisect_left(starts, opened)
+        end = ends[index] if index < len(starts) and starts[index] == opened else opened
+        return self.code[opened : min(end + 1, opened + _MAX_ARGS_CHARS)]
+
+    def words(self) -> set[str]:
+        if self._words is None:
+            self._words = set(_PART_RE.findall(self.bare))
+        return self._words
+
+    def declared(self, name: str) -> set[str]:
+        """The types a variable is declared with anywhere in the file: `Cipher c`, `c: Cipher`, `c = new Cipher()`."""
+        if name not in self._declared:
+            here = re.escape(name)
+            self._declared[name] = {
+                word
+                for match in re.finditer(
+                    rf"\b([A-Z][\w$]*)(?:<[^;(){{}}]{{0,80}}>)?(?:\[\])?[ \t]+{here}\b(?=\s*[,;=):])"
+                    rf"|(?<![\w$]){here}\s*\??:\s*(?:readonly\s+)?([A-Z][\w$]*)"
+                    rf"|(?<![\w$]){here}\s*=\s*(?:new\s+)?([A-Z][\w$]*)\s*[(<]",
+                    self.bare,
+                )
+                for word in match.groups()
+                if word
+            }
+        return self._declared[name]
+
+    @property
+    def folder(self) -> str:
+        return self.name.rpartition("/")[0]
+
+    @property
+    def package(self) -> str:
+        match = re.search(r"(?m)^\s*package\s+([\w.]+)", self.code)
+        return match[1] if match else ""
+
+    def import_of(self, name: str) -> str:
+        """Java and Kotlin: the full name behind an imported one."""
+        match = re.search(rf"(?m)^\s*import\s+(?:static\s+)?([\w.]+\.{re.escape(name)})\s*(?:;|$)", self.code)
+        return match[1] if match else ""
+
+    def imports_all_of(self, name: str) -> bool:
+        return re.search(rf"(?m)^\s*import\s+(?:static\s+)?{re.escape(name)}\.\*", self.code) is not None
+
+    def modules_of(self, name: str) -> list[str]:
+        """JavaScript: the paths a name is imported from."""
+        if self._imports is None:
+            self._imports = [
+                (set(_PART_RE.findall(match["a"] or match["b"] or "")), match["from"] or match["require"])
+                for match in _JS_IMPORT_RE.finditer(self.code)
+            ]
+        return [path for names, path in self._imports if name in names]
 
     def args(self, open_paren: int) -> list[Arg]:
         """Split the arguments of the call that opens here. Empty when it never closes."""
@@ -342,7 +678,7 @@ class Call:
     def args(self) -> list[Arg]:
         return [] if self.open_paren is None else self.source.args(self.open_paren)
 
-    def strings(self, index: int) -> list[tuple[str, int | None]]:
+    def strings(self, index: int) -> Found:
         args = self.args()
         return self.source.strings(args[index]) if -len(args) <= index < len(args) else []
 
@@ -369,6 +705,7 @@ _NAME_CALLED_RE = re.compile(rf"(?<![\w$])({_IDENT}[?!]?)[ \t]*\(")  # Ruby has 
 _MARGIN_RE = re.compile(r"[ \t]*")
 _END_RE = re.compile(r"(?m)^([ \t]*)end\b")
 _CLASS_RE = re.compile(rf"\bclass\s+({_IDENT})")
+_CLASS_HEADER_RE = re.compile(rf"\b(?:class|record)\s+{_IDENT}\s*(?:<[^<>]{{0,200}}>\s*)?\(")
 _CLASS_BODY_RE = re.compile(rf"\b(?:class|struct)\s+({_IDENT})\b(?=[^;()]{{0,200}}\{{)")
 _NAME_RE = re.compile(rf"[&*\s]*\$?{_IDENT}(?:(?:\.|::|->){_IDENT})*(?:\(\))?(?:!!|!|\?)?(?:\s+as\s+\w+)?")
 
@@ -387,6 +724,19 @@ _JOINED_RE = re.compile(r"\"\"\s*[+.]|[+.]\s*\"\"")
 _INTERPOLATED_RE = re.compile(r"[#$]\{[^}]*\}|\\\([^)]*\)|\$\w+|\{[^}]*\}")
 
 # -- lexing ------------------------------------------------------------------------------------
+
+_LINE_RE = re.compile(r"\s*[^\n]{0,200}?(?=\s*(?:[;\n]|$))")
+_PLUS_RE = re.compile(r"[+()\[\]{}]")
+_CALL_RE = re.compile(rf"{_IDENT}(?:\s*(?:\.|\?\.|!!\.|::)\s*{_IDENT})*\s*\(")
+_HASH_WITH_RE = re.compile(r"(?i)((?:sha3?-?\d+(?:-\d+)?|md[245]))with")
+_NAMED_ARGUMENT_RE = re.compile(rf"\s*({_IDENT})\s*=(?!=)\s*")
+_ANNOTATION_RE = re.compile(r"@(?:\w+:)?\w+(?:\([^()]{0,200}\))?")
+_WRITES_CONSTRUCTOR_RE = re.compile(r"@(?:RequiredArgsConstructor|AllArgsConstructor|Data|Value)\b")
+_FINAL_FIELD_RE = re.compile(rf"\bprivate\s+final\s+[\w<>\[\].]+\s+({_IDENT})\s*;")
+_JS_IMPORT_RE = re.compile(
+    r"\bimport\s+(?P<a>[^;'\"()]{1,3000}?)\s+from\s+[\"'](?P<from>[^\"'\n]{1,200})[\"']"
+    r"|\b(?:const|let|var)\s+(?P<b>[^=;()]{1,2000}?)=\s*(?:await\s+)?(?:require|import)\(\s*[\"'](?P<require>[^\"'\n]{1,200})[\"']"
+)
 
 _KEX_HINT_RE = re.compile(r"(?:nistp\d{3}|group\w{0,3}|exchange|25519|448|nistp384)-sha\d")
 _STRING_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`')
@@ -448,7 +798,7 @@ def _find_blocks(bare: str) -> tuple[list[int], list[int], list[int]]:
     return starts, ends, parents
 
 
-def _find_functions(source: Source) -> list[_Function]:
+def _find_functions(source: Source) -> list[Function]:
     """Find function definitions and their parameters, for wrappers and local variables."""
     closing: dict[int, int] = {}
     stack: list[int] = []
@@ -463,7 +813,7 @@ def _find_functions(source: Source) -> list[_Function]:
         for line in _END_RE.finditer(source.bare):
             ends.setdefault(line[1], []).append(line.start())
 
-    found: list[_Function] = []
+    found: list[Function] = []
     for pattern in source.language.functions:
         for match in pattern.finditer(source.bare):
             name = match["name"]
@@ -483,7 +833,14 @@ def _find_functions(source: Source) -> list[_Function]:
             written = _GENERICS_RE.sub("", source.code[match.start("params") : match.end("params")])
             params = [_parameter(p, source.language) for p in _GENERICS_RE.sub("", written).split(",")]
             found.append(
-                _Function(name, [p for p in params if p[0] != "self"], match.start(), match.end(), end)
+                Function(
+                    name,
+                    [p for p in params if p[0] != "self"],
+                    match.start(),
+                    match.end(),
+                    end,
+                    opens=source.bare.rfind("(", match.start("name"), match.start("params") + 1),
+                )
             )
 
     found.sort(key=lambda f: (f.start, -f.end))
@@ -494,6 +851,20 @@ def _find_functions(source: Source) -> list[_Function]:
         function.parent = around[-1] if around else -1
         around.append(index)
     return found
+
+
+def _split(text: str) -> list[str]:
+    """Split a list of parameters at its commas, but not inside brackets."""
+    depth, start = 0, 0
+    parts: list[str] = []
+    for mark in _DELIM_RE.finditer(text):
+        if mark.group() == ",":
+            if depth == 0:
+                parts.append(text[start : mark.start()])
+                start = mark.end()
+        else:
+            depth += 1 if mark.group() in "([{" else -1
+    return [*parts, text[start:]] if text[start:].strip() else parts
 
 
 def _parameter(text: str, language: Language) -> tuple[str, str]:
@@ -608,10 +979,14 @@ def _refused(source: Source, start: int) -> bool:
     index = bisect_right(source._refusals, start) - 1
     if index < 0 or start - source._refusals[index] > 2000:
         return False
-    depth = 0
+    depth, opened = 0, False
     for mark in _MARK_RE.finditer(source.bare, source._refusals[index], start):
         if mark.group() in "([{":
             depth += 1
+            opened = True
+        elif mark.group() == "\n":  # Go and Kotlin end a statement with the line
+            if depth == 0 and opened:
+                return False
         elif mark.group() == ";":
             if depth == 0:
                 return False
@@ -622,7 +997,7 @@ def _refused(source: Source, start: int) -> bool:
     return depth > 0
 
 
-_MARK_RE = re.compile(r"[()\[\]{};]")
+_MARK_RE = re.compile(r"[()\[\]{};\n]")
 _COMPARED_BEFORE_RE = re.compile(
     r"(?:[=!]==?|\b(?:is(?:\s+not)?|or|unless|if)\s|\bdefined\?\s*\(?"
     r"|\b(?:equals\w*|strn?(?:case)?cmp\w*|memcmp|contains\w*|includes|indexOf|in_array"
@@ -667,29 +1042,53 @@ def _keys_a_table(source: Source, literal: re.Match[str]) -> bool:
     )
 
 
-def scan_api_calls(
-    text: str, language: Language, include_tests: bool = False
-) -> Iterable[tuple[int, Hit, str]]:
-    """Yield (line, hit, what was called) for every recognised use of cryptography."""
-    relevant = language.relevant is None or language.relevant.search(text) is not None
-    if not relevant and not _KEX_HINT_RE.search(text):
-        return
-    source = Source(text, language)
+def prepare(
+    text: str, language: Language, include_tests: bool = False, project: Project | None = None, name: str = ""
+) -> Source:
+    """Read a file far enough to look things up in it."""
+    source = Source(text, language, name=name, project=project or Project())
     if language.inline_tests is not None and not include_tests:
         source.leave_out(language.inline_tests)
+    language.imports(source)
+    if language.import_statement is not None:
+        source.bare = language.import_statement.sub(lambda m: _spaces(m.group()), source.bare)
+    return source
+
+
+def scan_api_calls(
+    text: str,
+    language: Language,
+    include_tests: bool = False,
+    project: Project | None = None,
+    name: str = "",
+    source: Source | None = None,
+) -> Iterable[tuple[int | Place, Hit, str]]:
+    """Yield (line, hit, what was called) for every recognised use of cryptography.
+
+    With a project, a use can also be in another of its files, and then has a `Place` for a line.
+    `source` is the file as `prepare` read it, if it was read before.
+    """
+    relevant = language.relevant is None or language.relevant.search(text) is not None
+    lists = (
+        bool(language.family)
+        and any(part in text for part in _LISTED)
+        and _LISTED_RE.search(text) is not None
+    )
+    if not relevant and not lists and not _KEX_HINT_RE.search(text):
+        return
+    source = source or prepare(text, language, include_tests, project, name)
+    if lists:
+        yield from _name_lists(source)
     if _KEX_HINT_RE.search(source.code):
         for literal in _STRING_RE.finditer(source.code):
             if _only_compared(source, literal.start(), literal.end()) or _keys_a_table(source, literal):
                 continue
-            for name, primitive in ssh_kex_in_string(literal.group()[1:-1]):
-                yield source.line_of(literal.start()), Hit(primitive, "SSH key exchange"), name
+            for kex, primitive in ssh_kex_in_string(literal.group()[1:-1]):
+                yield source.line_of(literal.start()), Hit(primitive, "SSH key exchange"), kex
     if not relevant:
         return
-    language.imports(source)
-    if language.import_statement is not None:
-        source.bare = language.import_statement.sub(lambda m: _spaces(m.group()), source.bare)
     wanted = {
-        name for name in set(_PART_RE.findall(source.bare)) if name in source.aliases or language.lookup(name)
+        word for word in set(_PART_RE.findall(source.bare)) if word in source.aliases or language.lookup(word)
     }
 
     for parts, starts, open_paren, end in _chains(source, wanted):
@@ -716,11 +1115,53 @@ def scan_api_calls(
                         continue
                     source._suites.add(hit.primitive)
                 position = starts[index] if hit.at is None else hit.at
-                if not (
+                if isinstance(position, Place):
+                    yield position, hit, _shown(parts, index)
+                elif not (
                     rule.parameter_only and (source.consumed(position) or _keys_a_mac(source, starts[0]))
                 ):
                     yield source.line_of(position), hit, _shown(parts, index)
             break
+
+
+_LISTED = ("S256", "S384", "S512", "EdDSA", "ML-DSA-", "TLS_")  # looking for these first is quicker
+# JOSE and TLS names that mean nothing else, so a list of them says what a program accepts.
+_LISTED_RE = re.compile(
+    r"[\"'`](?:(?P<jose>(?:RS|PS|ES|HS)(?:256|384|512)|ES256K|EdDSA|ML-DSA-(?:44|65|87))"
+    r"|(?P<suite>TLS_[A-Z0-9_]{2,60}_(?:SHA\d{0,3}|MD5|CCM(?:_8)?)))[\"'`]"
+)
+_LIST_OPENS_RE = re.compile(
+    r"(?:^|[^\w)\]\s\"'`])\s*\[\s*$|[\w\]=]\s*\{\s*$|\b(?:[Ll]ist[Oo]f|List\.of|Set\.of|asList|[Ss]et[Oo]f|arrayOf)\(\s*$"
+)
+
+
+def _name_lists(source: Source) -> Iterable[tuple[int, Hit, str]]:
+    """`supported := []string{"RS256", "ES256"}`, and the same with TLS cipher suites."""
+    names = list(_LISTED_RE.finditer(source.code))
+    for index, literal in enumerate(names):
+        start, end = literal.span()
+        before = source.bare[max(0, start - 60) : start]
+        after = source.bare[end : end + 60].lstrip()[:1]
+        follows = index > 0 and source.bare[names[index - 1].end() : start].strip() == ","
+        leads = index + 1 < len(names) and source.bare[end : names[index + 1].start()].strip() == ","
+        if not (follows or _LIST_OPENS_RE.search(before)) or not (
+            leads or after in ("]", "}", ")") or after == "," and follows
+        ):
+            continue
+        if _only_compared(source, start, end) or _keys_a_table(source, literal):
+            continue
+        statement = re.split(r"[;{}\n]", source.bare[max(0, start - 400) : start])[-1]
+        if re.match(r"\s*(?:case|when)\b", statement):  # case "RS256", "RS384":
+            continue
+        value = literal.group()[1:-1]
+        if literal["jose"]:
+            for primitive in parse_jose(value):
+                yield source.line_of(start), Hit(primitive, "in a list of JOSE algorithms"), value
+            continue
+        for primitive, _ in parse_cipher_list(value):
+            if primitive not in source._suites:
+                source._suites.add(primitive)
+                yield source.line_of(start), Hit(primitive, TLS_SUITE), value
 
 
 _MAC_TYPE_RE = re.compile(r"\b(?:HMAC|Hmac|SimpleHmac|HKDF|Hkdf|Pbkdf2)(?:::)?<\s*$")

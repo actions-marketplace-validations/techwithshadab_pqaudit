@@ -22,6 +22,8 @@ from .core import (
     JAVA_LIKE,
     jose_member,
     JOSE_NAMES,
+    key_service_names,
+    key_service_value,
     key_size,
     Language,
     legacy_tls,
@@ -44,6 +46,7 @@ JAVA = Language(
     (assigned(";"),),
     (JAVA_LIKE,),
     declares=True,
+    family="jvm",
     import_statement=re.compile(r"(?m)^[^\S\n]*(?:import|package)\s[^;\n]*"),
 )
 KOTLIN = Language(
@@ -58,6 +61,9 @@ KOTLIN = Language(
     imports=renamed(rf"(?m)^[^\S\n]*import\s+(?P<original>[\w.]+)\s+as\s+(?P<alias>{IDENT})"),
     import_statement=JAVA.import_statement,
     interpolation=re.compile(r"\$\{([^{}\n]{1,300})\}"),
+    family="jvm",
+    template=re.compile(r"\$\{([\w.]{1,80})\}|\$(\w{1,80})"),
+    named_arguments=True,
     match_arms=",",
     rules=JAVA.rules,
     patterns=JAVA.patterns,
@@ -249,6 +255,15 @@ JAVA.match(
     ),
 )
 JAVA.match(*suite_constants("CipherSuite"))
+JAVA.match(*key_service_names())
+JAVA.add("keySpec keyPairSpec signingAlgorithm customerMasterKeySpec", argument(0, key_service_value))
+JAVA.add("createRsaKey CreateRsaKeyOptions", fixed("rsa", note="Azure Key Vault"))
+JAVA.add("createEcKey CreateEcKeyOptions", fixed("ecdsa", note="Azure Key Vault"))
+# okio hashes while it copies.
+JAVA.match(
+    r"md5|sha1|sha256|sha512|hmacSha1|hmacSha256|hmacSha512",
+    lambda m: Rule(fixed(*parse_algorithm(m[0])), after=frozenset({"HashingSink", "HashingSource"})),
+)
 JAVA.add("setEnabledCipherSuites setCipherSuites", argument(0, suites_in))
 # okio hashes with a method of its own type, and okhttp-tls names a key in the builder.
 JAVA.match(
