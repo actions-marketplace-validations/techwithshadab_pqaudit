@@ -343,6 +343,24 @@ def evaluate_policy(
                         ),
                     )
                 )
+            elif status == "transition-hybrid":
+                strong = "1024" in prim
+                warnings.append(
+                    PolicyViolation(
+                        rule="CNSA2_NOT_APPROVED",
+                        severity="warn",
+                        primitive=prim,
+                        location=item.location,
+                        message=(
+                            f"{prim} resists quantum attack but is not a CNSA 2.0 algorithm: "
+                            + (
+                                "NSA's FAQ advises against hybrids outside the profiles it recommends."
+                                if strong
+                                else "the suite requires ML-KEM-1024, and this uses ML-KEM-768."
+                            )
+                        ),
+                    )
+                )
             elif status == "not-listed":
                 warnings.append(
                     PolicyViolation(

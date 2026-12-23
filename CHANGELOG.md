@@ -31,11 +31,28 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Classic McEliece was reported as needing no action.** BSI advised against new use on 29 September
   2026, so it is now a `P3` finding. No practical attack is known.
 - FN-DSA and HQC are described as unpublished; no public draft of either exists yet.
+- **An nginx block written on one line was not read at all**, as in `server { ssl_protocols TLSv1.1; }`.
+  Directives are now found wherever they sit on a line, and commented-out ones are ignored.
+- Certificates and keys for ML-KEM, for eight more SLH-DSA parameter sets and for the pre-hash variants
+  are named instead of reported as unknown.
+- `cert_subject` was empty for a certificate this machine does not trust.
+- A packet capture whose client offered only ML-KEM-1024 or only the Kyber draft was labelled
+  X25519MLKEM768.
+- Findings in the second and later cert-manager documents of a YAML file pointed at the wrong line.
+- On Python 3.10, a comment after a table name or a `[[table]]` in `pyproject.toml` could make pqaudit
+  read the wrong part of the file as dependencies.
 - The README said sslyze and testssl.sh cannot see ML-KEM when the local OpenSSL is old. They can. The
   comparison was rechecked against each project and now includes the other tools named pqaudit.
 - The README benchmark table carried `1.0.0` results for four projects under a `1.0.5` heading.
 
 ### Security
+- **One file could stall a scan for minutes or stop it.** 40,000 blank lines in an `nginx.conf` took
+  half a minute, other formats slowed down in the same way, and a Python or JSON file nested deeply
+  enough ended the scan with a traceback. That matters when pqaudit runs on pull
+  requests from people you do not know. Scan time now grows in line with file size, and a file a
+  scanner cannot cope with is named in a warning while the rest of the scan carries on.
+- **A server that sends one byte at a time can no longer hold a TLS, STARTTLS or SSH probe open.** The
+  timeout now covers the whole exchange, where it used to restart with every byte.
 - **The MCP server reads only the folder it starts in, plus folders given with `--root`.** It used to
   accept any path. If it is started in the root of the disk, as some desktop apps do, the file
   tools stay off until a `--root` is given.
@@ -51,6 +68,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `--require-pq-kex` now judges an endpoint with an untrusted certificate on its key exchange, where it
   used to fail on the certificate error. The certificate problem is printed next to the verdict.
 - An expired certificate on a probed endpoint is now a `P0` finding instead of a probe error.
+- `cnsa-2.0` now warns about the ML-KEM hybrids. The suite requires ML-KEM-1024 on its own; NSA's FAQ
+  advises against hybrids outside the profiles it recommends.
+- A release is published only when the tag matches the version in the package.
 - The MCP server answers an unknown protocol version with the newest one it supports, names every
   policy pack in its tool descriptions, and caps probe timeouts at 30 seconds.
 - The published action uses `setup-python` v7, `upload-sarif` v4 and `github-script` v8, which run on

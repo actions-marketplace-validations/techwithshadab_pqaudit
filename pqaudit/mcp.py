@@ -21,7 +21,7 @@ from .mcpguard import MCPAccess
 from .pcap import audit_pcap_file
 from .policy import COMPLIANCE_POLICIES, evaluate_policy, list_policies
 from .remediate import generate_remediation_patches
-from .report import AuditReport, render_agent_json
+from .report import AuditReport
 from .risk import build_remediation_plan, filter_plan_by_confidence
 from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
@@ -589,7 +589,7 @@ def serve_mcp_stdio(
             continue
         try:
             request = json.loads(line)
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, RecursionError) as exc:
             err = _rpc_error(None, -32700, f"Parse error: {exc}")
             out_stream.write(json.dumps(err) + "\n")
             out_stream.flush()

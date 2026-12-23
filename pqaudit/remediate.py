@@ -96,15 +96,15 @@ def detect_config_type(path: str | Path, text: str) -> str | None:
 
     if not _may_sniff_content(name):
         return None
-    if re.search(r"(?im)^\s*ssl_protocols\s+", text):
+    if re.search(r"(?im)^[^\S\n]*ssl_protocols\s+", text):
         return "nginx"
-    if re.search(r"(?im)^\s*ssl-default-bind-", text):
+    if re.search(r"(?im)^[^\S\n]*ssl-default-bind-", text):
         return "haproxy"
-    if re.search(r"(?im)^\s*ssl_min_protocol_version\s*=", text):
+    if re.search(r"(?im)^[^\S\n]*ssl_min_protocol_version\s*=", text):
         return "postgresql"
-    if re.search(r"(?im)^\s*(?:SSLProtocol|SSLCipherSuite)\s+", text):
+    if re.search(r"(?im)^[^\S\n]*(?:SSLProtocol|SSLCipherSuite)\s+", text):
         return "apache"
-    if re.search(r"(?im)^\s*(?:KexAlgorithms|Ciphers|MACs)\s+", text):
+    if re.search(r"(?im)^[^\S\n]*(?:KexAlgorithms|Ciphers|MACs)\s+", text):
         return "openssh"
     return None
 
@@ -122,7 +122,7 @@ def _patch_nginx(text: str) -> tuple[str, list[str]]:
     changes: list[str] = []
     lines = text.splitlines(keepends=True)
     out: list[str] = []
-    has_ecdh_curve = bool(re.search(r"(?im)^\s*ssl_ecdh_curve\s+", text))
+    has_ecdh_curve = bool(re.search(r"(?im)^[^\S\n]*ssl_ecdh_curve\s+", text))
     inserted_curve = False
 
     for line in lines:
@@ -170,7 +170,7 @@ def _patch_apache(text: str) -> tuple[str, list[str]]:
     changes: list[str] = []
     lines = text.splitlines(keepends=True)
     out: list[str] = []
-    has_groups = bool(re.search(r"(?im)^\s*SSLOpenSSLConfCmd\s+(?:Groups|Curves)\s+", text))
+    has_groups = bool(re.search(r"(?im)^[^\S\n]*SSLOpenSSLConfCmd\s+(?:Groups|Curves)\s+", text))
     inserted_groups = False
 
     for line in lines:
@@ -220,7 +220,7 @@ def _patch_caddy(text: str) -> tuple[str, list[str]]:
     changes: list[str] = []
     lines = text.splitlines(keepends=True)
     out: list[str] = []
-    has_curves = bool(re.search(r"(?im)^\s*curves\s+", text))
+    has_curves = bool(re.search(r"(?im)^[^\S\n]*curves\s+", text))
     inserted_curves = False
 
     for line in lines:
@@ -272,7 +272,7 @@ def _patch_haproxy(text: str) -> tuple[str, list[str]]:
     changes: list[str] = []
     lines = text.splitlines(keepends=True)
     out: list[str] = []
-    has_curves = bool(re.search(r"(?im)^\s*ssl-default-bind-curves\s+", text))
+    has_curves = bool(re.search(r"(?im)^[^\S\n]*ssl-default-bind-curves\s+", text))
     inserted_curves = False
 
     for line in lines:

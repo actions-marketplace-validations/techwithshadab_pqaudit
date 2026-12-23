@@ -3,7 +3,9 @@ from pathlib import Path
 import struct
 import tempfile
 
-from pqaudit.classify import Exposure
+import pytest
+
+from pqaudit.classify import Exposure, classify
 from pqaudit.filescan import parse_x509_der, scan_path
 
 
@@ -164,3 +166,39 @@ def test_x509_expiry_and_self_signed_detection():
 
     remediation = assess_item(items[0], data_lifetime_years=1.0, quantum_horizon_years=20.0)
     assert remediation.priority is Priority.P0
+
+
+@pytest.mark.parametrize(
+    ("arc", "primitive"),
+    [
+        ("4.1", "ML-KEM-512"),
+        ("4.2", "ML-KEM-768"),
+        ("4.3", "ML-KEM-1024"),
+        ("3.18", "ML-DSA-65"),
+        ("3.33", "ML-DSA-65"),
+        ("3.20", "SLH-DSA"),
+        ("3.31", "SLH-DSA"),
+        ("3.46", "SLH-DSA"),
+    ],
+)
+def test_nist_pqc_key_oids_are_named(arc, primitive, tmp_path):
+    family, number = (int(part) for part in arc.split("."))
+    oid = bytes.fromhex("6086480165030400")[:-1] + bytes([family, number])
+    (tmp_path / "server.pem").write_text(_pem_cert(_build_synthetic_x509_der(oid, oid)), encoding="utf-8")
+    assert classify(primitive).primitive in {item.finding.primitive for item in scan_path(tmp_path)}
+
+
+def test_certificate_subject_is_read_from_the_certificate():
+    def attribute(oid: str, value: bytes, tag: int = 0x0C) -> bytes:
+        return _der_tlv(0x31, _der_tlv(0x30, _der_tlv(0x06, bytes.fromhex(oid)) + _der_tlv(tag, value)))
+
+    from pqaudit.filescan import _format_der_name
+
+    name = (
+        attribute("550406", b"DE", 0x13)
+        + attribute("55040a", "Müller".encode("utf-16-be"), 0x1E)
+        + attribute("550403", b"a.example\x1b[31m")
+        + attribute("2a864886f70d010901", b"root@a.example")
+    )
+    assert _format_der_name(name) == "countryName=DE, organizationName=Müller, commonName=a.example[31m"
+    assert _format_der_name(b"") is None

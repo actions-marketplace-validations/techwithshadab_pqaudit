@@ -198,13 +198,34 @@ def _parse_curves(curve_expr: str) -> list[tuple[str, str]]:
     return results
 
 
-def parse_nginx_config(text: str, location: str) -> list[DiscoveryItem]:
-    """Parse nginx TLS directives (ssl_protocols, ssl_ciphers, ssl_ecdh_curve)."""
-    items: list[DiscoveryItem] = []
+def _nginx_values(directive: str, text: str) -> list[str]:
+    """Return the value of every `directive value;`, wherever on a line it starts.
 
-    for match in re.finditer(r"(?im)^\s*ssl_protocols\s+([^;#]+);", text):
-        protos = match.group(1).split()
-        for proto in protos:
+    Each statement is looked at once, so the time taken grows with the size of the file
+    and not with its square, whatever the file holds.
+    """
+    head = re.compile(rf"(?im)^[^\S\n]*{directive}\s")
+    values: list[str] = []
+    for statement in re.finditer(r"([^;{}]+)(;?)", text):
+        found = head.search(statement.group(1)) if statement.group(2) else None
+        if found:
+            value = statement.group(1)[found.end() :].strip()
+            if value:
+                values.append(value)
+    return values
+
+
+def parse_nginx_config(text: str, location: str) -> list[DiscoveryItem]:
+    """Parse nginx TLS directives (ssl_protocols, ssl_ciphers, ssl_ecdh_curve).
+
+    nginx does not care about line breaks, so a directive may follow `{`, `}` or `;`
+    on the same line, as in `server { ssl_protocols TLSv1.3; }`.
+    """
+    items: list[DiscoveryItem] = []
+    text = re.sub(r"(?m)(^|\s)#.*$", r"\1", text)
+
+    for value in _nginx_values("ssl_protocols", text):
+        for proto in value.split():
             low = proto.lower()
             if low in ("sslv2", "sslv3", "tlsv1", "tlsv1.1"):
                 items.append(
@@ -217,8 +238,8 @@ def parse_nginx_config(text: str, location: str) -> list[DiscoveryItem]:
                     )
                 )
 
-    for match in re.finditer(r"(?im)^\s*ssl_ciphers\s+([^;#]+);", text):
-        for prim, desc in _parse_openssl_cipher_list(match.group(1)):
+    for value in _nginx_values("ssl_ciphers", text):
+        for prim, desc in _parse_openssl_cipher_list(value):
             items.append(
                 make_discovery(
                     source="config",
@@ -229,8 +250,8 @@ def parse_nginx_config(text: str, location: str) -> list[DiscoveryItem]:
                 )
             )
 
-    for match in re.finditer(r"(?im)^\s*ssl_ecdh_curve\s+([^;#]+);", text):
-        for prim, curve in _parse_curves(match.group(1)):
+    for value in _nginx_values("ssl_ecdh_curve", text):
+        for prim, curve in _parse_curves(value):
             items.append(
                 make_discovery(
                     source="config",
@@ -248,7 +269,7 @@ def parse_apache_config(text: str, location: str) -> list[DiscoveryItem]:
     """Parse Apache mod_ssl directives (SSLProtocol, SSLCipherSuite, SSLOpenSSLConfCmd)."""
     items: list[DiscoveryItem] = []
 
-    for match in re.finditer(r"(?im)^\s*SSLProtocol\s+([^\r\n#]+)", text):
+    for match in re.finditer(r"(?im)^[^\S\n]*SSLProtocol\s+([^\r\n#]+)", text):
         for token in match.group(1).split():
             if token.startswith("-"):
                 continue
@@ -264,7 +285,7 @@ def parse_apache_config(text: str, location: str) -> list[DiscoveryItem]:
                     )
                 )
 
-    for match in re.finditer(r"(?im)^\s*SSLCipherSuite\s+([^\r\n#]+)", text):
+    for match in re.finditer(r"(?im)^[^\S\n]*SSLCipherSuite\s+([^\r\n#]+)", text):
         # Optional protocol prefix like "TLSv1.3 ..."
         tokens = match.group(1).split()
         expr = tokens[-1] if tokens else ""
@@ -279,7 +300,7 @@ def parse_apache_config(text: str, location: str) -> list[DiscoveryItem]:
                 )
             )
 
-    for match in re.finditer(r"(?im)^\s*SSLOpenSSLConfCmd\s+(?:Groups|Curves)\s+([^\r\n#]+)", text):
+    for match in re.finditer(r"(?im)^[^\S\n]*SSLOpenSSLConfCmd\s+(?:Groups|Curves)\s+([^\r\n#]+)", text):
         for prim, curve in _parse_curves(match.group(1)):
             items.append(
                 make_discovery(
@@ -298,7 +319,7 @@ def parse_caddyfile(text: str, location: str) -> list[DiscoveryItem]:
     """Parse Caddyfile TLS subdirectives (protocols, ciphers, curves)."""
     items: list[DiscoveryItem] = []
 
-    for match in re.finditer(r"(?im)^\s*protocols\s+([^\r\n#]+)", text):
+    for match in re.finditer(r"(?im)^[^\S\n]*protocols\s+([^\r\n#]+)", text):
         for proto in match.group(1).split():
             low = proto.lower()
             if low in ("tls1.0", "tls1.1", "ssl3.0"):
@@ -312,7 +333,7 @@ def parse_caddyfile(text: str, location: str) -> list[DiscoveryItem]:
                     )
                 )
 
-    for match in re.finditer(r"(?im)^\s*ciphers\s+([^\r\n#]+)", text):
+    for match in re.finditer(r"(?im)^[^\S\n]*ciphers\s+([^\r\n#]+)", text):
         for prim, desc in _parse_openssl_cipher_list(match.group(1)):
             items.append(
                 make_discovery(
@@ -324,7 +345,7 @@ def parse_caddyfile(text: str, location: str) -> list[DiscoveryItem]:
                 )
             )
 
-    for match in re.finditer(r"(?im)^\s*curves\s+([^\r\n#]+)", text):
+    for match in re.finditer(r"(?im)^[^\S\n]*curves\s+([^\r\n#]+)", text):
         for prim, curve in _parse_curves(match.group(1)):
             items.append(
                 make_discovery(
@@ -343,7 +364,7 @@ def parse_haproxy_config(text: str, location: str) -> list[DiscoveryItem]:
     """Parse HAProxy TLS directives (ssl-default-bind-ciphers, ssl-min-ver, force-tlsv10/11)."""
     items: list[DiscoveryItem] = []
     for match in re.finditer(
-        r"(?im)^\s*(?:ssl-default-bind-options|bind)\b[^\r\n#]*\b(force-tlsv1[01]|ssl-min-ver\s+TLSv1(?:\.[01])?(?!\.\d))\b",
+        r"(?im)^[^\S\n]*(?:ssl-default-bind-options|bind)\b[^\r\n#]*\b(force-tlsv1[01]|ssl-min-ver\s+TLSv1(?:\.[01])?(?!\.\d))\b",
         text,
     ):
         items.append(
@@ -355,7 +376,7 @@ def parse_haproxy_config(text: str, location: str) -> list[DiscoveryItem]:
                 internet_facing=True,
             )
         )
-    for match in re.finditer(r"(?im)^\s*ssl-default-bind-ciphers\s+([^\r\n#]+)", text):
+    for match in re.finditer(r"(?im)^[^\S\n]*ssl-default-bind-ciphers\s+([^\r\n#]+)", text):
         for prim, desc in _parse_openssl_cipher_list(match.group(1)):
             items.append(
                 make_discovery(
@@ -366,7 +387,7 @@ def parse_haproxy_config(text: str, location: str) -> list[DiscoveryItem]:
                     internet_facing=True,
                 )
             )
-    for match in re.finditer(r"(?im)^\s*ssl-default-bind-curves\s+([^\r\n#]+)", text):
+    for match in re.finditer(r"(?im)^[^\S\n]*ssl-default-bind-curves\s+([^\r\n#]+)", text):
         for prim, curve in _parse_curves(match.group(1)):
             items.append(
                 make_discovery(
@@ -384,7 +405,7 @@ def parse_postgresql_config(text: str, location: str) -> list[DiscoveryItem]:
     """Parse PostgreSQL postgresql.conf TLS directives."""
     items: list[DiscoveryItem] = []
     for match in re.finditer(
-        r"(?im)^\s*ssl_min_protocol_version\s*=\s*['\"]?(TLSv1(?:\.[01])?)(?!\.\d)['\"]?",
+        r"(?im)^[^\S\n]*ssl_min_protocol_version\s*=\s*['\"]?(TLSv1(?:\.[01])?)(?!\.\d)['\"]?",
         text,
     ):
         items.append(
@@ -396,7 +417,7 @@ def parse_postgresql_config(text: str, location: str) -> list[DiscoveryItem]:
                 internet_facing=False,
             )
         )
-    for match in re.finditer(r"(?im)^\s*ssl_ciphers\s*=\s*['\"]([^'\"]+)['\"]", text):
+    for match in re.finditer(r"(?im)^[^\S\n]*ssl_ciphers\s*=\s*['\"]([^'\"]+)['\"]", text):
         for prim, desc in _parse_openssl_cipher_list(match.group(1)):
             items.append(
                 make_discovery(
@@ -444,8 +465,8 @@ def scan_config_text(path: Path, text: str, location: str) -> list[DiscoveryItem
         return parse_postgresql_config(text, location)
 
     items: list[DiscoveryItem] = []
-    if re.search(r"(?im)^\s*ssl_(?:protocols|ciphers|ecdh_curve)\b", text):
+    if re.search(r"(?im)(?:^|[;{}])[^\S\n]*ssl_(?:protocols|ciphers|ecdh_curve)\b", text):
         items.extend(parse_nginx_config(text, location))
-    if re.search(r"(?im)^\s*SSL(?:Protocol|CipherSuite|OpenSSLConfCmd)\b", text):
+    if re.search(r"(?im)^[^\S\n]*SSL(?:Protocol|CipherSuite|OpenSSLConfCmd)\b", text):
         items.extend(parse_apache_config(text, location))
     return items

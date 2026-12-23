@@ -5,10 +5,13 @@ from pathlib import Path
 
 import pytest
 
+import pqaudit
 from pqaudit.classify import Exposure, classify, list_primitives, pq_group_primitive
 from pqaudit.cli import main
 from pqaudit.configs import parse_nginx_config, parse_sshd_config
-from pqaudit.inventory import make_discovery
+from pqaudit.inventory import DiscoveryItem, make_discovery
+from pqaudit.policy import evaluate_policy
+from pqaudit.report import AuditReport
 from pqaudit.risk import Priority, assess_item, build_remediation_plan, compute_readiness_assessment
 from pqaudit.standards import AUTHORITATIVE_STANDARDS, STANDARDS_LAST_REVIEWED
 
@@ -147,3 +150,34 @@ def test_classic_mceliece_follows_the_bsi_notice():
     entry = assess_item(item)
     assert entry.priority is Priority.P3
     assert "Do not extend its use" in entry.next_step
+
+
+def _audit(item: DiscoveryItem) -> AuditReport:
+    return AuditReport(
+        environment=pqaudit.ScanResult("3.12", "OpenSSL", ()),
+        data_lifetime_years=5.0,
+        quantum_horizon_years=10.0,
+        plan=build_remediation_plan([item], data_lifetime_years=5.0),
+    )
+
+
+@pytest.mark.parametrize(
+    ("primitive", "reason"),
+    [
+        ("x25519mlkem768", "requires ML-KEM-1024"),
+        ("secp256r1mlkem768", "requires ML-KEM-1024"),
+        ("secp384r1mlkem1024", "advises against hybrids"),
+    ],
+)
+def test_cnsa_policy_says_why_a_hybrid_is_not_enough(primitive, reason):
+    item = make_discovery(source="tls", location="tls://a.example:443", primitive=primitive, detail="live probe")
+    result = evaluate_policy(_audit(item), policy_id="cnsa-2.0")
+    assert [v.rule for v in result.warnings] == ["CNSA2_NOT_APPROVED"]
+    assert reason in result.warnings[0].message
+    assert not result.violations
+
+
+def test_cnsa_policy_accepts_ml_kem_1024():
+    item = make_discovery(source="tls", location="tls://a.example:443", primitive="ml-kem-1024", detail="live probe")
+    result = evaluate_policy(_audit(item), policy_id="cnsa-2.0")
+    assert result.passed and not result.warnings

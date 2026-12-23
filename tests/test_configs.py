@@ -7,6 +7,7 @@ from pqaudit.configs import (
     parse_caddyfile,
     parse_nginx_config,
     parse_sshd_config,
+    scan_config_text,
 )
 from pqaudit.filescan import scan_path
 
@@ -88,3 +89,18 @@ def test_scan_path_discovers_infra_configs():
         assert "sshd_config" in locs
         assert "nginx.conf" in locs
         assert "Caddyfile" in locs
+
+
+def test_nginx_directives_are_found_wherever_they_sit_on_a_line():
+    one_line = "server { ssl_protocols TLSv1.1 TLSv1.3; location / { return 404; } ssl_ecdh_curve X25519MLKEM768:X25519; }"
+    split = "server {\n  ssl_protocols\n    TLSv1.1\n    TLSv1.3;\n  ssl_ecdh_curve\n    X25519MLKEM768:X25519;\n}\n"
+    for text in (one_line, split):
+        prims = {item.finding.primitive for item in scan_config_text(Path("nginx.conf"), text, "nginx.conf")}
+        assert prims == {"SHA-1", "Hybrid X25519MLKEM768", "X25519"}, text
+        # The format is recognised from the text too, when the name does not give it away.
+        assert scan_config_text(Path("site.conf"), text, "site.conf")
+
+
+def test_nginx_comments_are_not_configuration():
+    text = "ssl_protocols TLSv1.3; # before; ssl_protocols TLSv1.1;\n# old; ssl_ecdh_curve secp384r1;\n"
+    assert parse_nginx_config(text, "nginx.conf") == []

@@ -170,7 +170,7 @@ def enrich_sbom_file(
         raise FileNotFoundError(f"SBOM file not found: {sbom_path}")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, RecursionError) as exc:
         raise ValueError(f"Invalid SBOM JSON in {sbom_path}: {exc}") from exc
 
     discoveries = discover_from_sbom_dict(data, sbom_label=path.name)

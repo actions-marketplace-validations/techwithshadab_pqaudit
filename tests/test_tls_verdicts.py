@@ -15,11 +15,12 @@ import ssl
 import struct
 import subprocess
 import threading
+import time
 
 import pytest
 
 import pqaudit
-from pqaudit import tls
+from pqaudit import ssh, tls
 from pqaudit.policy import evaluate_policy
 from pqaudit.report import AuditReport, fails_pq_kex_policy, render_text
 from pqaudit.risk import build_remediation_plan
@@ -338,5 +339,41 @@ def test_a_real_self_signed_server_reports_both_facts(tmp_path):
     assert probe.pq_status in ("negotiated", "not_found")  # depends on the OpenSSL running this test
     assert probe.negotiated_group in ("X25519MLKEM768", "X25519")
     assert probe.cert_trusted is False and "self" in (probe.cert_trust_error or "")
+    assert probe.cert_subject == "commonName=localhost"  # the library withholds it for an untrusted certificate
     assert probe.cert_key_algorithm == "ecdsa"
     assert probe.cert_not_after and probe.cert_days_remaining is not None and probe.cert_days_remaining > 80
+
+
+@pytest.mark.parametrize(
+    ("opening", "probe"),
+    [
+        (b"\x16\x03\x03\x3f\x00", lambda port: tls.probe_key_exchange("127.0.0.1", port, timeout=0.5)),
+        (b"220-", lambda port: tls.probe_tls_endpoint("127.0.0.1", port, timeout=0.5, starttls="smtp")),
+        (b"SSH-", lambda port: ssh.probe_ssh_endpoint("127.0.0.1", port, timeout=0.5)),
+    ],
+    ids=["tls", "starttls", "ssh"],
+)
+def test_a_server_that_sends_one_byte_at_a_time_cannot_hold_a_probe(opening, probe):
+    listener = socket.create_server(("127.0.0.1", 0))
+    stop = time.monotonic() + 12
+
+    def drip(conn: socket.socket) -> None:
+        with conn, contextlib.suppress(OSError):
+            conn.sendall(opening)
+            while time.monotonic() < stop:
+                conn.sendall(b"x")
+                time.sleep(0.1)
+
+    def loop() -> None:
+        with contextlib.suppress(OSError):
+            while True:
+                threading.Thread(target=drip, args=(listener.accept()[0],), daemon=True).start()
+
+    threading.Thread(target=loop, daemon=True).start()
+    started = time.monotonic()
+    try:
+        result = probe(listener.getsockname()[1])
+    finally:
+        listener.close()
+    assert time.monotonic() - started < 5
+    assert result.error

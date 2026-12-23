@@ -783,7 +783,7 @@ _RULES: dict[str, Finding] = {
     "x25519mlkem768": Finding(
         "Hybrid X25519MLKEM768",
         Exposure.ACCEPTABLE,
-        "none required",
+        "none required (NSA CNSA 2.0 asks for ML-KEM-1024)",
         "Hybrid classical + NIST ML-KEM key exchange protecting against both classical and quantum adversaries.",
         Category.KEY_EXCHANGE,
         "RFC 10024 (TLS 1.3, Recommended); OpenSSH 9.9+; BSI/ANSSI transition",
@@ -792,7 +792,7 @@ _RULES: dict[str, Finding] = {
     "secp256r1mlkem768": Finding(
         "Hybrid SecP256r1MLKEM768",
         Exposure.ACCEPTABLE,
-        "none required",
+        "none required (NSA CNSA 2.0 asks for ML-KEM-1024)",
         "Hybrid P-256 + NIST ML-KEM-768 key exchange protecting against both classical and quantum adversaries.",
         Category.KEY_EXCHANGE,
         "RFC 10024 (TLS 1.3)",
@@ -802,9 +802,10 @@ _RULES: dict[str, Finding] = {
         "Hybrid SecP384r1MLKEM1024",
         Exposure.ACCEPTABLE,
         "none required",
-        "Hybrid P-384 + NIST ML-KEM-1024 key exchange, using the ML-KEM strength NSA CNSA 2.0 asks for.",
+        "Hybrid P-384 + NIST ML-KEM-1024 key exchange. It uses the ML-KEM strength CNSA 2.0 asks for, but NSA "
+        "advises against hybrids outside the profiles it recommends.",
         Category.KEY_EXCHANGE,
-        "RFC 10024 (TLS 1.3); NSA CNSA 2.0 (ML-KEM-1024)",
+        "RFC 10024 (TLS 1.3)",
         "transition-hybrid",
     ),
     # --- Post-quantum, but not a NIST standard ---

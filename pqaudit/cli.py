@@ -38,7 +38,6 @@ from .mcp import serve_mcp_stdio
 from .pcap import audit_pcap_file
 from .policy import (
     COMPLIANCE_POLICIES,
-    CustomPolicyRules,
     evaluate_policy,
     list_policies,
     resolve_policy_id,
@@ -812,13 +811,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument(
         "--require-pq-kex",
         action="store_true",
-        help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
+        help="Exit with code 2 unless every probed TLS endpoint negotiates, and every SSH endpoint offers, hybrid/pure PQC key exchange",
     )
     s.add_argument(
         "--require-mlkem",
         action="store_true",
-        help="Stricter form of --require-pq-kex: SSH must offer FIPS 203 ML-KEM, "
-        "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
+        help="Stricter form of --require-pq-kex: only FIPS 203 ML-KEM counts, "
+        "not sntrup761 or a Kyber draft (required for CNSA 2.0 and NIST IR 8547)",
     )
     s.add_argument(
         "--scan-tests",
@@ -944,13 +943,13 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument(
         "--require-pq-kex",
         action="store_true",
-        help="Exit with code 2 if any probed live TLS or SSH endpoint lacks hybrid/pure PQC key exchange",
+        help="Exit with code 2 unless every probed TLS endpoint negotiates, and every SSH endpoint offers, hybrid/pure PQC key exchange",
     )
     a.add_argument(
         "--require-mlkem",
         action="store_true",
-        help="Stricter form of --require-pq-kex: SSH must offer FIPS 203 ML-KEM, "
-        "not only sntrup761 (required for CNSA 2.0 and NIST IR 8547)",
+        help="Stricter form of --require-pq-kex: only FIPS 203 ML-KEM counts, "
+        "not sntrup761 or a Kyber draft (required for CNSA 2.0 and NIST IR 8547)",
     )
     a.add_argument(
         "--scan-tests",

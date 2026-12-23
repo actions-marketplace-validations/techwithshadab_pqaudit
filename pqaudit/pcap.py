@@ -583,6 +583,12 @@ def _parse_ssh_stream(stream: bytes) -> dict[str, Any] | None:
     return result
 
 
+def _best_offered_pq_primitive(groups: tuple[str, ...] | list[str]) -> str:
+    """Name the first ML-KEM group offered, or the Kyber draft when that is all there is."""
+    offered = [g for g in groups if is_hybrid_pqc_group(g)]
+    return pq_group_primitive(next((g for g in offered if "kyber" not in g.lower()), offered[0]))
+
+
 def _discoveries_from_tls_flow(flow: PcapTLSFlow, capture_location: str) -> list[DiscoveryItem]:
     items: list[DiscoveryItem] = []
     target = flow.sni or flow.server
@@ -629,7 +635,7 @@ def _discoveries_from_tls_flow(flow: PcapTLSFlow, capture_location: str) -> list
                 make_discovery(
                     source="pcap",
                     location=loc,
-                    primitive="x25519mlkem768",
+                    primitive=_best_offered_pq_primitive(flow.offered_groups),
                     detail=f"Passive PCAP ClientHello offered hybrid PQC group(s): {', '.join(flow.offered_groups)}",
                     internet_facing=True,
                 )

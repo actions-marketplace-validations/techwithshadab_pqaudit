@@ -157,7 +157,7 @@ def discover_ct_hosts(
         return (base,)
     try:
         data = json.loads(raw)
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, RecursionError) as exc:
         raise RuntimeError(f"CT discovery returned invalid JSON for {base}: {exc}") from exc
 
     if not isinstance(data, list):

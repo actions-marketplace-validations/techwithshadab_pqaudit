@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import ipaddress
 import os
-import socket
 import ssl
 import struct
 from typing import Any
@@ -25,7 +24,7 @@ from typing import Any
 from .classify import pq_group_primitive
 from .filescan import parse_x509_metadata
 from .inventory import PREFERS_CLASSICAL_NOTE, DiscoveryItem, make_discovery
-from .netutil import open_socket as _open_socket
+from .netutil import DeadlineSocket, open_socket as _open_socket
 
 
 _HYBRID_PQC_GROUP_MARKERS: tuple[str, ...] = (
@@ -393,7 +392,7 @@ def parse_tls_server_hello(data: bytes) -> tuple[str | None, bool]:
     return (reply.group, reply.outcome == "alert")
 
 
-def _read_line(sock: socket.socket) -> str:
+def _read_line(sock: DeadlineSocket) -> str:
     chunks: list[bytes] = []
     while True:
         ch = sock.recv(1)
@@ -407,7 +406,7 @@ def _read_line(sock: socket.socket) -> str:
     return b"".join(chunks).decode("latin1", errors="replace").strip()
 
 
-def _negotiate_starttls(sock: socket.socket, mode: str, host: str) -> None:
+def _negotiate_starttls(sock: DeadlineSocket, mode: str, host: str) -> None:
     """Perform explicit STARTTLS plaintext upgrade on an open TCP socket."""
     if mode == "smtp":
         banner = _read_line(sock)
@@ -449,7 +448,7 @@ def _negotiate_starttls(sock: socket.socket, mode: str, host: str) -> None:
             raise RuntimeError(f"POP3 STLS rejected: {resp or 'EOF'}")
 
 
-def _recv_tls_record(sock: socket.socket) -> bytes:
+def _recv_tls_record(sock: DeadlineSocket) -> bytes:
     header = b""
     while len(header) < 5:
         chunk = sock.recv(5 - len(header))
@@ -484,15 +483,15 @@ def _send_client_hello(
     except Exception as exc:
         return _HelloReply("unreachable", error=str(exc) or type(exc).__name__)
     with sock:
+        conn = DeadlineSocket(sock, timeout)
         try:
-            sock.settimeout(timeout)
             if starttls:
-                _negotiate_starttls(sock, starttls, host)
+                _negotiate_starttls(conn, starttls, host)
         except Exception as exc:
             return _HelloReply("unreachable", error=str(exc) or type(exc).__name__)
         try:
-            sock.sendall(hello)
-            raw = _recv_tls_record(sock)
+            conn.sendall(hello)
+            raw = _recv_tls_record(conn)
         except OSError as exc:  # includes timeouts, resets and broken pipes
             return _HelloReply("silent", error=str(exc) or type(exc).__name__)
     if not raw:
@@ -808,9 +807,9 @@ def _library_handshake(
     verified: bool,
 ) -> _LibraryHandshake:
     with _open_socket(host, port, timeout, addresses) as sock:
-        sock.settimeout(timeout)
         if starttls:
-            _negotiate_starttls(sock, starttls, host)
+            _negotiate_starttls(DeadlineSocket(sock, timeout), starttls, host)
+        sock.settimeout(timeout)
         with context.wrap_socket(sock, server_hostname=host) as tls_sock:
             cipher = tls_sock.cipher()
             chain_fn = getattr(tls_sock, "get_verified_chain", None)
@@ -974,7 +973,7 @@ def probe_tls_endpoint(
         server_hint=seen.server_hint if seen is not None else None,
         pq_status=status,
         pq_group_supported=supported_group,
-        cert_subject=_format_subject(cert_dict),
+        cert_subject=_format_subject(cert_dict) or (info.subject if info else None),
         cert_not_after=not_after_text,
         cert_days_remaining=days_remaining,
         cert_expired=expired,
