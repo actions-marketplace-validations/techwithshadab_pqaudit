@@ -232,14 +232,13 @@ has the method, the projects and the limits.
 | Language | Findings that are right | Uses that are found |
 |---|---|---|
 | Python | **100%** (at least 94%) | **59%** (43% to 73%) |
-| Java | **100%** (at least 94%) | **94%** (75% to 99%) |
+| Java | **100%** (at least 94%) | **92%** (80% to 97%) |
 | Kotlin | **100%** | **67%** |
-| Go | **93%** (at least 84%) | **72%** (58% to 82%) |
+| Go | **100%** (at least 94%) | **84%** (68% to 93%) |
 | C and C++ | **100%** (at least 94%) | **33%** (14% to 59%) |
-| JavaScript and TypeScript | **100%** | **92%** |
+| JavaScript and TypeScript | **100%** (at least 94%) | **92%** (75% to 98%) |
 | Rust | **100%** (at least 94%) | **87%** (54% to 98%) |
-| C#, first measurement | **53%** (at least 41%) | **81%** (62% to 92%) |
-| C#, after the fix | **100%** | **76%** (63% to 86%) |
+| C# | **100%** | **76%** (63% to 86%) |
 | PHP | **100%** (at least 94%) | **96%** (92% to 98%) |
 | Ruby | **95%** (at least 86%) | **90%** (76% to 96%) |
 | Swift | **100%** (at least 94%) | **92%** (74% to 98%) |

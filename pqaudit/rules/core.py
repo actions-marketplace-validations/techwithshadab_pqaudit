@@ -418,6 +418,6 @@ def suites_in(value: str) -> Iterable[Hit]:
 def suite_constants(owners: str) -> tuple[str, Callable[[re.Match[str]], Rule]]:
     """`CipherSuite.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`, for `Language.match`."""
     return (
-        r"TLS1?3?_(?:[A-Z0-9a-z]+_)*(?:SHA\d*|MD5|CCM_8|CCM)",
+        r"TLS1?3?_(?:[A-Z0-9a-z]+_)*(?:SHA\d*|MD5|CCM_8|CCM|CHACHA20_POLY1305)",
         lambda m: Rule(lambda call: suites_in(m[0]), after=frozenset(owners.split()), called=False),
     )

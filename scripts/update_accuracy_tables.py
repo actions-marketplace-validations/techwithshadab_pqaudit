@@ -27,24 +27,32 @@ def _share(entry: dict[str, Any], name: str) -> str:
     return f"{value} (at least {low:.0%})" if high == 1.0 else f"{value} ({low:.0%} to {high:.0%})"
 
 
-def _label(entry: dict[str, Any]) -> str:
-    if entry["language"] != "C#":
-        return entry["language"]
-    return "C#, first measurement" if entry["measured_with"] == "first look" else "C#, after the fix"
+_ORDER = ("first", "second", "third", "fourth")
+
+
+def _labels(entries: list[dict[str, Any]]) -> list[str]:
+    """Name each entry, and number the ones of a language that was measured more than once."""
+    names = [entry["language"] for entry in entries]
+    return [
+        f"{name}, {_ORDER[names[:index].count(name)]} measurement" if names.count(name) > 1 else name
+        for index, name in enumerate(names)
+    ]
 
 
 def tables() -> dict[Path, str]:
     entries = json.loads(SOURCE.read_text(encoding="utf-8"))["languages"]
     full = ["| Language | Findings that are right | Uses that are found | Judged | Projects |", "|---|---|---|---|---|"]
     short = ["| Language | Findings that are right | Uses that are found |", "|---|---|---|"]
-    for entry in entries:
-        shares = f"| {_label(entry)} | {_share(entry, 'precision')} | {_share(entry, 'recall')} |"
+    latest = {entry["language"]: entry for entry in entries}
+    for entry, label in zip(entries, _labels(entries)):
+        shares = f"| {label} | {_share(entry, 'precision')} | {_share(entry, 'recall')} |"
         projects = ", ".join(
             f"[{p['url'].rsplit('/', 1)[1]}]({p['url']}/tree/{p['commit']})" for p in entry["projects"]
         )
         judged = f"{entry['findings_judged']} of {entry['findings']} findings, {entry['lines_judged']} of {entry['lines']} lines"
         full.append(f"{shares} {judged} | {projects} |")
-        short.append(shares)
+        if latest[entry["language"]] is entry:
+            short.append(re.sub(r", \w+ measurement", "", shares))
     return {
         ROOT / "docs" / "guides" / "accuracy.md": "\n".join(full) + "\n",
         ROOT / "README.md": "\n".join(short) + "\n",
