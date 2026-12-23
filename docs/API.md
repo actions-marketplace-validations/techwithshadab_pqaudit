@@ -46,8 +46,13 @@ print(policy_eval.policy_name, policy_eval.passed, len(policy_eval.violations))
 # 6. Passively analyze a .pcap / .pcapng network capture offline
 analysis, pcap_report = pqaudit.audit_pcap_file("capture.pcapng")
 
-# 7. Generate dry-run hardening patches for Nginx, Caddy, Apache, HAProxy, OpenSSH, PostgreSQL
+# 7. Generate fixes, let the installed servers test them, and undo what they refuse
 patches = pqaudit.generate_remediation_patches("./infra")
+results = pqaudit.apply_safely(patches, root="./infra")
+print([(r.path, r.status, r.detail) for r in results])
+
+# Check a fix: "fixed", "not_fixed" or "not_checked"
+print(pqaudit.verify_path("./infra/nginx.conf").status, pqaudit.verify_host("example.com").summary)
 
 # 8. Aggregate multiple repo JSON reports or CBOMs into an org-wide portfolio dashboard
 portfolio = pqaudit.aggregate_report_files(["reports/api.json", "reports/edge.cbom.json"])
@@ -62,7 +67,7 @@ print(pqaudit.render_diff_text(diff))
 
 - Audit JSON (`schema_version: "1.0.0"`): [docs/schemas/audit-v1.schema.json](schemas/audit-v1.schema.json)
 - Diff JSON (`schema_version: "1.0.0"`): [docs/schemas/diff-v1.schema.json](schemas/diff-v1.schema.json)
-- CycloneDX 1.6 CBOM (`specVersion: "1.6"`): [docs/schemas/cbom-v1.6.schema.json](schemas/cbom-v1.6.schema.json)
+- CycloneDX 1.6 CBOM (`specVersion: "1.6"`, or CycloneDX's own 1.7 schema with `spec_version="1.7"`): [docs/schemas/cbom-v1.6.schema.json](schemas/cbom-v1.6.schema.json)
 
 ## TLS verdicts
 

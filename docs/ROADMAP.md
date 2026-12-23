@@ -48,4 +48,7 @@ Every audit answers three practical questions:
 - [ ] An independent accuracy score
 - [ ] Live cloud control-plane read-only inventory connectors (opt-in AWS KMS/ACM, GCP Cloud KMS, Azure Key Vault API adapters with zero required base dependencies)
 - [ ] Re-benchmark flagship open-source repositories under Scoring v2 (`--target-type library` / `protocol` / `ai-agent`) and publish updated benchmark report
-- [ ] Extended remediation patch recipes for Terraform (`aws_kms_key`, `aws_lb_listener`), Kubernetes `cert-manager`, and Envoy YAML
+- [x] Fixes for Terraform, CloudFormation and Envoy, and steps for `cert-manager` and KMS keys (`pqaudit/iacfix.py`)
+- [x] Fixes that the server itself tests, with a rollback (`pqaudit/safeapply.py`), and `pqaudit verify-fix`
+- [x] Detection rules as JSON files, for contributors and in-house libraries (`pqaudit/rulefiles.py`)
+- [x] CycloneDX 1.7 output, and the TLS probe checked against a published scanner lab in CI

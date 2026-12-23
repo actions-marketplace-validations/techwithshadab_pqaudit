@@ -93,10 +93,17 @@ pqaudit audit --no-env --path . --format cbom --output cbom.json
 pqaudit audit --no-env --path . --format sarif --output pqaudit.sarif
 ```
 
-### 5. Generate Dry-Run Hardening Patches
+### 5. Fix It, and Check the Fix
 
 ```bash
+# Show the changes
 pqaudit remediate ./infra/ --format diff
+
+# Make them. The server tests each file, and what it refuses is undone
+sudo pqaudit remediate /etc/nginx --apply
+
+# After a reload: do clients get hybrid now? If not, this says why
+pqaudit verify-fix --host example.com
 ```
 
 ### 6. Track Quarter-over-Quarter Burn-Down

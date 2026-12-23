@@ -38,8 +38,9 @@ Or via `uvx` without pre-installing globally:
 
 The tools are called by an AI agent, and an agent can be steered by the text it reads. So the limits come from how you start the server, never from a tool call.
 
-- **Files:** `audit_path`, `generate_remediation_patches`, `enrich_sbom`, `analyze_pcap` and `aggregate_portfolio` read only inside the folder the server starts in. Add more with `--root`, which can be repeated. Symlinks that lead outside are refused.
-- **Hosts:** `probe_tls` and `probe_ssh` refuse loopback, private, link-local and cloud metadata addresses. The name is looked up once, every address is checked, and the connection goes to exactly those addresses. Start the server with `--allow-private` to probe internal hosts.
+- **Files:** `audit_path`, `generate_remediation_patches`, `verify_fix`, `evaluate_policy`, `enrich_sbom`, `analyze_pcap` and `aggregate_portfolio` read only inside the folder the server starts in. Add more with `--root`, which can be repeated. Symlinks that lead outside are refused.
+- **Changes:** none. No tool writes a file, and `remediate --apply` is not available here.
+- **Hosts:** `probe_tls`, `probe_ssh`, `verify_fix` and `evaluate_policy` refuse loopback, private, link-local and cloud metadata addresses. The name is looked up once, every address is checked, and the connection goes to exactly those addresses. Start the server with `--allow-private` to probe internal hosts.
 
 ```json
 {
@@ -56,7 +57,7 @@ The tools are called by an AI agent, and an agent can be steered by the text it 
 
 If you embed `pqaudit.handle_mcp_request` in a server of your own, pass it an `MCPAccess`. Without one, nothing is restricted.
 
-## Exposed MCP Tools (10 Tools)
+## Exposed MCP Tools (12 Tools)
 
 | Tool Name | Description |
 |---|---|
@@ -66,6 +67,8 @@ If you embed `pqaudit.handle_mcp_request` in a server of your own, pass it an `M
 | `probe_ssh` | Live SSHv2 RFC 4253 `KEXINIT` hybrid PQC probe (zero login attempts) |
 | `analyze_pcap` | Offline passive `.pcap` / `.pcapng` TLS and SSH handshake analysis |
 | `enrich_sbom` | Ingest a CycloneDX or SPDX JSON SBOM and emit PQC-enriched findings |
-| `generate_remediation_patches` | Dry-run unified diffs hardening Nginx, Caddy, Apache, HAProxy, OpenSSH, and PostgreSQL |
+| `generate_remediation_patches` | Diffs for Nginx, Caddy, Apache, HAProxy, OpenSSH, PostgreSQL, Envoy, Terraform and CloudFormation, with the version each needs, and the steps that take a person |
+| `verify_fix` | Scan a changed file or probe a server again: `fixed`, `not_fixed` or `not_checked`, and for a server the one reason it has no hybrid key exchange |
+| `evaluate_policy` | Test a path or servers against a policy pack: a result for every rule, with its source |
 | `aggregate_portfolio` | Merge multiple audit JSONs or CBOMs into an org-wide portfolio summary + trend |
 | `list_pqc_standards` / `list_compliance_policies` | Return the living standards registry and built-in compliance policy packs |

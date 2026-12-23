@@ -69,6 +69,7 @@ nav:
       - AI & Agentic PQC Auditing: guides/ai-agentic.md
       - Compliance Policy Packs: guides/compliance-policies.md
       - Remediation & Portfolio Governance: guides/remediation-portfolio.md
+      - Your Own Detection Rules: guides/rule-files.md
   - Integrations:
       - GitHub Action, CI/CD & Pre-commit: guides/cicd-github-action.md
       - MCP Server (AI Coding Agents): guides/mcp-server.md
