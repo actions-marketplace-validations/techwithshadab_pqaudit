@@ -39,6 +39,7 @@ class Rule:
     called: bool = True
     parameter: bool = False  # only as a type parameter: `Encryptor<Aes128>`
     parameter_only: bool = False
+    last: bool = False  # only at the end of a dotted name: `KeySpec: ...`, and not `KeySpec.RSA_2048`
 
 
 @dataclass
@@ -334,7 +335,7 @@ def hmac_type(call: Call) -> Iterable[Hit]:
 # The classes that list what a key service offers: AWS KMS, then Google Cloud KMS and CA Service.
 KEY_SERVICE_TYPES = (
     "KeySpec CustomerMasterKeySpec DataKeyPairSpec SigningAlgorithmSpec EncryptionAlgorithmSpec MacAlgorithmSpec"
-    " CryptoKeyVersionAlgorithm SignHashAlgorithm"
+    " CryptoKeyVersionAlgorithm SigningAlgorithm"
 )
 
 

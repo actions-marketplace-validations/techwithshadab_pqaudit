@@ -27,3 +27,11 @@ type Alg = 'RS256' | 'ES256';
 const picked = table['RS256'];
 
 export const token = (payload: object, key: string) => jsonwebtoken.sign(payload, key, { algorithm: 'ES384' }); // expect: ecdsa
+
+export function choose(old: boolean, algorithm: string) {
+  const kind = old
+    ? SigningAlgorithm.RSASSA_PSS_SHA_256 // expect: rsa
+    : SigningAlgorithm.ECDSA_SHA_256; // expect: ecdsa
+  if (!['HS256', 'HS384'].includes(algorithm)) return kind;
+  return ['RS256'].includes(algorithm) ? kind : undefined;
+}

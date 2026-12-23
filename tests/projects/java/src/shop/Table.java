@@ -13,4 +13,19 @@ class Table {
             default: throw new IllegalArgumentException(jwa);
         }
     }
+
+    static String keyName(String cipher) {
+        if (cipher.startsWith("AES")) {
+            return "AES";
+        } else if (cipher.startsWith("DES")) {
+            return "DESede";
+        } else if (cipher.startsWith("SEED")) {
+            return "SEED";
+        }
+        return "Camellia";
+    }
+
+    static Object key(byte[] secret, String cipher) {
+        return new javax.crypto.spec.SecretKeySpec(secret, keyName(cipher)); // translates a name, and chooses none
+    }
 }

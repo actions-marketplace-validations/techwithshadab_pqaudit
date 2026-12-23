@@ -37,7 +37,7 @@ _IDENT = r"[A-Za-z_$][\w$]*"
 _WORD_RE = re.compile(_IDENT)
 _ROUNDS = 4  # how far a name is followed from file to file
 _MAX_FILES = 200  # that one name may lead to
-_MAX_RESULTS = 6  # that a method may give back before it counts as a table
+_MAX_RESULTS = 3  # that a method may give back before it counts as a table
 _MAX_CONSTANTS = 8  # of an enum, for the same reason
 _KEEP = 12_000_000  # characters of source held in memory at once
 

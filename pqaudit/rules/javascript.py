@@ -276,13 +276,25 @@ JS.add("keyPair open", fixed("x25519"), after="box")
 JS.add("detached keyPair", fixed("ed25519"), after="sign")
 JS.match(r"crypto_\w+", lambda m: first_match(C, m[0]))
 # Password hashing.
+
+
+def _password_hash(primitive: str) -> Resolver:
+    """`bcrypt.hash(...)`, `{ hash: bcrypt.hash }`, or `hash(...)` where `hash` is imported from bcrypt."""
+
+    def read(call: Call) -> Iterable[Hit]:
+        imported = call.start == call.chain_start  # a word on its own, which may also be a variable
+        return [] if call.following or imported and call.open_paren is None else [Hit(primitive)]
+
+    return read
+
+
 JS.add(
     "hash hashSync compare compareSync verify verifySync genSalt genSaltSync",
-    fixed("bcrypt"),
+    _password_hash("bcrypt"),
     after="bcrypt bcryptjs",
     called=False,
 )
-JS.add("hash verify hashSync verifySync", fixed("argon2"), after="argon2", called=False)
+JS.add("hash verify hashSync verifySync", _password_hash("argon2"), after="argon2", called=False)
 
 
 def _jwt_sign(call: Call) -> Iterable[Hit]:
@@ -309,12 +321,16 @@ JS.add(
     after="jose",
 )
 # Protocol settings of `tls`, `https` and everything built on them.
-JS.add("ecdhCurve", setting(groups_in), called=False)
-JS.add("minVersion secureProtocol", setting(legacy_tls), called=False)
-JS.add("ciphers", setting(suites_in), called=False)
+JS.add("ecdhCurve", setting(groups_in), called=False, last=True)
+JS.add("minVersion secureProtocol", setting(legacy_tls), called=False, last=True)
+JS.add("ciphers", setting(suites_in), called=False, last=True)
 # Key services: `new CreateKeyCommand({ KeySpec: "ECC_NIST_P256" })`, `KeySpec.ECC_NIST_P256`.
 JS.match(*key_service_names())
-JS.add("KeySpec KeyPairSpec CustomerMasterKeySpec SigningAlgorithm", setting(key_service_value), called=False)
+JS.add("KeySpec KeyPairSpec CustomerMasterKeySpec SigningAlgorithm",
+    setting(key_service_value),
+    called=False,
+    last=True,
+)
 JS.add("createRsaKey", fixed("rsa", note="Azure Key Vault"))
 JS.add("createEcKey", fixed("ecdsa", note="Azure Key Vault"))
 

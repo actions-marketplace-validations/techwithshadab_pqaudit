@@ -79,3 +79,7 @@ func bits(alg string) int {
 	}
 	return 512
 }
+
+func allowed(alg string) bool {
+	return slices.Contains([]string{"RS256", "ES256"}, alg)
+}

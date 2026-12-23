@@ -1135,6 +1135,37 @@ _LIST_OPENS_RE = re.compile(
 )
 
 
+_ASKS_BEFORE_RE = re.compile(r"\b\w*(?:[Cc]ontains|[Ii]ncludes|[Ii]n[Aa]rray)\w*\(\s*(?:[\w.\[\]<>]{0,40}\s*)?$")
+_ASKS_AFTER_RE = re.compile(r"\s*(?:as\s+const\s*)?\)?\s*\.\s*(?:includes|contains|indexOf|has|some|find)\b")
+
+
+def _is_asked_about(source: Source, start: int) -> bool:
+    """`["HS256", "HS384"].includes(alg)`: a list that is only there to compare something with."""
+    depth, opened = 0, -1
+    for position in range(start - 1, max(-1, start - 2000), -1):  # the bracket the list starts with
+        char = source.bare[position]
+        if char in ")]}":
+            depth += 1
+        elif char in "([{":
+            if depth == 0:
+                opened = position
+                break
+            depth -= 1
+    if opened < 0:
+        return False
+    if _ASKS_BEFORE_RE.search(source.bare[max(0, opened - 120) : opened]):
+        return True
+    depth = 0
+    for mark in _DELIM_RE.finditer(source.bare, opened, opened + 4000):
+        if mark.group() in "([{":
+            depth += 1
+        elif mark.group() != ",":
+            depth -= 1
+            if depth == 0:
+                return _ASKS_AFTER_RE.match(source.bare, mark.end()) is not None
+    return False
+
+
 def _name_lists(source: Source) -> Iterable[tuple[int, Hit, str]]:
     """`supported := []string{"RS256", "ES256"}`, and the same with TLS cipher suites."""
     names = list(_LISTED_RE.finditer(source.code))
@@ -1150,13 +1181,15 @@ def _name_lists(source: Source) -> Iterable[tuple[int, Hit, str]]:
             continue
         if _only_compared(source, start, end) or _keys_a_table(source, literal):
             continue
+        if _is_asked_about(source, start):
+            continue
         statement = re.split(r"[;{}\n]", source.bare[max(0, start - 400) : start])[-1]
         if re.match(r"\s*(?:case|when)\b", statement):  # case "RS256", "RS384":
             continue
         value = literal.group()[1:-1]
         if literal["jose"]:
             for primitive in parse_jose(value):
-                yield source.line_of(start), Hit(primitive, "in a list of JOSE algorithms"), value
+                yield source.line_of(start), Hit(primitive, "in a list of algorithms"), value
             continue
         for primitive, _ in parse_cipher_list(value):
             if primitive not in source._suites:
@@ -1178,7 +1211,7 @@ _TYPE_CALLED_RE = re.compile(r"[\w\s,:<>]{0,80}>\s*(?:::\s*\w+\s*)?\(|[\w\s,:<>]
 
 
 def _applies(rule: Rule, call: Call) -> bool:
-    if rule.after is not None and call.previous not in rule.after:
+    if rule.after is not None and call.previous not in rule.after or rule.last and call.following:
         return False
     if rule.before is not None and call.following not in rule.before:
         return False
