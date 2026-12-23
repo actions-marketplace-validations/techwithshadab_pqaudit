@@ -2,6 +2,9 @@
 
 **Zero-dependency post-quantum cryptography readiness auditor, Scoring v2 engine, compliance policy gate, config remediator, and AI/MCP security scanner.**
 
+> **This page describes the next release, 1.1.0.** PyPI, the container image and the MCP Registry have 1.0.5,
+> which does not have everything described here. The [changelog](https://github.com/techwithshadab/pqaudit/blob/main/CHANGELOG.md) lists the difference.
+
 ![pqaudit Architecture Overview](assets/pqaudit-architecture-overview.svg)
 
 ![pqaudit in action](assets/pqaudit-terminal-demo.svg)

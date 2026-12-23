@@ -12,6 +12,9 @@
 [![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.5)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 [![Glama MCP server](https://glama.ai/mcp/servers/techwithshadab/pqaudit/badges/score.svg)](https://glama.ai/mcp/servers/techwithshadab/pqaudit)
 
+> **This page describes the next release, 1.1.0.** PyPI, the container image and the MCP Registry have 1.0.5,
+> which does not have everything described here. The [changelog](CHANGELOG.md) lists the difference.
+
 ![pqaudit Architecture Overview](docs/assets/pqaudit-architecture-overview.png)
 
 ![pqaudit in action](docs/assets/pqaudit-terminal-demo.gif)
@@ -27,7 +30,7 @@ Discover what cryptography you run, score post-quantum readiness and crypto-agil
 Most post-quantum migration tooling requires heavy enterprise servers or dozens of third-party dependencies. **pqaudit** runs anywhere with **zero runtime dependencies** and answers three practical questions:
 
 1. **What cryptography am I actually using?** Scans Python source with a real parser and ten more languages by pattern, 9 manifests + 7 transitive lockfiles + SBOMs, Cloud KMS/CloudFormation/K8s `cert-manager`, 6 server/DB configs, `.jar`/`.whl`/OCI `.tar` archives, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS and SSHv2 `KEXINIT`, bulk CT fleet discovery, offline `.pcap`/`.pcapng`, and AI/Agentic MCP/RAG/NHI stacks.
-2. **How exposed is it?** Classifies 65+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 8 built-in compliance policy packs.
+2. **How exposed is it?** Classifies 85+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 8 built-in compliance policy packs.
 3. **What should I fix first?** Outputs an itemized **Score Waterfall**, **What-If Highest-ROI Quick Wins Simulator**, dry-run/apply config hardening patches (`pqaudit remediate`), org-wide portfolio dashboards (`pqaudit aggregate`), CycloneDX 1.6 CBOM, SARIF 2.1.0, interactive HTML, official GitHub Action, and a built-in MCP server.
 
 ### How It Works
@@ -35,7 +38,7 @@ Most post-quantum migration tooling requires heavy enterprise servers or dozens 
 | Stage | Capability |
 |---|---|
 | **1. Discover** | Python parsed + 10 languages by pattern, 9 manifests + 7 lockfiles + SBOMs, Cloud KMS/K8s/Archives, 6 server/DB configs, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS & SSHv2, fleet CT discovery, offline PCAP/PCAPNG, and AI/MCP/RAG/NHI stacks |
-| **2. Classify** | 65+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 8 built-in compliance policy packs (`--policy`) |
+| **2. Classify** | 85+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 8 built-in compliance policy packs (`--policy`) |
 | **3. Score v2** | Four orthogonal metrics (`Readiness 0-100 / N/A`, `Crypto-Agility`, `Coverage`, `Maturity L0-L4`), confidence weighting (`usedforsecurity=False` -> `0` pts), usage roles, qubit tiers (`T0`-`T4`), CARAF tiers, Score Waterfall, and What-If Quick Wins |
 | **4. Act & Gate** | Interactive dark-mode HTML, Markdown, CycloneDX 1.6 CBOM, SARIF 2.1.0, SVG badge, `pqaudit remediate` config patches, `pqaudit aggregate` org dashboards, `pqaudit diff` score/maturity deltas, reusable GitHub Action, and MCP server |
 
@@ -234,8 +237,8 @@ Each discovered asset is weighted by:
 |---|---|
 | **`P0` (Immediate)** | Classically broken algorithms (`MD5`, `SHA-1`, `DES`, `3DES`, `RC4`), expired certificates, or internet-facing Shor-broken confidentiality primitives exceeding Mosca's threshold (**active HNDL risk**) |
 | **`P1` (Near-term)** | Internal HNDL-exposed asymmetric assets, internet-facing Shor-broken/unknown assets, or certificates expiring within 30 days |
-| **`P2` (Planned)** | Shor-broken internal signatures/keys, unknown primitives pending review, or Grover-weakened (`AES-128`, `SHA-256`, `RIPEMD-160`) assets exceeding Mosca's threshold |
-| **`P3` (Monitor)** | Grover-weakened primitives protecting short-lived data |
+| **`P2` (Planned)** | Shor-broken internal signatures/keys, superseded drafts of the NIST algorithms (Kyber, Dilithium, SPHINCS+), unknown primitives pending review, or Grover-weakened (`AES-128`, `SHA-256`, `RIPEMD-160`) assets exceeding Mosca's threshold |
+| **`P3` (Monitor)** | Grover-weakened primitives protecting short-lived data, and algorithms a national authority advises against for new systems (Classic McEliece) |
 | **`OK` (Acceptable)** | NIST PQC and hybrid standards (`ML-KEM`, `ML-DSA`, `SLH-DSA`, `LMS`/`XMSS`, `X25519MLKEM768`), `AES-256`, `ChaCha20-Poly1305`, `SHA-384`/`512`, `Argon2id` |
 
 ### Step 2: Score by Distinct Risk Classes

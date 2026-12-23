@@ -6,7 +6,7 @@
 |---|---|
 | `audit` | Full discovery, Scoring v2 assessment, policy enforcement, and report export |
 | `scan` | Fast cryptographic inventory across local paths, fleet files, CT logs, TLS, and SSH |
-| `classify` | Look up any primitive against 65+ NIST FIPS 203/204/205 and NSA CNSA 2.0 rules |
+| `classify` | Look up any primitive against 85+ NIST FIPS 203/204/205 and NSA CNSA 2.0 rules |
 | `standards` | Display the living registry of authoritative PQC standards and deadlines |
 | `policies` | List all 8 built-in compliance policy packs |
 | `pcap` | Passively inspect `.pcap` and `.pcapng` captures offline for TLS & SSH handshakes |

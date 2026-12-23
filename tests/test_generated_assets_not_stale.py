@@ -7,30 +7,25 @@ A release bumps the version in one place, so anything that bakes the version in
 needs a check that fails loudly when it is not regenerated.
 """
 
+import json
 import re
 from pathlib import Path
 
 import pytest
 
-from pqaudit import __version__
-
 ROOT = Path(__file__).resolve().parent.parent
 LEADERBOARD = ROOT / "docs" / "leaderboard" / "index.md"
 TERMINAL_DEMO = ROOT / "docs" / "assets" / "terminal-demo.txt"
 
-_VERSION_RE = re.compile(r"pqaudit\s+v(\d+\.\d+\.\d+)")
+_VERSION_RE = re.compile(r"pqaudit\s+v(\d+\.\d+\.\d+(?:\.dev\d+)?)")
 
 
 @pytest.mark.skipif(not LEADERBOARD.exists(), reason="leaderboard not generated")
-def test_leaderboard_page_names_the_current_version():
+def test_leaderboard_page_names_the_version_that_measured_it():
     """Regenerate with `python scripts/update_leaderboard.py --render-only`."""
-    found = _VERSION_RE.findall(LEADERBOARD.read_text(encoding="utf-8"))
-    assert found, "leaderboard page no longer states which version generated it"
-    stale = sorted({v for v in found if v != __version__})
-    assert not stale, (
-        f"leaderboard page credits pqaudit v{', v'.join(stale)} but the package "
-        f"is {__version__}; run scripts/update_leaderboard.py --render-only"
-    )
+    measured = json.loads(LEADERBOARD.with_name("data.json").read_text(encoding="utf-8"))["pqaudit_version"]
+    found = set(_VERSION_RE.findall(LEADERBOARD.read_text(encoding="utf-8")))
+    assert found == {measured}, f"the page says {found or 'nothing'}, the data was measured with {measured}"
 
 
 @pytest.mark.skipif(not TERMINAL_DEMO.exists(), reason="demo transcript absent")

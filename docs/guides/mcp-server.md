@@ -1,5 +1,9 @@
 # MCP Server for AI Coding Agents
 
+> **This page describes the next release, 1.1.0.** The limits on files and hosts, and the `--root` and
+> `--allow-private` options, are not in 1.0.5, the version on PyPI and in the MCP Registry today.
+> 1.0.5 reads any path and probes any host it is asked to, so give it only to agents you trust.
+
 `pqaudit mcp` launches a **zero-dependency Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio**, allowing AI coding agents (Antigravity, Claude Desktop, Cursor, VS Code Copilot) to classify primitives, audit repositories, probe live TLS/SSH endpoints, inspect PCAP captures, generate remediation diffs, and aggregate portfolios directly.
 
 ## Registry & One-Line Client Configuration

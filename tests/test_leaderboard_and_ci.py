@@ -102,6 +102,7 @@ def test_only_a_verdict_or_score_counts_as_a_change(board, payload):
 def test_an_unchanged_run_writes_nothing(board, payload, monkeypatch, tmp_path):
     out = tmp_path / "leaderboard"
     out.mkdir()
+    payload["pqaudit_version"] = pqaudit.__version__
     (out / "data.json").write_text(json.dumps(payload), encoding="utf-8")
     before = (out / "data.json").read_bytes()
     monkeypatch.setattr(board, "OUT_DIR", out)
