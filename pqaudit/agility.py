@@ -233,6 +233,7 @@ def compute_crypto_agility(
     # Positive agility credit when PQC/hybrid is already deployed without hard blockers
     has_pqc = any(
         e.priority is Priority.OK
+        and e.item.source != "binary"
         and any(m in e.item.finding.primitive.lower() for m in _PQC_MARKERS)
         for e in plan
     )

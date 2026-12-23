@@ -543,7 +543,7 @@ def _estimate_effort(item: DiscoveryItem) -> Effort:
         return Effort.MEDIUM
     if item.location == "python:ssl":
         return Effort.LOW
-    if item.source in ("environment", "manifest", "lockfile", "sbom", "archive"):
+    if item.source in ("environment", "manifest", "lockfile", "sbom", "archive", "binary"):
         return Effort.HIGH
     return Effort.MEDIUM
 
@@ -797,6 +797,11 @@ def _suggest_next_step(item: DiscoveryItem, role: UsageRole = UsageRole.GENERAL)
         )
     if item.location == "python:ssl":
         return "Upgrade your Python/OS runtime to OpenSSL 3.5+ so TLS can negotiate hybrid ML-KEM."
+    if item.source == "binary":
+        return (
+            "Move to a version with hybrid key exchange and build again. In a container that usually means a newer base image. "
+            "Then check the settings: an old group list keeps a new library classical."
+        )
     if item.source in ("environment", "manifest", "lockfile", "sbom"):
         return (
             f"Audit how `{item.location}` uses {finding.primitive}; replace direct RSA/ECC "
@@ -1125,7 +1130,7 @@ def _compute_coverage(
         src = entry.item.source
         if src == "code":
             planes_found.add("code")
-        elif src in ("environment", "manifest", "lockfile", "sbom", "archive"):
+        elif src in ("environment", "manifest", "lockfile", "sbom", "archive", "binary"):
             planes_found.add("dependencies")
         elif src in ("config", "cloud_iac", "k8s_pki"):
             planes_found.add("configs_iac")
@@ -1237,8 +1242,10 @@ def _compute_maturity(
 
     p0_count = sum(1 for e in plan if e.priority is Priority.P0)
     p1_count = sum(1 for e in plan if e.priority is Priority.P1)
+    # The version of a library in a program says what it can do, not that anything uses it.
     has_hybrid_kem = any(
         e.priority is Priority.OK
+        and e.item.source != "binary"
         and _is_pqc_kem(e.item.finding.primitive)
         and not _UNSAFE_DRAFT_PQC_RE.search(f"{e.item.primitive} {e.item.detail}")
         for e in plan
@@ -1342,6 +1349,7 @@ def _score_plan_core(
 
     has_pqc_ok = any(
         e.priority is Priority.OK
+        and e.item.source != "binary"
         and _is_pqc_primitive(e.item.finding.primitive)
         and not _UNSAFE_DRAFT_PQC_RE.search(f"{e.item.primitive} {e.item.detail}")
         for e in plan
