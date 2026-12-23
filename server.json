@@ -3,7 +3,7 @@
   "name": "io.github.techwithshadab/pqaudit",
   "title": "pqaudit Post-Quantum Cryptography Auditor",
   "description": "Post-quantum readiness auditor for code, dependencies, certificates, IaC and live TLS/SSH.",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "websiteUrl": "https://techwithshadab.github.io/pqaudit/",
   "repository": {
     "url": "https://github.com/techwithshadab/pqaudit",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "pqaudit",
-      "version": "1.0.5",
+      "version": "1.1.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -24,6 +24,14 @@
           "type": "positional",
           "value": "mcp",
           "description": "Start the zero-dependency JSON-RPC 2.0 MCP stdio server"
+        },
+        {
+          "type": "named",
+          "name": "--root",
+          "description": "A folder the server may read, besides the one it starts in. Can be given more than once.",
+          "format": "filepath",
+          "isRequired": false,
+          "isRepeated": true
         }
       ]
     }

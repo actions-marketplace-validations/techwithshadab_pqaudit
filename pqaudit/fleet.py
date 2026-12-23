@@ -147,7 +147,7 @@ def discover_ct_hosts(
         },
     )
     try:
-        ctx = _create_ssl_context(verify=True)
+        ctx = _create_ssl_context()
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
     except Exception as exc:

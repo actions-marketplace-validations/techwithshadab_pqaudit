@@ -3,9 +3,39 @@
 All notable changes to **`pqaudit`** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-23
+
+pqaudit now follows source code to the library call in twelve languages, where it used to do that only in Python. It
+answers correctly for TLS servers it got wrong before, and tests its own fixes on the server they are for.
+
+**When you upgrade:**
+- Expect more findings and a lower score for the same project. Write a new baseline, or use `--baseline` with
+  `--fail-on` to count only what is new.
+- If an AI agent uses the MCP server on files outside the folder it starts in, or on internal hosts, add `--root` or
+  `--allow-private`.
+- `remediate --apply` now returns 1 when a file still needs attention.
 
 ### Added
+- **Algorithm names are followed from file to file** in Java, Kotlin, Go, JavaScript and TypeScript. A constant
+  in another class, a helper that takes the algorithm as an argument, `new Digester("MD5")`, an enum with
+  `OLD("DES/ECB/PKCS5Padding")` and a method that gives back a name all lead to a finding, on the line that
+  names the algorithm. On nine projects not looked at before, that and the new rules below added 47 findings,
+  all of them right.
+- **Container images and compiled programs.** pqaudit reads `docker save` archives, OCI archives and OCI
+  folders layer by layer, so what a later layer replaced or deleted is not reported. In programs and libraries
+  it finds OpenSSL, LibreSSL, GnuTLS, Mbed TLS, AWS-LC, OpenSSH, Go, rustls, Java and Bouncy Castle with their
+  version, and says whether that version has hybrid key exchange and whether it is on by default. Layers
+  packed with zstd need Python 3.14.
+- **HTTP/3, DNS over QUIC and databases on the wire:** `--host h3://`, `doq://`, `postgres://`, `mysql://`,
+  `ldap://` and `ldaps://`.
+- **IPsec configs:** `swanctl.conf`, `ipsec.conf` and Libreswan connections, with the change that adds ML-KEM.
+- **Key inventory of Google Cloud KMS and Azure Key Vault** with `--gcp-project` and `--azure-vault`.
+  Read-only, experimental, and with nothing to install.
+- **Key names of AWS KMS, Google Cloud KMS and Azure in code**, lists of JOSE algorithms and TLS suites, and
+  Go private keys whose type the file declares.
+- **Fixes are tested on real servers in CI**, on Linux and macOS: nginx, Apache, HAProxy, Caddy, Envoy,
+  PostgreSQL and OpenSSH. The old setting has to be fixed, the server has to start and answer, and `confirmed`
+  has to mean hybrid on the wire.
 - **`remediate --apply` tests what it writes.** Each file is saved, changed, given to the server's own test
   (`nginx -t`, `sshd -t`, `haproxy -c`, `apachectl -t`, `caddy validate`, `postgres -C`, `envoy --mode
   validate`) and scanned again. A change the server refuses is taken back and the next best one is tried, so
@@ -50,13 +80,39 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   to 3.6.1 settle for a classical group. It is a low-confidence finding, because a configuration file does not
   say which OpenSSL reads it.
 - An adapter for the independent benchmark groundtruth-pqc, in `scripts/groundtruth_adapter.py`.
+- **For Python programs:** `probe_key_exchange()` and `KeyExchangeProbe`, `MCPAccess`, and `addresses=` on the TLS
+  and SSH probe functions to pin a connection to addresses the caller has already checked.
 
 ### Fixed
+- **`--discover-ct` failed on every domain**, in every release so far.
+- **Envoy fixes were wrong for some ways to write the config:** quoted group names, `tls_params: { ... }` on one
+  line, and JSON. A quoted list was even called confirmed without hybrid.
+- **A PostgreSQL 18 config could be tested by PostgreSQL 16**, and good fixes for a server with its own OpenSSL
+  were taken back, because the system's was asked. On macOS the server's own library is found as well.
+- **Apache files were called broken when only the test had failed.** On Debian and Ubuntu `apachectl` stops for an
+  ordinary user while Apache is not running, and on Red Hat systems it takes no file to test. pqaudit now asks
+  Apache itself, and says so when a test could not run.
+- PostgreSQL's minimum is raised to TLS 1.2 and no longer to 1.3, which would have shut out clients that a
+  fix is meant to keep.
+- Short cipher names such as `AES128-SHA` are reported as the RSA key exchange they stand for.
+- AWS KMS keys of the types ML-DSA, ML-KEM and Ed25519 were listed as unknown.
+- Go code that asks which curve it has, as in `case ecdh.P256():`, and a library that defines its own names are
+  no longer findings.
+- A table that turns names into constants, as in `"VersionTLS10": tls.VersionTLS10`, offers a choice and makes none, so
+  it is no longer a finding. curl, Traefik and others got a low score for such tables.
+- `verify-fix` looks at a source file together with its project. On its own, a caller could look fixed while the
+  helper it calls still uses the old algorithm.
+- A folder that cannot be read costs only itself, with a warning, and no longer the whole scan.
 - **A patch could stop a server from starting.** `KexAlgorithms` was added at the end of `sshd_config`, which
   is inside a `Match` block when there is one, and sshd refuses that. The patch also used a `sntrup761` name
   that OpenSSH before 9.9 does not know. The line now goes before the first `Match`, with the older name.
 - **A patch could lock clients out.** Key exchange lists were replaced. The groups and names a config already
   allows now stay, behind the hybrid one, and a new `KexAlgorithms` line keeps OpenSSH's defaults.
+- **RSA signatures were described as data that can be recorded now and read later.** Nobody can do that to a
+  signature. RSA that signs is now rated as signing, like ECDSA. All the token algorithms from `RS256` to `PS512` are
+  rated alike, where only three were known before. RSA in a TLS suite counts as authentication or as key exchange,
+  in code as in configs, and the second is no longer hidden by the first. An algorithm that costs points at `P1` is
+  not charged again for its less urgent uses.
 - **Strong cipher lists were called weak and replaced**, because `-SHA384` was read as SHA-1.
 - **An nginx block on one line got no patch**, and `ssl_protocols TLSv1.3 TLSv1;` was taken for safe.
 - `remediate` adds no `curves` line to a Caddyfile. Caddy offers hybrid by default from 2.10, and an older
@@ -160,10 +216,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Node 24.
 - The leaderboard is republished only when a verdict or a score changes, names the change in the pull
   request, and marks project scores as provisional.
-
-### Added
-- `probe_key_exchange()` and `KeyExchangeProbe`, `MCPAccess`, and `addresses=` on the TLS and SSH probe
-  functions to pin a connection to addresses the caller has already checked.
 
 ## [1.0.5] - 2026-12-20
 

@@ -96,6 +96,11 @@ class MCPAccess:
             f"({', '.join(str(r) for r in self.roots)}); add it with `pqaudit mcp --root <folder>`"
         )
 
+    def root_of(self, raw: str) -> Path | None:
+        """The allowed folder a path is in, which nothing read along with it may leave."""
+        resolved = Path(raw).resolve()
+        return next((root for root in self.roots if root in (resolved, *resolved.parents)), None)
+
     def check_host(self, host: str, port: int) -> tuple[str, ...] | None:
         """Resolve host once and return the addresses a probe may use.
 

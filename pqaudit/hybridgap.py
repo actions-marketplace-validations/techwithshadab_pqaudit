@@ -29,6 +29,9 @@ _TLS_ADVICE = {
     "Apache": "Apache needs OpenSSL 3.5 or newer. Then run `pqaudit remediate` on its config",
     "Caddy": "Caddy offers it by default from 2.10. Upgrade, and remove or extend any `curves` line",
     "Envoy": "Envoy offers it by default from 1.40. On an older one, list X25519MLKEM768 first in `ecdh_curves`",
+    "PostgreSQL": "PostgreSQL needs version 18 with OpenSSL 3.5 or newer. Then list X25519MLKEM768 first in `ssl_groups`",
+    "MySQL": "MySQL offers it by default from 26.7, built with OpenSSL 3.5 or newer (8.4.14 and 9.7.5 are planned to "
+    "bring it too). Upgrade, and add it to `tls_kex` if that is set",
     "AWS CloudFront": "CloudFront offers it on every security policy, for viewers that use TLS 1.3",
 }
 _ANY_SERVER = "list X25519MLKEM768 first in the server's group list, once its TLS library knows it (OpenSSL 3.5 or newer)"

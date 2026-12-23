@@ -13,6 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
 from typing import Any
 
 from .classify import Exposure
@@ -145,6 +146,12 @@ def _apply_one(
             return left_alone(f"not tested, so not changed: {check.reason}")
     else:
         baseline = check.run()
+        if not baseline.answered:
+            return left_alone(
+                f"{name}'s own test could not run here, which says nothing about this file. Run pqaudit as "
+                "the user who runs that test, or use --no-test",
+                baseline,
+            )
         if not baseline.passed:
             return left_alone(
                 f"{name} does not accept this file as it is now, so its test could not tell a good fix "
@@ -199,6 +206,12 @@ def _apply_one(
                 status = PARTIAL
                 reason = refused.why or f"{who} refuses it, and it needs {first.needs}"
                 detail = f"hybrid key exchange was left out: {reason}. The rest is in place"
+        elif run is not None:
+            software = _version(kind, path, avoid)
+            missing = _no_hybrid_yet(kind, patch.patched_text, software or "")
+            if missing:
+                status = PARTIAL
+                detail = f"the change is in place, but the server still has no hybrid key exchange: {missing}"
         return FixResult(
             first.path, kind, status, detail, patch.changes, fixed,
             run.command if run else None, refused.message if refused else None, software,
@@ -220,6 +233,23 @@ def _apply_one(
         first.path, kind, ROLLED_BACK, detail, first.changes, (),
         refused.command if refused else None, refused.message if refused else None, software,
     )
+
+
+def _no_hybrid_yet(kind: str, text: str, software: str) -> str:
+    """Say why a server that took every change still agrees on a classical group, or return nothing.
+
+    PostgreSQL before 18 has no setting for it, and Caddy before 2.10 no hybrid group to offer.
+    Neither refuses anything, so nothing else would tell.
+    """
+    found = re.search(r" (\d+)(?:\.(\d+))?", software)
+    version = (int(found[1]), int(found[2] or 0)) if found else None
+    if kind == "postgresql" and "mlkem" not in text.lower():
+        if version and version >= (18, 0):
+            return "list X25519MLKEM768 first in ssl_groups"
+        return f"ssl_groups came with PostgreSQL 18, and this is {software or 'an unknown version'}"
+    if kind == "caddy" and "mlkem" not in text.lower() and version and version < (2, 10):
+        return f"it came with Caddy 2.10, and this is {software}"
+    return ""
 
 
 def _version(kind: str, path: Path, avoid: Path | None) -> str | None:

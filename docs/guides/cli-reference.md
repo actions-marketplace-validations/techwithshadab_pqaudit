@@ -29,7 +29,7 @@ pqaudit audit [options]
 
 Key flags:
 - `--path PATH`: Directory or file to scan (repeatable)
-- `--host TARGET`: Live HTTPS/TLS or mail STARTTLS endpoint (repeatable)
+- `--host TARGET`: Live TLS endpoint (repeatable): `host[:port]`, or with a scheme for mail (`smtp://`, `imap://`, `pop3://`), databases (`postgres://`, `mysql://`), directories (`ldap://`, `ldaps://`), HTTP/3 (`h3://`) and DNS over QUIC (`doq://`)
 - `--ssh TARGET`: Live SSHv2 endpoint (`host[:port]` or `ssh://host[:port]`, repeatable)
 - `--targets-file FILE`: Bulk newline-delimited TLS/STARTTLS/SSH fleet target file (repeatable)
 - `--discover-ct DOMAIN`: Opt-in Certificate Transparency subdomain discovery (`--ct-max-hosts 50`)
@@ -55,6 +55,8 @@ Key flags:
   never stored or logged. Requests are signed with SigV4 implemented on the
   standard library, so there is still no runtime dependency. Narrow it with
   `--aws-service kms` or `--aws-service acm`.
+- `--gcp-project PROJECT` / `--azure-vault VAULT`: **experimental.** The same for Google Cloud KMS and Azure Key
+  Vault (repeatable), see [Keys in the Cloud](#keys-in-the-cloud)
 - `--require-mlkem`: stricter form of the above. The SSH side must advertise FIPS 203
   ML-KEM; `sntrup761x25519-sha512@openssh.com` alone fails the gate, because it is
   post-quantum but not a NIST standard and satisfies neither CNSA 2.0 nor NIST IR 8547
@@ -76,6 +78,29 @@ pqaudit audit --no-env --path . --target-type library --min-confidence high --fa
 # Fleet audit combining a target file + CT discovery + 2029 Hyperscaler policy
 pqaudit audit --no-env --targets-file fleet.txt --discover-ct example.com --policy hyperscaler-2029
 ```
+
+### Keys in the Cloud
+
+Keys that a cloud service holds are in no file. pqaudit can ask which ones there are. It only lists and reads,
+and it needs nothing installed besides itself. These options are experimental: they are tested against recorded
+answers, and not against real accounts.
+
+```bash
+# AWS: KMS keys and ACM certificates of one region
+pqaudit audit --no-env --aws-region eu-west-1
+
+# Google Cloud: every enabled key version of a project, in all locations or in one
+export CLOUDSDK_AUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+pqaudit audit --no-env --gcp-project my-project --gcp-location europe-west1
+
+# Azure: the enabled keys and certificates of a vault or a Managed HSM
+export AZURE_ACCESS_TOKEN="$(az account get-access-token --resource https://vault.azure.net --query accessToken -o tsv)"
+pqaudit audit --no-env --azure-vault my-vault
+```
+
+The role Cloud KMS Viewer is enough in Google Cloud, and Key Vault Reader in Azure. A Managed HSM takes its address
+(`https://my-hsm.managedhsm.azure.net`) and a token for `https://managedhsm.azure.net`. The token goes to the provider
+and nowhere else: pqaudit follows no redirect with it, and never stores or shows it.
 
 ---
 

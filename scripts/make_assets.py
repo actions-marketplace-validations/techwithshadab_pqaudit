@@ -118,8 +118,9 @@ def architecture():
             "Source code in 12 languages",
             "9 manifests, 7 transitive lockfiles",
             "Terraform, CloudFormation, cert-manager",
+            "Container images and programs",
             "X.509, SSH and PKCS#8 keys",
-            "Live TLS 1.3 ML-KEM and STARTTLS",
+            "Live TLS 1.3, HTTP/3, mail, databases",
             "Passive SSHv2 KEXINIT, no login",
             "Offline .pcap and .pcapng",
             "MCP, RAG, model weights, NHI",
@@ -143,7 +144,7 @@ def architecture():
         ("04", "Act", "What to do about it", [
             "CycloneDX 1.6 CBOM and SARIF 2.1.0",
             "8 compliance policy packs",
-            "Config hardening diffs",
+            "Config fixes, tested by the server and undone if refused",
             "Interactive HTML and SVG badge",
             "GitHub Action, org portfolio",
             "Built-in MCP server",
@@ -347,9 +348,10 @@ def ai_agentic():
 
     sy = top + ch + 44
     b.append(panel(PAD, sy, W - 2 * PAD, 108, 14, SURFACE2))
-    b.append(T(PAD + 28, sy + 44, "It is also an MCP server, so an agent can audit a repository mid-task", 19, TEXT, 700))
-    b.append(T(PAD + 28, sy + 74, "classify_primitive · audit_path · probe_tls · probe_ssh · analyze_pcap · enrich_sbom · "
-                                  "generate_remediation_patches · aggregate_portfolio · list_compliance_policies",
+    b.append(T(PAD + 28, sy + 38, "It is also an MCP server, so an agent can audit a repository mid-task", 19, TEXT, 700))
+    b.append(T(PAD + 28, sy + 66, "classify_primitive · audit_path · probe_tls · probe_ssh · analyze_pcap · enrich_sbom · "
+                                  "generate_remediation_patches · verify_fix", 13.5, MUTED, font=MONO))
+    b.append(T(PAD + 28, sy + 88, "evaluate_policy · aggregate_portfolio · list_pqc_standards · list_compliance_policies",
                13.5, MUTED, font=MONO))
 
     ty = sy + 136

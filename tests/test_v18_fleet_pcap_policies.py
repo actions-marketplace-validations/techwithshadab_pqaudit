@@ -442,3 +442,35 @@ def test_a_capture_names_the_post_quantum_group_the_client_offered(group, primit
     capture = _wrap_pcap([_eth_ipv4_tcp("10.0.0.2", 54321, "93.184.216.34", 443, hello)])
     found = {item.finding.primitive for item in parse_pcap_bytes(capture, location="old.pcap").discoveries}
     assert found == {classify(primitive).primitive}
+
+
+def test_ct_lookup_talks_to_a_real_server() -> None:
+    """The lookup once failed on every domain, and tests that replaced the whole function did not see it."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import threading
+
+    asked: list[str] = []
+
+    class Log(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            asked.append(self.path)
+            body = b'[{"name_value": "www.example.com\\n*.example.com"}, {"name_value": "mail.example.com"}, {"name_value": "example.org"}]'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Log)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        from pqaudit.fleet import discover_ct_hosts
+
+        hosts = discover_ct_hosts("example.com", base_url=f"http://127.0.0.1:{server.server_port}/")
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert asked == ["/?q=%25.example.com&output=json"]
+    assert set(hosts) == {"example.com", "www.example.com", "mail.example.com"}

@@ -2,9 +2,13 @@ startCommand:
   type: stdio
   configSchema:
     type: object
-    properties: {}
+    properties:
+      root:
+        type: string
+        title: Folder to audit
+        description: The server reads files only in this folder. Leave it empty to allow only the folder it starts in.
   commandFunction: |-
     (config) => ({
       command: "uvx",
-      args: ["pqaudit", "mcp"]
+      args: ["pqaudit", "mcp", ...(config.root ? ["--root", config.root] : [])]
     })

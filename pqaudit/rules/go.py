@@ -7,6 +7,7 @@ import re
 
 from ..algnames import parse_algorithm, parse_jose, parse_tls_group
 from ..apiscan import Call, Hit, Source
+from ..kmsnames import read_go_name
 from .core import (
     assigned,
     BLOCK,
@@ -47,10 +48,15 @@ GO = Language(
     ),
     name_first=True,
     match_arms=":",
+    family="go",
     imports=_go_imports,
     relevant=re.compile(
-        r"(?i)(?:crypto|circl|oqs|jwt|jose|/jwx|blake3|secp256k1|btcec|tink|kyber)[\w./~-]{0,100}\""
+        r"(?i)(?:crypto|circl|oqs|jwt|jose|/jwx|blake3|secp256k1|btcec|tink|kyber|/kms|kms/|privateca|azkeys)[\w./~-]{0,100}\""
     ),
+    relevant_words=(
+        "crypto", "circl", "oqs", "jwt", "jose", "/jwx", "blake3", "secp256k1", "btcec", "tink", "kyber", "kms",
+        "privateca", "azkeys",
+    ),  # fmt: skip
 )
 
 
@@ -194,6 +200,33 @@ _go(
     lambda call: [Hit("x25519mlkem768" if "MLKEM" in call.name else "x25519kyber768draft00")],
 )
 GO.add("Init", named(0))
+
+
+def _go_key_service(match: re.Match[str]) -> Rule | None:
+    """`types.KeySpecRsa2048` of AWS, `kmspb.CryptoKeyVersion_EC_SIGN_P256_SHA256` of Google Cloud."""
+    key = read_go_name(match[0])
+    return (
+        Rule(fixed(key[0], note=key[1]), package=re.compile(r".*(?:kms|privateca).*"), called=False)
+        if key
+        else None
+    )
+
+
+GO.match(
+    r"(?:CustomerMasterKeySpec|DataKeyPairSpec|KeySpec|(?:Signing|Encryption|Mac)AlgorithmSpec|CryptoKeyVersion_|CertificateAuthority_)[A-Z]\w+",
+    _go_key_service,
+)
+_go(
+    r".*/azkeys",
+    "KeyTypeRSA KeyTypeRSAHSM JSONWebKeyTypeRSA JSONWebKeyTypeRSAHSM",
+    fixed("rsa", note="Azure Key Vault"),
+)
+_go(
+    r".*/azkeys",
+    "KeyTypeEC KeyTypeECHSM JSONWebKeyTypeEC JSONWebKeyTypeECHSM",
+    fixed("ecdsa", note="Azure Key Vault"),
+)
+GO.add("GetSigningMethod", named(0, parse_jose))
 GO.match(
     r"SigningMethod(HS|RS|PS|ES)(256K?|384|512)|SigningMethodEdDSA",
     lambda m: Rule(fixed(*(parse_jose(m[1] + m[2]) if m[1] else ("ed25519",))), called=False),
@@ -242,6 +275,28 @@ def _go_agreement(call: Call) -> Iterable[Hit]:
 
 
 GO.add("ECDH", _go_agreement)
+
+
+def _go_private_key(call: Call) -> Iterable[Hit]:
+    """`key.Sign(rand, digest, opts)` and `key.Decrypt(...)`, where the file says what kind of key it is."""
+    name, bare = re.escape(call.previous), call.source.bare
+    if len(call.parts) != 2 or not call.previous:
+        return []
+    kinds = {
+        kind
+        for match in re.finditer(
+            rf"(?<![\w.]){name}[ \t]+\*?(rsa|ecdsa|ed25519|mldsa)\.PrivateKey\b"
+            rf"|(?<![\w.]){name}\s*(?:,\s*\w+)?\s*:?=\s*[\w.()]{{1,80}}\.\(\*?(rsa|ecdsa|ed25519|mldsa)\.PrivateKey\)"
+            rf"|(?<![\w.]){name}\s*(?:,\s*\w+)?\s*:?=\s*(rsa|ecdsa|ed25519|mldsa)\.(?:GenerateKey|GenerateMultiPrimeKey|NewKeyFromSeed|NewPrivateKey)\(",
+            bare,
+        )
+        for kind in match.groups()
+        if kind
+    }
+    return [Hit(kinds.pop().replace("mldsa", "ml-dsa"))] if len(kinds) == 1 else []
+
+
+GO.add("Sign Decrypt", _go_private_key)
 GO.match(*suite_constants("tls"))
 
 
@@ -262,7 +317,11 @@ def _go_certificate_signature(call: Call) -> Iterable[Hit]:
 
 GO.match(
     r"(?:MD5|SHA1|SHA256|SHA384|SHA512)WithRSA(?:PSS)?|(?:ECDSA|DSA)WithSHA(?:1|256|384|512)|PureEd25519|MLDSA(?:44|65|87)",
-    lambda m: Rule(_go_certificate_signature, package=re.compile("crypto/x509"), called=False),
+    lambda m: Rule(
+        _go_certificate_signature,
+        package=re.compile(r"crypto/x509|go\.step\.sm/crypto/kms/apiv1"),
+        called=False,
+    ),
 )
 
 

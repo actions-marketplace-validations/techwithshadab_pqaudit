@@ -11,7 +11,9 @@ import json
 from pathlib import Path
 import re
 
+from .algnames import parse_cipher_list
 from .configs import note_fallbacks, read_groups
+from .envoytls import is_envoy, read_contexts
 from .iacfix import OLD_CLOUDFRONT, read_elb_policy
 from .inventory import DiscoveryItem, make_discovery
 
@@ -99,38 +101,54 @@ def _cloudfront_item(version: str, where: str, location: str) -> DiscoveryItem:
 
 
 def _scan_envoy(text: str, location: str) -> list[DiscoveryItem]:
-    """Read the TLS settings of an Envoy config: ecdh_curves, and the versions it allows."""
-    if "transport_sockets.tls.v3" not in text:
+    """Read the TLS settings of an Envoy config: groups, versions, cipher suites and policies."""
+    if not is_envoy(text):
         return []
     items: list[DiscoveryItem] = []
-    lines = text.splitlines()
-    named = False
-    for number, line in enumerate(lines):
-        key = re.match(r"^[ ]*(?:-[ ]+)?ecdh_curves[ ]*:[ ]*([^#]*)", line)
-        if not key:
-            continue
-        named = True
-        value = key.group(1).strip()
-        if not value:
-            entries = []
-            for below in range(number + 1, len(lines)):
-                item = re.match(r"^[ ]*-[ ]+[\"']?([\w.-]+)[\"']?[ ]*(?:#.*)?$", lines[below])
-                if not item:
-                    break
-                entries.append(item.group(1))
-            value = " ".join(entries)
-        groups = read_groups("Envoy ecdh_curves", re.sub(r"[\[\],\"']+", " ", value), f"{location}:{number + 1}")
-        items.extend(note_fallbacks(groups))
-    if not named and re.search(r"(?m)^[ ]*(?:-[ ]+)?common_tls_context[ ]*:", text):
+
+    def add(line: int, primitive: str, detail: str, confidence: str = "high") -> None:
         items.append(
             make_discovery(
                 source="config",
-                location=location,
-                primitive="ecdh",
-                detail="Envoy TLS context names no ecdh_curves; hybrid X25519MLKEM768 is the default only from Envoy 1.40",
+                location=f"{location}:{line}",
+                primitive=primitive,
+                detail=detail,
                 internet_facing=True,
-                confidence="low",
+                confidence=confidence,
             )
+        )
+
+    silent: list[int] = []  # contexts that leave the groups to Envoy's default
+    for context in read_contexts(text):
+        settings = context.settings
+        oldest = settings.get("tls_minimum_protocol_version")
+        if oldest and oldest.words and oldest.words[0] in ("TLSv1_0", "TLSv1_1"):
+            add(oldest.line, "sha-1", f"Envoy tls_minimum_protocol_version allows deprecated `{oldest.words[0]}`")
+        suites = settings.get("cipher_suites")
+        if suites:
+            for primitive, why in parse_cipher_list(":".join(suites.words)):
+                add(suites.line, primitive, f"Envoy cipher_suites: {why}")
+        policy = settings.get("compliance_policies")
+        newest = settings.get("tls_maximum_protocol_version")
+        groups = settings.get("ecdh_curves")
+        if policy and "CNSA2_202603" in policy.words:
+            add(policy.line, "ml-kem-1024", "Envoy compliance policy `CNSA2_202603` allows only ML-KEM-1024")
+        elif policy and "FIPS_202205" in policy.words:
+            add(policy.line, "ecdh", "Envoy compliance policy `FIPS_202205` allows only P-256 and P-384, so no hybrid group")
+        elif newest and newest.words and newest.words[0] in ("TLSv1_0", "TLSv1_1", "TLSv1_2"):
+            add(newest.line, "ecdh", f"Envoy stops at `{newest.words[0]}`, and hybrid key exchange needs TLS 1.3")
+        elif groups and groups.words:
+            named = read_groups("Envoy ecdh_curves", " ".join(groups.words).replace("|", " "), f"{location}:{groups.line}")
+            items.extend(note_fallbacks(named))
+        else:
+            silent.append(context.context.line)
+    if silent:
+        more = f", and so do {len(silent) - 1} more in this file" if len(silent) > 1 else ""
+        add(
+            silent[0],
+            "ecdh",
+            f"Envoy TLS context names no ecdh_curves{more}; hybrid X25519MLKEM768 is the default only from Envoy 1.40",
+            "low",
         )
     return items
 
@@ -467,7 +485,7 @@ def scan_cloud_text(path: Path, text: str, location: str) -> list[DiscoveryItem]
     if suffix == ".tf":
         return _scan_terraform_cloud(text, location)
     if suffix == ".json":
-        return _scan_cloudformation(text, location, suffix)
+        return [*_scan_cloudformation(text, location, suffix), *_scan_envoy(text, location)]
     if suffix in (".yaml", ".yml"):
         items = _scan_cloudformation(text, location, suffix)
         items.extend(_scan_k8s_cert_manager(text, location))

@@ -11,17 +11,17 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .classify import classify
-from .filescan import scan_path, why_not_read
+from .filescan import scan_file_in_project, scan_path, why_not_read
 from .hybridgap import HybridGap
 from .inventory import DiscoveryItem, split_location
 from .risk import Priority, RemediationItem, build_remediation_plan
 from .ssh import discover_ssh_endpoint, parse_ssh_target
 from .tls import discover_tls_endpoint, parse_endpoint_target
-
 
 FIXED = "fixed"
 NOT_FIXED = "not_fixed"
@@ -85,6 +85,11 @@ def _urgent(items: Iterable[DiscoveryItem], primitive: str | None) -> list[Findi
     ]
 
 
+def _said(detail: str) -> str:
+    """A detail without the file that led there, whose name depends on the folder that was scanned."""
+    return detail.partition(", used in ")[0]
+
+
 def _count(number: int, what: str = "finding") -> str:
     return f"{number} {what}{'' if number == 1 else 's'}"
 
@@ -118,7 +123,11 @@ def _earlier(report: dict[str, Any], path: Path, primitive: str | None) -> list[
 
 
 def verify_path(
-    path: str | Path, *, primitive: str | None = None, before: dict[str, Any] | None = None
+    path: str | Path,
+    *,
+    primitive: str | None = None,
+    before: dict[str, Any] | None = None,
+    within: Path | None = None,
 ) -> FixCheck:
     """Scan a changed file or folder again.
 
@@ -126,6 +135,8 @@ def verify_path(
         path: The file or folder that was changed.
         primitive: Look only at this algorithm, such as `sha-1`.
         before: An earlier JSON report. Its findings for this path have to be gone.
+        within: Read no file outside this folder. A source file is checked together with the
+            project it belongs to, since a helper in another file can be the reason for a finding.
 
     Raises:
         FileNotFoundError: If there is nothing at path.
@@ -139,39 +150,46 @@ def verify_path(
         if reason:
             return FixCheck(shown, "file", NOT_CHECKED, f"Not checked: {reason}")
 
-    now = _urgent(scan_path(target, include_tests=True), primitive)
+    scan = partial(scan_file_in_project, within=within) if target.is_file() else scan_path
+    now = _urgent(scan(target, include_tests=True), primitive)
     if before is None:
         if now:
             return FixCheck(shown, "file", NOT_FIXED, f"{_count(len(now))} still to fix", tuple(now))
         return FixCheck(shown, "file", FIXED, "A new scan finds nothing left that needs work soon")
 
     # Lines move when a file is edited, so findings are matched by what they say and counted.
-    left = Counter((f.primitive, f.detail) for f in now)
+    left = Counter((f.primitive, _said(f.detail)) for f in now)
     gone: list[Finding] = []
     earlier = _earlier(before, target, primitive)
     for finding in earlier:
-        key = (finding.primitive, finding.detail)
+        key = (finding.primitive, _said(finding.detail))
         if left[key] > 0:
             left[key] -= 1
         else:
             gone.append(finding)
     if not earlier:
         return FixCheck(
-            shown, "file", NOT_CHECKED,
+            shown,
+            "file",
+            NOT_CHECKED,
             "Not checked: the earlier report has no urgent finding for this path, so there is nothing to compare",
             tuple(now),
         )
     if now:
         return FixCheck(
-            shown, "file", NOT_FIXED,
-            f"{_count(len(gone))} of the earlier report gone, {_count(len(now))} still to fix", tuple(now), tuple(gone),
+            shown,
+            "file",
+            NOT_FIXED,
+            f"{_count(len(gone))} of the earlier report gone, {_count(len(now))} still to fix",
+            tuple(now),
+            tuple(gone),
         )
-    return FixCheck(shown, "file", FIXED, f"All {_count(len(gone))} of the earlier report are gone", (), tuple(gone))
+    return FixCheck(
+        shown, "file", FIXED, f"All {_count(len(gone))} of the earlier report are gone", (), tuple(gone)
+    )
 
 
-def verify_host(
-    target: str, *, timeout: float = 5.0, addresses: tuple[str, ...] | None = None
-) -> FixCheck:
+def verify_host(target: str, *, timeout: float = 5.0, addresses: tuple[str, ...] | None = None) -> FixCheck:
     """Ask a server again. A target that starts with `ssh://` is an SSH server, any other is TLS."""
     if target.strip().lower().startswith("ssh://"):
         kind = "ssh"
@@ -195,7 +213,11 @@ def verify_host(
         return FixCheck(shown, kind, NOT_FIXED, str(gap), tuple(urgent), hybrid_gap=gap)
     if broken:
         return FixCheck(
-            shown, kind, NOT_FIXED, f"The server {works}, but {_count(len(broken))} cannot wait", tuple(urgent)
+            shown,
+            kind,
+            NOT_FIXED,
+            f"The server {works}, but {_count(len(broken))} cannot wait",
+            tuple(urgent),
         )
     rest = f". {_count(len(urgent))} for later" if urgent else ""
     return FixCheck(shown, kind, FIXED, f"The server {works}{rest}", tuple(urgent))

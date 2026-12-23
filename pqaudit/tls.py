@@ -26,6 +26,7 @@ from .filescan import parse_x509_metadata
 from .hybridgap import HybridGap, tls_gap
 from .inventory import PREFERS_CLASSICAL_NOTE, DiscoveryItem, make_discovery
 from .netutil import DeadlineSocket, open_socket as _open_socket
+from .quic import exchange_hello, transport_parameters
 
 
 _HYBRID_PQC_GROUP_MARKERS: tuple[str, ...] = (
@@ -88,13 +89,29 @@ _SCHEME_DEFAULTS: dict[str, tuple[int, str | None]] = {
     "smtp": (587, "smtp"),
     "imap": (143, "imap"),
     "pop3": (110, "pop3"),
+    "postgres": (5432, "postgres"),
+    "postgresql": (5432, "postgres"),
+    "mysql": (3306, "mysql"),
+    "mariadb": (3306, "mysql"),
+    "ldap": (389, "ldap"),
+    "ldaps": (636, None),
+    "h3": (443, "h3"),
+    "quic": (443, "h3"),
+    "doq": (853, "doq"),
 }
+# Not an upgrade of a plain connection like the others, but another road for the same handshake.
+_QUIC_PROTOCOLS = {"h3": b"h3", "doq": b"doq"}
+
+_STARTTLS_SERVER = {"postgres": "PostgreSQL", "mysql": "MySQL"}
 
 _PORT_STARTTLS: dict[int, str] = {
     25: "smtp",
     587: "smtp",
     143: "imap",
     110: "pop3",
+    5432: "postgres",
+    3306: "mysql",
+    389: "ldap",
 }
 
 
@@ -252,6 +269,7 @@ def build_tls13_client_hello(
     offer_hybrid_pqc: bool = True,
     *,
     pq_only: bool = False,
+    quic: tuple[bytes, bytes] | None = None,
 ) -> bytes:
     """Build a spec-compliant RFC 8446 TLS 1.3 ClientHello record.
 
@@ -263,19 +281,22 @@ def build_tls13_client_hello(
     With pq_only, no classical group is offered at all, so any group the server
     selects proves post-quantum support. A HelloRetryRequest naming one of the
     groups sent without a key_share is proof too.
+
+    With quic, given as (protocol name, transport parameters), the message is made for QUIC:
+    TLS 1.3 only, no session id, and no record around it.
     """
     client_random = os.urandom(32)
-    session_id = os.urandom(32)
+    session_id = b"" if quic else os.urandom(32)
 
-    cipher_suites = struct.pack(
-        "!6H",
+    suites = [
         0x1302,  # TLS_AES_256_GCM_SHA384
         0x1303,  # TLS_CHACHA20_POLY1305_SHA256
         0x1301,  # TLS_AES_128_GCM_SHA256
         0xC02C,  # TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
         0xC030,  # TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
         0xC02F,  # TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
-    )
+    ][: 3 if quic else 6]
+    cipher_suites = struct.pack(f"!{len(suites)}H", *suites)
 
     extensions: list[bytes] = []
 
@@ -324,6 +345,12 @@ def build_tls13_client_hello(
     # 6. psk_key_exchange_modes (0x002d): psk_dhe_ke (1)
     extensions.append(struct.pack("!HH2B", 0x002D, 2, 1, 1))
 
+    # 7. for QUIC: the protocol (ALPN, 0x0010) and quic_transport_parameters (0x0039)
+    if quic:
+        name = bytes([len(quic[0])]) + quic[0]
+        extensions.append(struct.pack("!HHH", 0x0010, len(name) + 2, len(name)) + name)
+        extensions.append(struct.pack("!HH", 0x0039, len(quic[1])) + quic[1])
+
     ext_block = b"".join(extensions)
     body = (
         b"\x03\x03"
@@ -337,6 +364,8 @@ def build_tls13_client_hello(
         + ext_block
     )
     handshake = b"\x01" + len(body).to_bytes(3, "big") + body
+    if quic:
+        return handshake
     record = b"\x16\x03\x01" + struct.pack("!H", len(handshake)) + handshake
     return record
 
@@ -465,6 +494,49 @@ def _negotiate_starttls(sock: DeadlineSocket, mode: str, host: str) -> None:
         resp = _read_line(sock)
         if not resp.startswith("+OK"):
             raise RuntimeError(f"POP3 STLS rejected: {resp or 'EOF'}")
+    elif mode == "postgres":
+        sock.sendall(struct.pack("!II", 8, 80877103))  # SSLRequest
+        answer = sock.recv(1)
+        if answer != b"S":
+            why = "TLS is turned off on this PostgreSQL server" if answer == b"N" else "no answer to SSLRequest"
+            raise RuntimeError(why)
+    elif mode == "mysql":
+        _negotiate_mysql(sock)
+    elif mode == "ldap":
+        # An extended request for StartTLS, 1.3.6.1.4.1.1466.20037. A resultCode of 0 agrees.
+        sock.sendall(b"\x30\x1d\x02\x01\x01\x77\x18\x80\x16" + b"1.3.6.1.4.1.1466.20037")
+        if b"\x0a\x01\x00" not in sock.recv(1024)[:24]:
+            raise RuntimeError("LDAP StartTLS rejected")
+
+
+_MYSQL_SSL = 0x0800
+
+
+def _negotiate_mysql(sock: DeadlineSocket) -> None:
+    """Read MySQL's greeting and ask for TLS, as a client does before it logs in."""
+    header = _recv_exactly(sock, 4)
+    greeting = _recv_exactly(sock, int.from_bytes(header[:3], "little"))
+    if greeting[:1] == b"\xff":
+        raise RuntimeError(f"MySQL refused the connection: {greeting[9:120].decode('utf-8', 'replace')}")
+    # Protocol 10: version, NUL, thread id (4), first part of the salt (8), filler (1), flags (2).
+    flags_at = greeting.find(b"\0") + 14
+    if greeting[:1] != b"\x0a" or len(greeting) < flags_at + 2:
+        raise RuntimeError("no MySQL greeting")
+    if not int.from_bytes(greeting[flags_at : flags_at + 2], "little") & _MYSQL_SSL:
+        raise RuntimeError("TLS is turned off on this MySQL server")
+    wanted = _MYSQL_SSL | 0x0001 | 0x0200 | 0x8000  # long password, protocol 4.1, secure connection
+    body = struct.pack("<IIB23x", wanted, 1 << 24, 45)
+    sock.sendall(len(body).to_bytes(3, "little") + b"\x01" + body)
+
+
+def _recv_exactly(sock: DeadlineSocket, size: int) -> bytes:
+    data = b""
+    while len(data) < size:
+        chunk = sock.recv(min(4096, size - len(data)))
+        if not chunk:
+            raise RuntimeError("the server closed the connection before TLS started")
+        data += chunk
+    return data
 
 
 def _recv_tls_record(sock: DeadlineSocket) -> bytes:
@@ -518,6 +590,20 @@ def _send_client_hello(
     return _parse_hello_reply(raw)
 
 
+def _send_quic_hello(
+    host: str, port: int, timeout: float, protocol: bytes, addresses: tuple[str, ...] | None, **offer: bool
+) -> _HelloReply:
+    """Send one ClientHello over QUIC and describe the reply, in the same terms as over TCP."""
+    source = os.urandom(8)
+    hello = build_tls13_client_hello(host, quic=(protocol, transport_parameters(source)), **offer)
+    answer = exchange_hello(host, port, timeout, hello, source, addresses)
+    if answer.message:
+        return _parse_hello_reply(b"\x16\x03\x03" + struct.pack("!H", len(answer.message)) + answer.message)
+    if answer.alert is not None:
+        return _HelloReply("alert", alert=answer.alert)
+    return _HelloReply("silent" if answer.silent else "unreachable", error=answer.error)
+
+
 @dataclass(frozen=True)
 class KeyExchangeProbe:
     """Key exchange verdict for one endpoint, taken from raw handshakes only.
@@ -553,8 +639,12 @@ def probe_key_exchange(
     need different fixes. No handshake is ever completed and no data is sent.
     """
 
-    def send(hello: bytes) -> _HelloReply:
-        return _send_client_hello(host, port, timeout, starttls, hello, addresses)
+    def send(**offer: bool) -> _HelloReply:
+        if starttls in _QUIC_PROTOCOLS:
+            return _send_quic_hello(host, port, timeout, _QUIC_PROTOCOLS[starttls], addresses, **offer)
+        return _send_client_hello(
+            host, port, timeout, starttls, build_tls13_client_hello(host, **offer), addresses
+        )
 
     def verdict(status: str, reply: _HelloReply | None = None, **extra: Any) -> KeyExchangeProbe:
         name: str | None = None
@@ -572,7 +662,7 @@ def probe_key_exchange(
         )
 
     try:
-        first = send(build_tls13_client_hello(host))
+        first = send()
     except UnicodeError as exc:  # not a name that can be put in SNI
         return verdict(PQ_STATUS_UNKNOWN, reachable=False, error=f"invalid host name: {exc}")
 
@@ -584,7 +674,7 @@ def probe_key_exchange(
             return verdict(PQ_STATUS_NEGOTIATED, first)
         if not first.tls13:
             return verdict(PQ_STATUS_NOT_FOUND)  # TLS 1.2 or older: no hybrid groups exist there
-        second = send(build_tls13_client_hello(host, pq_only=True))
+        second = send(pq_only=True)
         if second.outcome == "selected" and is_hybrid_pqc_group(second.group):
             return verdict(PQ_STATUS_SUPPORTED_NOT_PREFERRED, first, supported_group=second.group)
         if second.outcome == "unreachable":
@@ -598,7 +688,7 @@ def probe_key_exchange(
             return verdict(PQ_STATUS_NOT_FOUND)
         # Refused, although classical groups were on offer. Some servers accept only
         # a group the first offer does not include, such as pure ML-KEM-1024.
-        second = send(build_tls13_client_hello(host, pq_only=True))
+        second = send(pq_only=True)
         if second.outcome == "selected" and is_hybrid_pqc_group(second.group):
             return verdict(PQ_STATUS_NEGOTIATED, second)
         if second.outcome == "alert":
@@ -609,9 +699,9 @@ def probe_key_exchange(
         # Only a small classical ClientHello that does get through can show that the
         # large one was the problem. Ask for the large one twice, so that one lost
         # connection is not reported as a broken firewall.
-        control = send(build_tls13_client_hello(host, offer_hybrid_pqc=False))
+        control = send(offer_hybrid_pqc=False)
         if control.outcome == "selected" and control.tls13:
-            again = send(build_tls13_client_hello(host))
+            again = send()
             if again.outcome == "silent":
                 return verdict(PQ_STATUS_BLOCKED, control, middlebox_drop=True)
             if again.outcome == "selected" and is_hybrid_pqc_group(again.group):
@@ -916,10 +1006,12 @@ def probe_tls_endpoint(
     trust_error: str | None = None
     library_error: str | None = None
     try:
-        seen = _library_handshake(
-            host, port, timeout, starttls, _create_ssl_context(), addresses, verified=True
-        )
-        trusted = True
+        # Python's TLS library speaks no QUIC, so nothing is learned about the certificate there.
+        if starttls not in _QUIC_PROTOCOLS:
+            seen = _library_handshake(
+                host, port, timeout, starttls, _create_ssl_context(), addresses, verified=True
+            )
+            trusted = True
     except ssl.SSLCertVerificationError as exc:
         trusted = False
         trust_error = _trust_error_text(exc)
@@ -998,7 +1090,7 @@ def probe_tls_endpoint(
         negotiated_group=negotiated_group,
         hybrid_pqc_supported=hybrid_supported,
         middlebox_intolerance=kex.middlebox_drop and status == PQ_STATUS_BLOCKED,
-        server_hint=seen.server_hint if seen is not None else None,
+        server_hint=(seen.server_hint if seen is not None else None) or _STARTTLS_SERVER.get(starttls or ""),
         server_software=seen.server_software if seen is not None else None,
         pq_status=status,
         pq_group_supported=supported_group,

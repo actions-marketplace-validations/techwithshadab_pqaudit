@@ -123,7 +123,27 @@ class TestKmsInventory:
         assert any(i.location == "aws:kms:eu-west-1:key-rsa" for i in items)
 
 
+    def test_newer_kinds_of_keys_are_known(self) -> None:
+        """These used to be reported as unknown, post-quantum keys among them."""
+        specs = {"ML_DSA_65": "ml-dsa-65", "ML_KEM_768": "ml-kem-768", "ECC_NIST_EDWARDS25519": "ed25519", "HMAC_384": "hmac"}
+        t = FakeTransport({
+            "TrentService.ListKeys": [{"Keys": [{"KeyId": spec} for spec in specs], "Truncated": False}],
+            "TrentService.DescribeKey": [{"KeyMetadata": {"KeySpec": spec, "KeyManager": "CUSTOMER"}} for spec in specs],
+        })  # fmt: skip
+        items = collect_aws_inventory("eu-west-1", credentials=CREDS, transport=t, services=("kms",))
+        assert [i.primitive for i in items] == list(specs.values())
+
+
 class TestAcmInventory:
+    def test_both_ways_to_write_an_algorithm_are_read(self) -> None:
+        for written, primitive in (("RSA-2048", "rsa"), ("RSA_2048", "rsa"), ("EC-prime256v1", "ecdsa"), ("EC_secp384r1", "ecdsa")):
+            t = FakeTransport({
+                **ACM_RESPONSES,
+                "CertificateManager.DescribeCertificate": [{"Certificate": {"DomainName": "a.example", "KeyAlgorithm": written}}],
+            })  # fmt: skip
+            (item,) = collect_aws_inventory("us-east-1", credentials=CREDS, transport=t, services=("acm",))
+            assert item.primitive == primitive
+
     def test_weak_rsa_certificate_is_marked(self) -> None:
         t = FakeTransport(ACM_RESPONSES)
         items = collect_aws_inventory("us-east-1", credentials=CREDS, transport=t, services=("acm",))

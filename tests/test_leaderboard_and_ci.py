@@ -138,3 +138,19 @@ def test_every_action_is_pinned_to_a_commit():
     assert len(uses) > 15
     for name, line in uses:
         assert re.search(r"uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$", line), f"{name}: {line}"
+
+
+def test_the_refresh_can_update_an_open_pull_request():
+    """Without the branch at hand, `--force-with-lease` refuses every push after the first."""
+    workflow = (ROOT / ".github" / "workflows" / "leaderboard.yml").read_text(encoding="utf-8")
+    fetch = 'git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"'
+    assert workflow.index(fetch) < workflow.index("git push --force-with-lease")
+
+
+def test_the_page_says_about_pqaudit_what_was_measured(board, payload):
+    page = (ROOT / "docs" / "leaderboard" / "index.md").read_text(encoding="utf-8")
+    (row,) = [r for r in payload["oss_repos"] if r["repo"] == board.SELF]
+    assert f"gives itself {row['readiness_score']}/100" in page or row["readiness_score"] is None
+    assert board._about_itself(row) in page
+    assert "reports `N/A`" in board._about_itself({**row, "readiness_score": None})
+    assert f"**{len(payload['oss_repos']) - 1}** projects audited" in page

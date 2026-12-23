@@ -1,8 +1,7 @@
 # MCP Server for AI Coding Agents
 
-> **This page describes the next release, 1.1.0.** The limits on files and hosts, and the `--root` and
-> `--allow-private` options, are not in 1.0.5, the version on PyPI and in the MCP Registry today.
-> 1.0.5 reads any path and probes any host it is asked to, so give it only to agents you trust.
+> **Upgrade from 1.0.5 or older.** Those versions read any path and probe any host that an agent asks for. The
+> limits described here, `--root` and `--allow-private` came with 1.1.0.
 
 `pqaudit mcp` launches a **zero-dependency Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio**, allowing AI coding agents (Antigravity, Claude Desktop, Cursor, VS Code Copilot) to classify primitives, audit repositories, probe live TLS/SSH endpoints, inspect PCAP captures, generate remediation diffs, and aggregate portfolios directly.
 
@@ -63,7 +62,7 @@ If you embed `pqaudit.handle_mcp_request` in a server of your own, pass it an `M
 |---|---|
 | `classify_primitive` | Classify any primitive against NIST FIPS 203/204/205, NIST IR 8547, and NSA CNSA 2.0 |
 | `audit_path` | Run Scoring v2 audit on a path with optional `policy`, `org_profile`, `target_type`, and `min_confidence` |
-| `probe_tls` | Live raw TLS 1.3 hybrid ML-KEM & STARTTLS wire probe: what the server picks, what else it supports, and whether a middlebox drops the handshake |
+| `probe_tls` | Live raw TLS 1.3 hybrid ML-KEM wire probe, also for mail, databases, LDAP, HTTP/3 and DNS over QUIC: what the server picks, what else it supports, and whether a middlebox drops the handshake |
 | `probe_ssh` | Live SSHv2 RFC 4253 `KEXINIT` hybrid PQC probe (zero login attempts) |
 | `analyze_pcap` | Offline passive `.pcap` / `.pcapng` TLS and SSH handshake analysis |
 | `enrich_sbom` | Ingest a CycloneDX or SPDX JSON SBOM and emit PQC-enriched findings |

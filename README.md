@@ -2,18 +2,15 @@
 
 **Zero-dependency post-quantum cryptography readiness auditor, Scoring v2 engine, compliance policy gate, config remediator, and AI/MCP security scanner.**
 
-[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg?v=1.0.5)](https://pypi.org/project/pqaudit/)
-[![GitHub Release](https://img.shields.io/github/v/release/techwithshadab/pqaudit.svg?v=1.0.5)](https://github.com/techwithshadab/pqaudit/releases/latest)
+[![PyPI version](https://img.shields.io/pypi/v/pqaudit.svg?v=1.1.0)](https://pypi.org/project/pqaudit/)
+[![GitHub Release](https://img.shields.io/github/v/release/techwithshadab/pqaudit.svg?v=1.1.0)](https://github.com/techwithshadab/pqaudit/releases/latest)
 [![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-pqaudit-10b981.svg?logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/pqaudit-post-quantum-readiness-audit)
-[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg?v=1.0.5)](https://pypi.org/project/pqaudit/)
+[![Python versions](https://img.shields.io/pypi/pyversions/pqaudit.svg?v=1.1.0)](https://pypi.org/project/pqaudit/)
 [![CI](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml/badge.svg)](https://github.com/techwithshadab/pqaudit/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-MkDocs%20Material-06b6d4.svg)](https://techwithshadab.github.io/pqaudit/)
 [![Dependencies: zero](https://img.shields.io/badge/dependencies-zero%20stdlib--only-16a34a.svg)](https://github.com/techwithshadab/pqaudit/blob/main/pyproject.toml)
-[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.0.5)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
+[![License: Apache-2.0](https://img.shields.io/pypi/l/pqaudit.svg?v=1.1.0)](https://github.com/techwithshadab/pqaudit/blob/main/LICENSE)
 [![Glama MCP server](https://glama.ai/mcp/servers/techwithshadab/pqaudit/badges/score.svg)](https://glama.ai/mcp/servers/techwithshadab/pqaudit)
-
-> **This page describes the next release, 1.1.0.** PyPI, the container image and the MCP Registry have 1.0.5,
-> which does not have everything described here. The [changelog](CHANGELOG.md) lists the difference.
 
 ![pqaudit Architecture Overview](docs/assets/pqaudit-architecture-overview.png)
 
@@ -29,7 +26,7 @@ Discover what cryptography you run, score post-quantum readiness and crypto-agil
 
 Most post-quantum migration tooling requires heavy enterprise servers or dozens of third-party dependencies. **pqaudit** runs anywhere with **zero runtime dependencies** and answers three practical questions:
 
-1. **What cryptography am I actually using?** Scans source code in twelve languages ([measured accuracy](https://github.com/techwithshadab/pqaudit/blob/main/docs/guides/accuracy.md)), 9 manifests + 7 transitive lockfiles + SBOMs, Cloud KMS/CloudFormation/K8s `cert-manager`, 7 server/DB configs, `.jar`/`.whl`/OCI `.tar` archives, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS and SSHv2 `KEXINIT`, bulk CT fleet discovery, offline `.pcap`/`.pcapng`, and AI/Agentic MCP/RAG/NHI stacks.
+1. **What cryptography am I actually using?** Scans source code in twelve languages ([measured accuracy](https://github.com/techwithshadab/pqaudit/blob/main/docs/guides/accuracy.md)), 9 manifests + 7 transitive lockfiles + SBOMs, Cloud KMS/CloudFormation/K8s `cert-manager`, 7 server/DB configs and IPsec, `.jar`/`.whl` archives, container images layer by layer, crypto library versions inside programs, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM for web, HTTP/3, mail, databases and LDAP, SSHv2 `KEXINIT`, bulk CT fleet discovery, offline `.pcap`/`.pcapng`, and AI/Agentic MCP/RAG/NHI stacks.
 2. **How exposed is it?** Classifies 95+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 8 built-in compliance policy packs.
 3. **What should I fix first?** Outputs an itemized **Score Waterfall**, **What-If Highest-ROI Quick Wins Simulator**, config fixes that are tested by the server and undone when it refuses them (`pqaudit remediate --apply`), a check that a fix worked (`pqaudit verify-fix`), org-wide portfolio dashboards (`pqaudit aggregate`), CycloneDX 1.6 CBOM, SARIF 2.1.0, interactive HTML, official GitHub Action, and a built-in MCP server.
 
@@ -37,7 +34,7 @@ Most post-quantum migration tooling requires heavy enterprise servers or dozens 
 
 | Stage | Capability |
 |---|---|
-| **1. Discover** | Source code in 12 languages, 9 manifests + 7 lockfiles + SBOMs, Cloud KMS/K8s/Archives, 7 server/DB configs, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS & SSHv2, fleet CT discovery, offline PCAP/PCAPNG, and AI/MCP/RAG/NHI stacks |
+| **1. Discover** | Source code in 12 languages, 9 manifests + 7 lockfiles + SBOMs, Cloud KMS/K8s, container images, archives and programs, 7 server/DB configs and IPsec, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM (web, HTTP/3, mail, databases, LDAP) & SSHv2, fleet CT discovery, offline PCAP/PCAPNG, and AI/MCP/RAG/NHI stacks |
 | **2. Classify** | 95+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 8 built-in compliance policy packs (`--policy`) |
 | **3. Score v2** | Four orthogonal metrics (`Readiness 0-100 / N/A`, `Crypto-Agility`, `Coverage`, `Maturity L0-L4`), confidence weighting (`usedforsecurity=False` -> `0` pts), usage roles, qubit tiers (`T0`-`T4`), CARAF tiers, Score Waterfall, and What-If Quick Wins |
 | **4. Act & Gate** | Interactive dark-mode HTML, Markdown, CycloneDX 1.6 CBOM, SARIF 2.1.0, SVG badge, `pqaudit remediate` fixes with test and rollback, `pqaudit verify-fix`, `pqaudit aggregate` org dashboards, `pqaudit diff` score/maturity deltas, reusable GitHub Action, and MCP server |
@@ -51,7 +48,7 @@ welcome as an issue or pull request.
 
 | | Live probe | Reads source code | Machine-readable output | Runs as |
 |---|---|---|---|---|
-| **pqaudit** (this project) | TLS, mail STARTTLS, SSH, and PCAP files offline | 12 languages, Python parsed and the others by the library calls they make, with [measured accuracy](#how-accurate-is-it) | CycloneDX 1.6 CBOM, SARIF, JSON | Python standard library only |
+| **pqaudit** (this project) | TLS, HTTP/3, DNS over QUIC, mail STARTTLS, PostgreSQL, MySQL, LDAP, SSH, and PCAP files offline | 12 languages, Python parsed and the others by the library calls they make, with [measured accuracy](#how-accurate-is-it) | CycloneDX 1.6 CBOM, SARIF, JSON | Python standard library only |
 | [PQCWorld/pqaudit](https://github.com/PQCWorld/pqaudit) | TLS, SSH | JavaScript and TypeScript parsed, others by pattern | CycloneDX 1.6 CBOM, SARIF, JSON | Node.js |
 | [YasogaN/pqaudit](https://github.com/YasogaN/pqaudit) | TLS, mail STARTTLS, with cipher suite enumeration | No | CycloneDX 1.6 CBOM, SARIF, JSON | Rust binary |
 | [quantakrypto](https://github.com/quantakrypto/pqc-tools) | TLS, SSH | 14 languages, plus infrastructure files | CBOM, SARIF, OpenVEX, JSON | Node.js, no dependencies |
@@ -189,7 +186,7 @@ pqaudit mcp --root ./my-project
 ```yaml
 repos:
   - repo: https://github.com/techwithshadab/pqaudit
-    rev: v1.0.5
+    rev: v1.1.0
     hooks:
       - id: pqaudit
 ```
@@ -213,18 +210,19 @@ See the living **[PQC Standards and Guidance Log](https://github.com/techwithsha
 
 | Surface | Supported Technologies |
 |---|---|
-| **Source code** | Python, Java, Kotlin, Go, C, C++, JavaScript, TypeScript, Rust, C#, PHP, Ruby, Swift and Solidity. Python is parsed. In the others pqaudit follows imports, constants, variables and one level of helper function to the library call. It knows each language's standard crypto library and the common packages, among them OpenSSL, Bouncy Castle, libsodium, wolfSSL, mbedTLS, liboqs, CIRCL, Tink, RustCrypto, ring, rustls, CryptoKit, WebCrypto, noble and the main JWT libraries, plus TLS versions, suites and groups and SSH key exchange names set in code. **It does not find everything:** see [how accurate it is](#how-accurate-is-it) |
-| **IaC, Cloud, and Containers** | Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `google_kms_crypto_key`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML, Kubernetes `cert-manager` & Envoy YAML, Dockerfiles, plus `.jar`/`.war`/`.whl`/`.zip`/OCI container `.tar` archive scanning |
+| **Source code** | Python, Java, Kotlin, Go, C, C++, JavaScript, TypeScript, Rust, C#, PHP, Ruby, Swift and Solidity. Python is parsed. In the others pqaudit follows imports, constants, variables and helper functions to the library call, and in Java, Kotlin, Go, JavaScript and TypeScript it does so from file to file. It knows each language's standard crypto library and the common packages, among them OpenSSL, Bouncy Castle, libsodium, wolfSSL, mbedTLS, liboqs, CIRCL, Tink, RustCrypto, ring, rustls, CryptoKit, WebCrypto, noble and the main JWT libraries, plus TLS versions, suites and groups and SSH key exchange names set in code. **It does not find everything:** see [how accurate it is](#how-accurate-is-it) |
+| **IaC, Cloud, and Containers** | Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `google_kms_crypto_key`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML, Kubernetes `cert-manager` & Envoy, Dockerfiles, archives (`.jar`, `.war`, `.whl`, `.zip`, `.tar`), and **container images** (`docker save` and OCI), put together layer by layer. Keys in AWS KMS, Google Cloud KMS and Azure Key Vault can be listed too (experimental, read-only) |
+| **Compiled programs** | The version of OpenSSL, LibreSSL, GnuTLS, Mbed TLS, AWS-LC, OpenSSH, Go, rustls, Java and Bouncy Castle inside a program, a library or an image, and whether that version has hybrid key exchange |
 | **Manifests, Lockfiles & SBOMs** | `requirements*.txt`, `pyproject.toml`, `uv.lock`, `poetry.lock`, `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `go.mod`, `go.sum`, `Cargo.toml`, `Cargo.lock`, `pom.xml`, `build.gradle(.kts)`, `*.csproj`, `Gemfile`, `composer.json`, plus CycloneDX / SPDX SBOM enrichment (`pqaudit enrich-sbom`) |
-| **Server and DB Configs (7 tools)** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`), OpenSSL (`openssl.cnf`) |
-| **Live Network Probing (Zero Deps)** | Raw TLS 1.3 hybrid ML-KEM ClientHello (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00` + middlebox drop detection, works even on OpenSSL < 3.5; tells a server that supports hybrid but prefers a classical group apart from one that has no hybrid support, and reports an untrusted certificate without hiding the key exchange), mail STARTTLS (`smtp://`, `imap://`, `pop3://`, `smtps://`, `imaps://`, `pop3s://`), live SSHv2 RFC 4253 `KEXINIT` (`--ssh`, no login), parallel multi-endpoint probing, `--require-pq-kex` CI gate, CDN/server fingerprinting |
+| **Server, DB and VPN Configs** | OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`), OpenSSL (`openssl.cnf`), strongSwan (`swanctl.conf`, `ipsec.conf`), Libreswan |
+| **Live Network Probing (Zero Deps)** | Raw TLS 1.3 hybrid ML-KEM ClientHello (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `X25519Kyber768Draft00` + middlebox drop detection, works even on OpenSSL < 3.5; tells a server that supports hybrid but prefers a classical group apart from one that has no hybrid support, and reports an untrusted certificate without hiding the key exchange), mail STARTTLS (`smtp://`, `imap://`, `pop3://`, `smtps://`, `imaps://`, `pop3s://`), databases and directories (`postgres://`, `mysql://`, `ldap://`), HTTP/3 (`h3://`) and DNS over QUIC (`doq://`), live SSHv2 RFC 4253 `KEXINIT` (`--ssh`, no login), parallel multi-endpoint probing, `--require-pq-kex` CI gate, CDN/server fingerprinting |
 | **Keys, Certs, and AI / Agentic Systems** | X.509 PEM certificates (ASN.1 DER + expiry + chain), OpenSSH keys, PKCS#8 private keys, AI/Agentic MCP configs (`mcp.json`, `--probe-mcp`), RAG / vector DB endpoints, model weights pipelines, Non-Human Identities (service-account keys & long-lived JWT/A2A tokens), and built-in zero-dependency MCP server (`pqaudit mcp`) |
 
 ---
 
 ## How accurate is it?
 
-Measured on 35 open-source projects that nobody looked at while writing the rules. Every judgement is
+Measured on 47 open-source projects that were not looked at while the rules were written. Every judgement is
 published with its file and line. The [accuracy page](https://github.com/techwithshadab/pqaudit/blob/main/docs/guides/accuracy.md)
 has the method, the projects and the limits.
 
@@ -232,14 +230,13 @@ has the method, the projects and the limits.
 | Language | Findings that are right | Uses that are found |
 |---|---|---|
 | Python | **100%** (at least 94%) | **59%** (43% to 73%) |
-| Java | **100%** (at least 94%) | **94%** (75% to 99%) |
+| Java | **100%** (at least 94%) | **92%** (80% to 97%) |
 | Kotlin | **100%** | **67%** |
-| Go | **93%** (at least 84%) | **72%** (58% to 82%) |
+| Go | **100%** (at least 94%) | **84%** (68% to 93%) |
 | C and C++ | **100%** (at least 94%) | **33%** (14% to 59%) |
-| JavaScript and TypeScript | **100%** | **92%** |
+| JavaScript and TypeScript | **100%** (at least 94%) | **92%** (75% to 98%) |
 | Rust | **100%** (at least 94%) | **87%** (54% to 98%) |
-| C#, first measurement | **53%** (at least 41%) | **81%** (62% to 92%) |
-| C#, after the fix | **100%** | **76%** (63% to 86%) |
+| C# | **100%** | **76%** (63% to 86%) |
 | PHP | **100%** (at least 94%) | **96%** (92% to 98%) |
 | Ruby | **95%** (at least 86%) | **90%** (76% to 96%) |
 | Swift | **100%** (at least 94%) | **92%** (74% to 98%) |
@@ -315,17 +312,17 @@ explains each change since 1.0.5 and how to repeat it.
 
 | Project | Repository | Readiness (`app`) | Contextual (`--target-type`) | Agility | Maturity | P0 | P1 | P2 | OK | What stands out |
 |---|---|---:|---|---:|:---:|---:|---:|---:|---:|---|
-| **Auth0** | `auth0/node-jsonwebtoken` | **88/100 (B)** | `library`: **88/B** | 100/A | **L2** | 0 | 1 | 0 | 0 | Signs through the `jws` package, so the algorithm is chosen by whoever calls it |
+| **Auth0** | `auth0/node-jsonwebtoken` | **92/100 (A)** | `library`: **92/A** | 80/B | **L2** | 0 | 0 | 12 | 2 | Signs and checks short-lived tokens with RSA and ECDSA, which gives nothing to record now and read later |
 | **Requests** | `psf/requests` | **88/100 (B)** | `library`: **88/B** | 100/A | **L2** | 0 | 1 | 0 | 5 | TLS through `urllib3`; its MD5 and SHA-1 are marked `usedforsecurity=False` and cost nothing |
 | **Anthropic (Claude)** | `anthropics/anthropic-sdk-python` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | 7 | TLS through its dependencies; its one SHA-1 names Git blobs and is not a security use |
 | **OpenAI** | `openai/openai-python` | **85/100 (B)** | `ai-agent`: **85/B** | 100/A | **L2** | 0 | 7 | 1 | 6 | TLS through its dependencies, plus token signing in `pyjwt` |
-| **Caddy** | `caddyserver/caddy` | **78/100 (B)** | `infra`: **78/B** | 75/B | **L3** | 0 | 11 | 1 | 13 | Offers `X25519MLKEM768` first, and still offers classical groups, RSA and ECDSA suites for older clients |
-| **Microsoft** | `microsoft/semantic-kernel` | **77/100 (B)** | `ai-agent`: **77/B** | 100/A | **L2** | 0 | 8 | 2 | 9 | TLS and token libraries in .NET and Python |
-| **Rustls** | `rustls/rustls` | **69/100 (C)** | `library`: **82/B** | 75/B | **L3** | 0 | 157 | 17 | 129 | A TLS library implements every algorithm it supports: RSA and ECDSA next to ML-KEM and ML-DSA |
+| **Microsoft** | `microsoft/semantic-kernel` | **83/100 (B)** | `ai-agent`: **83/B** | 100/A | **L2** | 0 | 7 | 3 | 9 | TLS and token libraries in .NET and Python |
+| **Caddy** | `caddyserver/caddy` | **82/100 (B)** | `infra`: **82/B** | 75/B | **L3** | 0 | 8 | 3 | 13 | Offers `X25519MLKEM768` first, and still offers classical groups, RSA and ECDSA suites for older clients |
+| **Rustls** | `rustls/rustls` | **70/100 (C)** | `library`: **83/B** | 75/B | **L3** | 0 | 152 | 22 | 129 | A TLS library implements every algorithm it supports: RSA and ECDSA next to ML-KEM and ML-DSA |
+| **Cloudflare CIRCL** | `cloudflare/circl` | **62/100 (C)** | `library`: **81/B** | 70/C | **L1** | 0 | 53 | 15 | 58 | A cryptography library: classical curves and pairings next to ML-KEM, ML-DSA, X-Wing and the older Kyber draft |
 | **Bitcoin** | `bitcoin/bitcoin` | **60/100 (C)** | `protocol`: **60/C** | 70/C | **L1** | 1 | 255 | 8 | 28 | `secp256k1` and Schnorr signatures; `OP_SHA1` and RIPEMD-160 are part of the consensus rules |
-| **Cloudflare CIRCL** | `cloudflare/circl` | **60/100 (C)** | `library`: **78/B** | 70/C | **L1** | 0 | 65 | 15 | 58 | A cryptography library: classical curves and pairings next to ML-KEM, ML-DSA, X-Wing and the older Kyber draft |
-| **Ethereum** | `ethereum/go-ethereum` | **47/100 (D)** | `protocol`: **47/D** | 65/C | **L1** | 0 | 300 | 1 | 66 | `secp256k1`, Schnorr and BLS12-381 signatures |
-| **Paramiko** | `paramiko/paramiko` | **14/100 (F)** | `library`: **21/F** | 70/C | **L1** | 12 | 42 | 1 | 38 | Has hybrid ML-KEM key exchange, and keeps SHA-1 and MD5 for old servers. Those hold back the ML-KEM credit |
+| **Ethereum** | `ethereum/go-ethereum` | **42/100 (D)** | `protocol`: **47/D** | 65/C | **L1** | 0 | 295 | 3 | 67 | `secp256k1`, Schnorr and BLS12-381 signatures |
+| **Paramiko** | `paramiko/paramiko` | **14/100 (F)** | `library`: **21/F** | 70/C | **L1** | 12 | 36 | 1 | 38 | Has hybrid ML-KEM key exchange, and keeps SHA-1 and MD5 for old servers. Those hold back the ML-KEM credit |
 
 ---
 
@@ -348,7 +345,7 @@ is actually guaranteed about a release:
 - **No third-party runtime dependencies.** Python 3.10+ standard library only, so
   there is no transitive dependency tree to audit. `pyproject.toml` is the proof.
 - **PyPI Trusted Publishing.** Releases are published by
-  [`.github/workflows/release.yml`](.github/workflows/release.yml) from a tagged
+  [`.github/workflows/release.yml`](https://github.com/techwithshadab/pqaudit/blob/main/.github/workflows/release.yml) from a tagged
   commit via OIDC. No long-lived PyPI token exists to be stolen.
 - **Build provenance attestations** are generated with
   `actions/attest-build-provenance`, so every artifact can be traced back to the
