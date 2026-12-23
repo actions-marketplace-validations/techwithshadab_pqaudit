@@ -94,6 +94,27 @@ _AGENT_CONTEXT_RE = re.compile(
 )
 
 
+# One of these words has to be there for the expression above to match. Finding out that none is
+# takes a tenth of the time, and that is the answer for nearly every file.
+_VECTOR_WORDS = ("pinecone", "weaviate", "qdrant", "milvus", "chromadb", "chroma_client", "pgvector", "opensearch", "lancedb")
+_MODEL_WORDS = (
+    ".safetensors", ".gguf", ".ckpt", ".pt", ".onnx", ".bin", "model_weights", "model_checkpoint", "fine_tun",
+    "training_corpus", "weights_bucket", "lora_weights", "huggingface",
+)  # fmt: skip
+_AGENT_WORDS = (
+    "agent", "mcp", "a2a", "human", "service", "bot_token", "machine_identity", "tool_call", "langchain", "langgraph",
+    "autogen", "crewai", "openai", "anthropic", "google.genai",
+)  # fmt: skip
+
+
+def _mentions(words: tuple[str, ...], pattern: re.Pattern[str], text: str, lowered: str) -> bool:
+    return any(word in lowered for word in words) and pattern.search(text) is not None
+
+
+# What is said about vector databases and models needs one of these, and most files have none.
+_TRANSPORT_TELLS_RE = re.compile(r"(?i)https?://|verify|rejectUnauthorized|TLS_INSECURE|encrypt|aes[-_]?128")
+
+
 def is_mcp_config_file(path: Path) -> bool:
     name = path.name.lower()
     if name in _MCP_FILENAMES:
@@ -269,12 +290,14 @@ def scan_ai_text(
         if items:
             return items
 
-    has_vector_ctx = bool(_VECTOR_DB_RE.search(text))
-    has_model_ctx = bool(_MODEL_ASSET_RE.search(text) or _MODEL_ASSET_RE.search(location))
-    has_agent_ctx = bool(_AGENT_CONTEXT_RE.search(text))
+    lowered = text.lower()
+    has_vector_ctx = _mentions(_VECTOR_WORDS, _VECTOR_DB_RE, text, lowered)
+    has_model_ctx = _mentions(_MODEL_WORDS, _MODEL_ASSET_RE, text, lowered) or bool(_MODEL_ASSET_RE.search(location))
+    has_agent_ctx = _mentions(_AGENT_WORDS, _AGENT_CONTEXT_RE, text, lowered)
     has_long_ttl = has_agent_ctx and bool(_LONG_TTL_RE.search(text))
 
-    if not (has_vector_ctx or has_model_ctx or has_agent_ctx):
+    has_transport = (has_vector_ctx or has_model_ctx) and bool(_TRANSPORT_TELLS_RE.search(text))
+    if not has_transport and not (has_long_ttl and _CLASSICAL_JWT_RE.search(text)):
         return items
 
     def _add(source: str, line_no: int, prim: str, detail: str, *, internet: bool, conf: str) -> None:

@@ -2,44 +2,72 @@
 
 Uses Python's built-in `zipfile` and `tarfile` modules with strict size and depth
 bounds to inspect `.jar`, `.war`, `.whl`, `.zip`, `.tar`, `.tar.gz`, and `.tgz`
-artifacts (including `docker save` OCI container tarballs) for embedded X.509
-certificates, keys, crypto manifests, and server configs.
+artifacts for embedded X.509 certificates, keys, crypto manifests, server configs, and
+the cryptography libraries inside programs. Container images are put together layer by
+layer in `images`.
 """
 
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable
 import io
 from pathlib import Path
 import re
 import tarfile
 import zipfile
 
+from .binaries import is_binary, scan_binary
 from .configs import is_supported_config_file, scan_config_text
+from .images import scan_image_folder, scan_image_tar
 from .inventory import DiscoveryItem, make_discovery
+from .libversions import judge
 
+_ARCHIVE_EXTENSIONS: frozenset[str] = frozenset(
+    {
+        ".jar",
+        ".war",
+        ".whl",
+        ".zip",
+        ".tar",
+        ".tgz",
+    }
+)
 
-_ARCHIVE_EXTENSIONS: frozenset[str] = frozenset({
-    ".jar",
-    ".war",
-    ".whl",
-    ".zip",
-    ".tar",
-    ".tgz",
-})
-
-_MAX_ARCHIVE_BYTES = 50_000_000  # 50 MiB safety cap
-_MAX_ENTRIES = 2000
+MAX_ARCHIVE_BYTES = 500_000_000
+MAX_IMAGE_BYTES = 8_000_000_000  # images are read as a stream, so size costs time and not memory
+_MAX_BINARY_BYTES = 256_000_000
+_MAX_ENTRIES = 20_000
 _MAX_MEMBER_BYTES = 2_097_152  # 2 MiB per member
 _MAX_NESTED_TAR_BYTES = 25_000_000
 _MAX_DEPTH = 2
 
 _EMBEDDED_LIB_HINTS: tuple[tuple[re.Pattern[str], str, str], ...] = (
-    (re.compile(r"(?:^|/)bcprov[^/]*\.jar$", re.I), "rsa", "Embedded Bouncy Castle JAR; verify BC 1.79+ for NIST PQC"),
-    (re.compile(r"(?:^|/)bcpkix[^/]*\.jar$", re.I), "rsa", "Embedded Bouncy Castle PKIX JAR; audit RSA/ECDSA certs"),
-    (re.compile(r"(?:^|/)libssl\.so(?:\.[0-9.]+)?$", re.I), "ecdh", "Embedded OpenSSL libssl shared library; verify OpenSSL 3.5+ for hybrid ML-KEM"),
-    (re.compile(r"(?:^|/)liboqs\.so(?:\.[0-9.]+)?$", re.I), "ml-kem", "Embedded Open Quantum Safe liboqs PQC library"),
-    (re.compile(r"(?:^|/)libsecp256k1\.so(?:\.[0-9.]+)?$", re.I), "secp256k1", "Embedded libsecp256k1 shared library"),
+    (
+        re.compile(r"(?:^|/)bcprov(?![^/]*-\d)[^/]*\.jar$", re.I),
+        "rsa",
+        "Embedded Bouncy Castle JAR; verify BC 1.79+ for NIST PQC",
+    ),
+    (
+        re.compile(r"(?:^|/)bcpkix[^/]*\.jar$", re.I),
+        "rsa",
+        "Embedded Bouncy Castle PKIX JAR; audit RSA/ECDSA certs",
+    ),
+    (
+        re.compile(r"(?:^|/)libssl\.so(?:\.[0-9.]+)?$", re.I),
+        "ecdh",
+        "Embedded OpenSSL libssl shared library; verify OpenSSL 3.5+ for hybrid ML-KEM",
+    ),
+    (
+        re.compile(r"(?:^|/)liboqs\.so(?:\.[0-9.]+)?$", re.I),
+        "ml-kem",
+        "Embedded Open Quantum Safe liboqs PQC library",
+    ),
+    (
+        re.compile(r"(?:^|/)libsecp256k1\.so(?:\.[0-9.]+)?$", re.I),
+        "secp256k1",
+        "Embedded libsecp256k1 shared library",
+    ),
 )
 
 
@@ -87,6 +115,25 @@ def _scan_member_bytes(
             )
         )
 
+    java = re.search(rb'(?m)^JAVA_VERSION="([\d._+]+)"', raw) if basename == "release" else None
+    jar = re.match(r"bc(?:prov|-fips)-[\w.]*?-(\d+\.\d+(?:\.\d+)?)\.jar$", basename)
+    if java or jar:
+        says = (
+            judge("Java", java[1].decode("ascii"))
+            if java
+            else judge("Bouncy Castle", jar[1]) if jar else None
+        )
+        if says is not None and not basename.startswith(
+            "bc-fips"
+        ):  # the FIPS build counts its versions its own way
+            items.append(
+                make_discovery(
+                    source="binary", location=loc, primitive=says.primitive, detail=says.says,
+                    confidence="medium" if says.ready else "low",
+                )
+            )  # fmt: skip
+        return
+
     # 1. Binary DER X.509 certificate (.der / .cer starting with ASN.1 SEQUENCE 0x30 0x82)
     if suffix in (".der", ".cer", ".crt") and len(raw) > 16 and raw[:2] == b"\x30\x82":
         info = parse_x509_metadata(raw)
@@ -98,7 +145,11 @@ def _scan_member_bytes(
                 internet_facing=True,
             )
         if info.sig_hash in ("md5", "sha-1"):
-            _add(info.sig_hash, f"Embedded DER certificate signed with {info.sig_hash.upper()}", internet_facing=True)
+            _add(
+                info.sig_hash,
+                f"Embedded DER certificate signed with {info.sig_hash.upper()}",
+                internet_facing=True,
+            )
         return
 
     # Text-based member inspection
@@ -142,7 +193,11 @@ def _scan_member_bytes(
                         internet_facing=True,
                     )
                 if info.sig_hash in ("md5", "sha-1"):
-                    _add(info.sig_hash, f"Embedded PEM certificate signed with {info.sig_hash.upper()}", internet_facing=True)
+                    _add(
+                        info.sig_hash,
+                        f"Embedded PEM certificate signed with {info.sig_hash.upper()}",
+                        internet_facing=True,
+                    )
 
         if "-----BEGIN OPENSSH PRIVATE KEY-----" in text:
             algo = _parse_openssh_private_key_type(text) or "unknown-ssh-key"
@@ -170,7 +225,11 @@ def _scan_member_bytes(
         # Java JAR MANIFEST.MF cryptographic provider identification
         low_text = text.lower()
         if "bouncycastle" in low_text or "org.bouncycastle" in low_text:
-            _add("rsa", "Java JAR MANIFEST references Bouncy Castle; verify BC 1.79+ for NIST PQC", confidence="medium")
+            _add(
+                "rsa",
+                "Java JAR MANIFEST references Bouncy Castle; verify BC 1.79+ for NIST PQC",
+                confidence="medium",
+            )
         elif "nimbusds.jose" in low_text or "io.jsonwebtoken" in low_text:
             _add("rsa", "Java JAR MANIFEST references JOSE/JWT signing library", confidence="medium")
 
@@ -211,10 +270,17 @@ def _scan_zip_obj(
         if info.is_dir():
             continue
         _check_member_path_hints(archive_loc, info.filename, items, seen_locs)
-        if info.file_size > _MAX_MEMBER_BYTES:
-            continue
         try:
-            raw = zf.read(info)
+            with zf.open(info) as member:
+                start = member.read(16)
+                if is_binary(start) and info.file_size <= _MAX_BINARY_BYTES:
+                    items.extend(
+                        scan_binary(start + member.read(_MAX_BINARY_BYTES), f"{archive_loc}!/{info.filename}")
+                    )
+                    continue
+                if info.file_size > _MAX_MEMBER_BYTES:
+                    continue
+                raw = start + member.read(_MAX_MEMBER_BYTES)
         except Exception:
             continue
         _scan_member_bytes(archive_loc, info.filename, raw, items, seen_locs)
@@ -236,7 +302,11 @@ def _scan_tar_obj(
 
         # Handle nested OCI container image layer tarballs (e.g. docker save -> <hash>/layer.tar)
         low_name = member.name.lower()
-        if depth < _MAX_DEPTH and (low_name.endswith(".tar") or low_name.endswith(".tar.gz")) and member.size <= _MAX_NESTED_TAR_BYTES:
+        if (
+            depth < _MAX_DEPTH
+            and (low_name.endswith(".tar") or low_name.endswith(".tar.gz"))
+            and member.size <= _MAX_NESTED_TAR_BYTES
+        ):
             extracted = tf.extractfile(member)
             if extracted is not None:
                 try:
@@ -253,41 +323,77 @@ def _scan_tar_obj(
                     pass
             continue
 
-        if member.size > _MAX_MEMBER_BYTES:
-            continue
         extracted = tf.extractfile(member)
         if extracted is None:
             continue
         try:
-            raw = extracted.read(_MAX_MEMBER_BYTES)
+            start = extracted.read(16)
+            if is_binary(start) and member.size <= _MAX_BINARY_BYTES:
+                items.extend(
+                    scan_binary(start + extracted.read(), f"{archive_loc}!/{member.name.lstrip('./')}")
+                )
+                continue
+            if member.size > _MAX_MEMBER_BYTES:
+                continue
+            raw = start + extracted.read(_MAX_MEMBER_BYTES)
         except Exception:
             continue
         _scan_member_bytes(archive_loc, member.name, raw, items, seen_locs)
 
 
+def _member_scan(location: str) -> Callable[[str, bytes], list[DiscoveryItem]]:
+    def scan(name: str, raw: bytes) -> list[DiscoveryItem]:
+        items: list[DiscoveryItem] = []
+        seen: set[str] = set()
+        _check_member_path_hints(location, name, items, seen)
+        if raw:
+            _scan_member_bytes(location, name, raw, items, seen)
+        return items
+
+    return scan
+
+
+def _without_answered_hints(items: list[DiscoveryItem]) -> list[DiscoveryItem]:
+    """A `libssl.so` that asks for a version check is no news once the version is known."""
+    if any(i.source == "binary" and i.detail.startswith("OpenSSL ") for i in items):
+        return [i for i in items if not i.detail.startswith("Embedded OpenSSL libssl")]
+    return items
+
+
+def is_tar(path: Path) -> bool:
+    return path.name.lower().endswith((".tar", ".tar.gz", ".tgz"))
+
+
+def scan_oci_folder(folder: Path, location: str) -> list[DiscoveryItem]:
+    """Scan a container image kept as a folder, which `skopeo copy ... oci:folder` and buildx write."""
+    return _without_answered_hints(scan_image_folder(folder, location, _member_scan))
+
+
 def scan_archive_file(path: Path, location: str) -> list[DiscoveryItem]:
     """Scan a `.jar`, `.war`, `.whl`, `.zip`, `.tar`, or `.tar.gz` file safely."""
     try:
-        if path.stat().st_size > _MAX_ARCHIVE_BYTES:
+        if path.stat().st_size > (MAX_IMAGE_BYTES if is_tar(path) else MAX_ARCHIVE_BYTES):
             return []
     except OSError:
         return []
 
     items: list[DiscoveryItem] = []
     seen_locs: set[str] = set()
-    low = path.name.lower()
 
-    if low.endswith((".jar", ".war", ".whl", ".zip")):
+    if not is_tar(path):
         try:
             with zipfile.ZipFile(path, "r") as zf:
                 _scan_zip_obj(zf, location, items, seen_locs)
         except Exception:
             return []
-    elif low.endswith((".tar", ".tar.gz", ".tgz")):
+    else:
         try:
             with tarfile.open(path, "r:*") as tf:
+                image = scan_image_tar(tf, location, _member_scan)
+                if image is not None:
+                    return _without_answered_hints(image)
                 _scan_tar_obj(tf, location, items, seen_locs, depth=0)
         except Exception:
             return []
 
-    return items
+    return _without_answered_hints(items)

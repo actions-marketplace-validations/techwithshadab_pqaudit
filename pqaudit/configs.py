@@ -9,6 +9,7 @@ import re
 from .algnames import parse_cipher_list, read_group_list
 from .classify import Category, Exposure
 from .inventory import BEHIND_HYBRID_NOTE, DiscoveryItem, make_discovery
+from .ipsec import is_ipsec, parse_ipsec_config
 
 
 _SSH_KEX_MAP: dict[str, str] = {
@@ -457,6 +458,8 @@ def note_fallbacks(items: list[DiscoveryItem]) -> list[DiscoveryItem]:
 
 def scan_config_text(path: Path, text: str, location: str) -> list[DiscoveryItem]:
     """Detect config format from filename and directives, returning discovered items."""
+    if is_ipsec(text):
+        return parse_ipsec_config(text, location)  # each connection is judged by itself
     return note_fallbacks(_read_config(path, text, location))
 
 

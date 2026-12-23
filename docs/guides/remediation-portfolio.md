@@ -11,8 +11,8 @@
 | **HAProxy** | `ssl-min-ver TLSv1.2`, `ssl-default-bind-curves`, weak bind ciphers replaced |
 | **Caddy** | `protocols tls1.2 tls1.3`, and `x25519mlkem768` added to a `curves` line that lacks it. No line is added, because Caddy offers it by default from 2.10 |
 | **OpenSSH** | `KexAlgorithms` with `mlkem768x25519-sha256` and `sntrup761x25519-sha512@openssh.com` first, SHA-1, MD5, CBC and `ssh-rsa` removed |
-| **PostgreSQL** | `ssl_min_protocol_version = 'TLSv1.3'` where it allowed 1.0 or 1.1, weak `ssl_ciphers` replaced, and `ssl_groups` where the file shows PostgreSQL 18 |
-| **Envoy** | `X25519MLKEM768` first in `ecdh_curves` of every TLS context, TLS 1.0 and 1.1 off |
+| **PostgreSQL** | `ssl_min_protocol_version = 'TLSv1.2'` where it allowed 1.0 or 1.1, `ssl_max_protocol_version = 'TLSv1.3'` where it stopped earlier, weak `ssl_ciphers` replaced, and `ssl_groups` where the file shows PostgreSQL 18 |
+| **Envoy** | `X25519MLKEM768` first in `ecdh_curves` of every TLS context, TLS 1.0 and 1.1 off, in YAML and JSON. A FIPS policy is left to you |
 | **Terraform, CloudFormation** | AWS load balancer policies to the matching hybrid one, CloudFront minimum to `TLSv1.2_2021`, Google SSL policies that defer hybrid |
 
 A patch keeps the key exchanges a file already allows, behind the hybrid one, so a client that connects today still connects.
@@ -34,7 +34,7 @@ If `sudo` does not find a pqaudit that you installed with pipx or uv, use `sudo 
 | Result | Meaning |
 |---|---|
 | `confirmed` | The server accepts it and the new scan confirms it |
-| `partly applied` | The server is too old for hybrid key exchange. Everything else is in place, and the message names the version and what it takes |
+| `partly applied` | The server is too old for hybrid key exchange, as PostgreSQL before 18 and Caddy before 2.10 are. Everything else is in place, and the message names the version and what it takes |
 | `applied untested` | The new scan confirms it, but no server tested it, and the message says why |
 | `rolled back` | The old file is back |
 | `left alone` | Nothing was written: the file did not pass the server's test before, or it changed meanwhile |
@@ -43,11 +43,28 @@ Nothing is reloaded or restarted. Do that when you are ready, then run `pqaudit 
 
 ### What the Server's Own Test Misses
 
-Some tests say yes to a config that then fails, so pqaudit checks three more things:
+Some tests say yes to a config that then fails, or no for a reason of their own, so pqaudit looks at four more things:
 
 - **Apache and PostgreSQL do not check group names.** `apachectl -t` says `Syntax OK` to a group its OpenSSL does not know, and Apache then does not start. pqaudit asks the OpenSSL library that the server is linked to.
+- **`apachectl` can stop before it asks Apache.** On Debian and Ubuntu it makes folders first, which an ordinary user may not, and on Red Hat systems it takes one argument only. pqaudit then runs Apache's own test directly.
 - **nginx and HAProxy check a group list only when a TLS listener uses it.** The same question covers that.
 - **OpenSSH uses the first `KexAlgorithms` it reads.** An included file can win without a warning, so pqaudit asks `sshd -T` what is really used.
+
+### Tried on Real Servers
+
+CI installs each server, on Linux and on macOS, writes old settings, lets `remediate --apply` fix them and starts the server. Three things have to hold: the old setting is fixed, the server still starts and answers, and `confirmed` means that hybrid is really used on the wire. The versions tried on Linux:
+
+| Server | Hybrid after the fix | Without it, the rest fixed |
+|---|---|---|
+| nginx | 1.29.4 with OpenSSL 3.5 | 1.24 with OpenSSL 3.0 |
+| Apache | 2.4.69 with OpenSSL 3.5 | 2.4.58 with OpenSSL 3.0 |
+| HAProxy | 3.5.0 | 2.8.30 |
+| Caddy | 2.11.9 | 2.6.2 and 2.9.1 |
+| Envoy | 1.40.2 | 1.30.11 |
+| PostgreSQL | 18.7 with OpenSSL 3.5 | 16.16 |
+| OpenSSH | 10.2, and 9.6 with `sntrup761` | |
+
+To run it on your machine: `python scripts/real_servers.py`. It uses the servers that are installed, in a temporary folder and on local ports.
 
 ### Which Files Are Tested
 
@@ -59,7 +76,8 @@ Some fixes replace a key or need a decision. `--format text` and `--format json`
 
 - an RSA or elliptic curve signing key in AWS KMS or Google Cloud KMS, where a new spec means a new key,
 - a cert-manager `Certificate`, where ML-DSA takes cert-manager 1.22 with a feature gate, a private CA, and clients that accept it,
-- PostgreSQL before 18, which has no hybrid key exchange.
+- PostgreSQL before 18, which has no hybrid key exchange,
+- an IPsec connection, where both ends have to agree. The step has the proposal to use, and it keeps the old key exchange, so the two ends can be changed one after the other.
 
 ---
 

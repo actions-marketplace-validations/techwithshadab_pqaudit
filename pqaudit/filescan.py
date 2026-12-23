@@ -4,68 +4,84 @@ from __future__ import annotations
 
 import base64
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from functools import partial
 import json
+import mmap
 from pathlib import Path
 import re
 import struct
 import warnings
 
 from .aiscan import is_supported_ai_file, scan_ai_text
-from .archivescan import is_supported_archive_file, scan_archive_file
+from .archivescan import (
+    MAX_ARCHIVE_BYTES,
+    MAX_IMAGE_BYTES,
+    is_supported_archive_file,
+    is_tar,
+    scan_archive_file,
+    scan_oci_folder,
+)
+from .binaries import is_binary, scan_binary
 from .cloudscan import is_supported_cloud_file, scan_cloud_text
-from .codescan import is_supported_code_file, is_test_source_path, scan_source_text
+from .codescan import is_supported_code_file, is_test_source_path, scan_project, scan_source_text
 from .configs import is_supported_config_file, scan_config_text
+from .images import is_image_folder
 from .inventory import DiscoveryItem, SuppressedFinding, make_discovery
+from .project import Project
 from .rulefiles import RuleSet
+from .rules import LANGUAGES
 from .scan import CRYPTO_PACKAGE_HINTS, _normalize_name
 
-_SKIP_DIRS: frozenset[str] = frozenset({
-    ".git",
-    ".hg",
-    ".svn",
-    ".venv",
-    "venv",
-    "env",
-    "node_modules",
-    "__pycache__",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".tox",
-    "dist",
-    "build",
-    "target",
-    # Generated output. A docs build embeds the prose of the documentation,
-    # including the insecure examples a security project documents on purpose,
-    # so scanning it reports a project's own teaching material as findings.
-    "site",
-    "_site",
-    "_build",
-    ".docusaurus",
-    ".next",
-    ".nuxt",
-    ".svelte-kit",
-    ".angular",
-    "storybook-static",
-    "htmlcov",
-    ".cache",
-    ".parcel-cache",
-    ".turbo",
-})
+_SKIP_DIRS: frozenset[str] = frozenset(
+    {
+        ".git",
+        ".hg",
+        ".svn",
+        ".venv",
+        "venv",
+        "env",
+        "node_modules",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".tox",
+        "dist",
+        "build",
+        "target",
+        # Generated output. A docs build embeds the prose of the documentation,
+        # including the insecure examples a security project documents on purpose,
+        # so scanning it reports a project's own teaching material as findings.
+        "site",
+        "_site",
+        "_build",
+        ".docusaurus",
+        ".next",
+        ".nuxt",
+        ".svelte-kit",
+        ".angular",
+        "storybook-static",
+        "htmlcov",
+        ".cache",
+        ".parcel-cache",
+        ".turbo",
+    }
+)
 
 _MAX_FILE_BYTES = 1_048_576  # 1 MiB safety limit
 _MAX_LOCKFILE_BYTES = 4_194_304  # 4 MiB limit for dependency lockfiles
-_LOCKFILE_NAMES: frozenset[str] = frozenset({
-    "uv.lock",
-    "poetry.lock",
-    "package-lock.json",
-    "pnpm-lock.yaml",
-    "yarn.lock",
-    "cargo.lock",
-    "go.sum",
-})
+_LOCKFILE_NAMES: frozenset[str] = frozenset(
+    {
+        "uv.lock",
+        "poetry.lock",
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "cargo.lock",
+        "go.sum",
+    }
+)
 
 _PUBKEY_OIDS: dict[str, str] = {
     "1.2.840.113549.1.1.1": "rsa",
@@ -177,7 +193,10 @@ _RUST_CRYPTO_DEPS: dict[str, tuple[str, str]] = {
     "ring": ("ecdh", "Rust crypto crate; audit classical ECC/RSA usage"),
     "rustls": ("ecdh", "Rust TLS stack; enable rustls post-quantum hybrid X25519MLKEM768 provider"),
     "rustls-post-quantum": ("x25519mlkem768", "Rustls post-quantum hybrid X25519MLKEM768 provider crate"),
-    "aws-lc-rs": ("x25519mlkem768", "AWS-LC Rust crypto provider with native NIST ML-KEM / hybrid PQC support"),
+    "aws-lc-rs": (
+        "x25519mlkem768",
+        "AWS-LC Rust crypto provider with native NIST ML-KEM / hybrid PQC support",
+    ),
     "openssl": ("ecdh", "Rust OpenSSL bindings; upgrade OpenSSL to 3.5+ for native PQC"),
     "ml-kem": ("ml-kem", "Rust ML-KEM (FIPS 203) post-quantum crate"),
     "ml-dsa": ("ml-dsa", "Rust ML-DSA (FIPS 204) post-quantum crate"),
@@ -632,7 +651,6 @@ def _parse_requirements_txt(path: Path, text: str, base: Path) -> list[Discovery
     return items
 
 
-
 _TOML_SECTION_RE = re.compile(r"^[^\S\n]*\[\[?([^\[\]\n]+)\]\]?[^\S\n]*(?:#.*)?$", re.M)
 _TOML_DEPENDENCIES_RE = re.compile(r"^[^\S\n]*dependencies\s*=\s*\[", re.M)
 _TOML_ARRAY_RE = re.compile(r"^[^\S\n]*[A-Za-z0-9_.-]+\s*=\s*\[", re.M)
@@ -895,7 +913,14 @@ def _iter_files(root: Path) -> list[Path]:
     if root.is_file():
         return [root]
     found: list[Path] = []
-    for entry in sorted(root.iterdir()):
+    try:
+        entries = sorted(root.iterdir())
+    except OSError as exc:
+        warnings.warn(
+            f"{root} could not be listed ({exc.strerror}), so it was left out", RuntimeWarning, stacklevel=2
+        )
+        return found
+    for entry in entries:
         if entry.is_symlink():
             continue
         if entry.is_dir():
@@ -1058,6 +1083,7 @@ class _FileKinds:
     key_or_cert: bool
     tests: bool = False
     rules: RuleSet | None = None
+    project: Project | None = None
 
 
 def _collect(items: list[DiscoveryItem], rel_str: str, scan: Callable[[], Iterable[DiscoveryItem]]) -> None:
@@ -1096,7 +1122,13 @@ def _scan_text_file(
 
     if kinds.code:
         yield from scan_source_text(
-            file_path, text, rel_str, suppressed_out=suppressed_out, include_tests=kinds.tests, rules=kinds.rules
+            file_path,
+            text,
+            rel_str,
+            suppressed_out=suppressed_out,
+            include_tests=kinds.tests,
+            rules=kinds.rules,
+            project=kinds.project,
         )
 
     if kinds.ai:
@@ -1205,15 +1237,44 @@ def _kinds_of(path: Path) -> set[str]:
     return {kind for kind, reads in kinds.items() if reads}
 
 
+_BINARY_SUFFIXES = frozenset({"", ".so", ".dylib", ".dll", ".exe", ".node", ".pyd", ".a", ".bin"})
+_MAX_BINARY_BYTES = 512 * 1024 * 1024
+
+
+def _is_program(path: Path) -> bool:
+    """True for a compiled program or library. Its first bytes are looked at only when its name allows it."""
+    if path.suffix.lower() not in _BINARY_SUFFIXES and ".so." not in path.name:
+        return False
+    try:
+        with path.open("rb") as file:
+            return is_binary(file.read(16))
+    except OSError:
+        return False
+
+
+def _scan_program(path: Path, location: str) -> list[DiscoveryItem]:
+    with path.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        return scan_binary(data, location)
+
+
+def _size_limit(path: Path, kinds: set[str]) -> int:
+    if path.name.lower() in _LOCKFILE_NAMES:
+        return _MAX_LOCKFILE_BYTES
+    if "archive" in kinds:
+        return MAX_IMAGE_BYTES if is_tar(path) else MAX_ARCHIVE_BYTES
+    return _MAX_BINARY_BYTES if "binary" in kinds else _MAX_FILE_BYTES
+
+
 def why_not_read(path: Path) -> str | None:
     """Say why a file would be left out of a scan, or None when it is read.
 
     A scan of a folder skips such files. For one file that somebody asked about, no findings
     would look like a clean result.
     """
-    if not _kinds_of(path):
+    kinds = _kinds_of(path) or ({"binary"} if _is_program(path) else set())
+    if not kinds:
         return "pqaudit does not read this kind of file"
-    limit = _MAX_LOCKFILE_BYTES if path.name.lower() in _LOCKFILE_NAMES else _MAX_FILE_BYTES
+    limit = _size_limit(path, kinds)
     try:
         size = path.stat().st_size
     except OSError as exc:
@@ -1221,6 +1282,79 @@ def why_not_read(path: Path) -> str | None:
     if size > limit:
         return f"the file is larger than the {limit // 1024} KiB that pqaudit reads"
     return None
+
+
+# What marks the top of a project, or of one part of it.
+_PROJECT_MARKS = (
+    ".git", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts",
+    "package.json", "tsconfig.json",
+)  # fmt: skip
+_MAX_PROJECT_FILES = 20_000
+
+
+def _project_folders(file: Path, within: Path | None) -> list[Path]:
+    """The folders that can be the project a file belongs to, the largest first."""
+    found: list[Path] = []
+    home = Path.home()
+    for folder in file.parents:
+        if folder in (home, Path(folder.anchor)) or within is not None and not folder.is_relative_to(within):
+            break
+        if any((folder / mark).exists() for mark in _PROJECT_MARKS):
+            found.append(folder)
+        if (folder / ".git").exists():
+            break
+    return found[::-1]
+
+
+def scan_file_in_project(
+    target: str | Path, *, include_tests: bool = False, within: Path | None = None
+) -> tuple[DiscoveryItem, ...]:
+    """Scan one file, together with what the rest of its project says about it.
+
+    A helper in another file can be the reason for a finding here, so a file on its own can look
+    better than it is. Nothing outside `within` is read.
+    """
+    file = Path(target).resolve()
+    language = LANGUAGES.get(file.suffix.lower())
+    if language is None or not language.family:
+        return scan_path(file, include_tests=include_tests)
+    for folder in _project_folders(file, within):
+        files = _iter_files(folder)
+        if len(files) <= _MAX_PROJECT_FILES:
+            break
+    else:  # a file on its own, or a project too large to read: only what lies next to it
+        folder, files = file.parent, [
+            p for p in sorted(file.parent.iterdir()) if p.is_file() and not p.is_symlink()
+        ]
+    others = [
+        path
+        for path in files
+        if (other := LANGUAGES.get(path.suffix.lower())) and other.family == language.family
+    ]
+    project = Project(include_tests=include_tests)
+    items: list[DiscoveryItem] = []
+    for path in others:
+        name = _relpath(path, folder)
+        if path != file and not include_tests and is_test_source_path(Path(name)):
+            continue
+        try:
+            if path.stat().st_size > _MAX_FILE_BYTES:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        _collect(
+            items,
+            name,
+            partial(scan_source_text, path, text, name, include_tests=include_tests, project=project),
+        )
+    start = f"{_relpath(file, folder)}:"
+    code = [
+        replace(item, location=f"{file.name}:{item.location.removeprefix(start)}")
+        for item in scan_project(project, items)
+        if item.location.startswith(start)
+    ]
+    return (*scan_path(file, include_code=False, include_tests=include_tests), *code)
 
 
 def scan_path(
@@ -1241,27 +1375,32 @@ def scan_path(
 
     base = root if root.is_dir() else root.parent
     items: list[DiscoveryItem] = []
+    if root.is_dir() and is_image_folder(root):
+        _collect(items, root.name, partial(scan_oci_folder, root, root.name))
+        return tuple(items)
 
+    project = Project(include_tests=include_tests)
     for file_path in _iter_files(root):
-        name = file_path.name
-        lower_name = name.lower()
-        max_bytes = _MAX_LOCKFILE_BYTES if lower_name in _LOCKFILE_NAMES else _MAX_FILE_BYTES
-        try:
-            if file_path.stat().st_size > max_bytes:
-                continue
-        except OSError:
-            continue
-
         rel_str = _relpath(file_path, base)
         rel_path = Path(rel_str)
         in_test_path = not include_tests and is_test_source_path(rel_path)
 
         read_as = set() if in_test_path else _kinds_of(file_path)
+        if not read_as and not in_test_path and _is_program(file_path):
+            read_as = {"binary"}
+        try:
+            if not read_as or file_path.stat().st_size > _size_limit(file_path, read_as):
+                continue
+        except OSError:
+            continue
         if not include_code:
             read_as.discard("code")
 
         if "archive" in read_as:
             _collect(items, rel_str, partial(scan_archive_file, file_path, rel_str))
+            continue
+        if "binary" in read_as:
+            _collect(items, rel_str, partial(_scan_program, file_path, rel_str))
             continue
 
         if not read_as:
@@ -1280,7 +1419,10 @@ def scan_path(
             key_or_cert="key_or_cert" in read_as,
             tests=include_tests,
             rules=rules,
+            project=project,
         )
-        _collect(items, rel_str, partial(_scan_text_file, file_path, text, rel_str, base, kinds, suppressed_out))
+        _collect(
+            items, rel_str, partial(_scan_text_file, file_path, text, rel_str, base, kinds, suppressed_out)
+        )
 
-    return tuple(items)
+    return tuple(scan_project(project, items, suppressed_out))

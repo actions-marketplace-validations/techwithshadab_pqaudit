@@ -15,6 +15,7 @@ from ..algnames import (
     read_group_list,
 )
 from ..apiscan import TLS_SUITE, Arg, Call, Hit, Source
+from ..kmsnames import read_key_name
 
 Resolver = Callable[[Call], Iterable[Hit]]
 Parser = Callable[[str], tuple[str, ...]]
@@ -38,6 +39,7 @@ class Rule:
     called: bool = True
     parameter: bool = False  # only as a type parameter: `Encryptor<Aes128>`
     parameter_only: bool = False
+    last: bool = False  # only at the end of a dotted name: `KeySpec: ...`, and not `KeySpec.RSA_2048`
 
 
 @dataclass
@@ -54,6 +56,7 @@ class Language:
     imports: Callable[[Source], None] = lambda source: None
     import_statement: re.Pattern[str] | None = None  # naming a class here is not using it
     relevant: re.Pattern[str] | None = None  # a file without this uses no cryptography
+    relevant_words: tuple[str, ...] = ()  # one of these is in every such file, and is found much sooner
     interpolation: re.Pattern[str] | None = None  # code inside a string: `"#{...}"`
     inline_tests: re.Pattern[str] | None = None  # what opens a block of tests inside a source file
     methods: bool = False  # methods are defined without a keyword: `hkdf(key) { ... }`
@@ -62,6 +65,9 @@ class Language:
     match_arms: str | None = None  # `RS256 => ...` is a branch taken for RS256; this separates several, and
     # ":" is for a map keyed by algorithm: `crypto.MD5: prefix` looks up what belongs to MD5
     bare_calls: bool = False  # `RSA.new 2048` is a call
+    family: str = ""  # languages whose files are looked at together: "jvm", "js" or "go"
+    template: re.Pattern[str] | None = None  # a name inside a string: `"$MODE"`, `${mode}`
+    named_arguments: bool = False  # `Digester(name = "MD5")`
     rules: dict[str, list[Rule]] = field(default_factory=dict)
     patterns: list[tuple[re.Pattern[str], Callable[[re.Match[str]], Rule | None]]] = field(
         default_factory=list
@@ -327,6 +333,35 @@ def hmac_type(call: Call) -> Iterable[Hit]:
     ]
 
 
+# The classes that list what a key service offers: AWS KMS, then Google Cloud KMS and CA Service.
+KEY_SERVICE_TYPES = (
+    "KeySpec CustomerMasterKeySpec DataKeyPairSpec SigningAlgorithmSpec EncryptionAlgorithmSpec MacAlgorithmSpec"
+    " CryptoKeyVersionAlgorithm SigningAlgorithm"
+)
+
+
+def key_service_names() -> tuple[str, Callable[[re.Match[str]], Rule | None]]:
+    """`KeySpec.ECC_NIST_P256`, `CryptoKeyVersionAlgorithm.EC_SIGN_P256_SHA256`, for `Language.match`."""
+
+    def build(match: re.Match[str]) -> Rule | None:
+        key = read_key_name(match[0])
+        return (
+            Rule(fixed(key[0], note=key[1]), after=frozenset(KEY_SERVICE_TYPES.split()), called=False)
+            if key
+            else None
+        )
+
+    return (
+        r"(?:RSA|ECC|EC|ECDSA|ED25519|ML|PQ|KEM|HMAC|AES|RSASSA|RSAES|SYMMETRIC|GOOGLE|SM2)[A-Z0-9_a-z]*",
+        build,
+    )
+
+
+def key_service_value(value: str) -> Iterable[Hit]:
+    key = read_key_name(value)
+    return [Hit(key[0], key[1])] if key else []
+
+
 def first_match(language: Language, name: str) -> Rule | None:
     found = language.lookup(name)
     return found[0] if found else None
@@ -383,6 +418,6 @@ def suites_in(value: str) -> Iterable[Hit]:
 def suite_constants(owners: str) -> tuple[str, Callable[[re.Match[str]], Rule]]:
     """`CipherSuite.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`, for `Language.match`."""
     return (
-        r"TLS1?3?_(?:[A-Z0-9a-z]+_)*(?:SHA\d*|MD5|CCM_8|CCM)",
+        r"TLS1?3?_(?:[A-Z0-9a-z]+_)*(?:SHA\d*|MD5|CCM_8|CCM|CHACHA20_POLY1305)",
         lambda m: Rule(lambda call: suites_in(m[0]), after=frozenset(owners.split()), called=False),
     )

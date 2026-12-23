@@ -17,6 +17,8 @@ PREFERS_CLASSICAL_NOTE = "server prefers it over the supported hybrid group"
 # recommended fix looks like, so telling the reader to turn hybrid on would be wrong.
 BEHIND_HYBRID_NOTE = "comes after the hybrid one, for clients that cannot do hybrid"
 
+# Appears when an IPsec connection insists on a preshared key that keeps its tunnels safe (RFC 8784).
+PPK_NOTE = "covered by a required post-quantum preshared key, RFC 8784"
 
 _IGNORE_RE = re.compile(r"pqaudit:\s*ignore\b(.*)$", re.IGNORECASE)
 _REASON_QUOTED_RE = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)'|(\S+))""", re.IGNORECASE)

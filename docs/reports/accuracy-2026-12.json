@@ -1316,6 +1316,660 @@
    ]
   },
   {
+   "language": "Java",
+   "files": 25678,
+   "findings": 487,
+   "findings_judged": 60,
+   "right": 60,
+   "precision": 1.0,
+   "precision_low": 0.94,
+   "lines": 1064,
+   "lines_judged": 80,
+   "missed": 3,
+   "recall": 0.924,
+   "recall_low": 0.804,
+   "recall_high": 0.973,
+   "measured_with": "names followed between files",
+   "projects": [
+    {
+     "url": "https://github.com/apache/activemq-artemis",
+     "commit": "6bcdb8cb7f279bb3836997149037fa4c3e830a5e"
+    },
+    {
+     "url": "https://github.com/openhab/openhab-addons",
+     "commit": "e262cc245a5973e1c624686321485a46df1006d2"
+    },
+    {
+     "url": "https://github.com/apache/cloudstack",
+     "commit": "a0c44ff726da8cf4e6ce2a7f6f4ca98460c7cc36"
+    }
+   ],
+   "reported": [
+    {
+     "at": "openhab-addons/bundles/org.openhab.io.eebus/src/main/java/org/openhab/io/eebus/internal/cert/SelfSignedCertificateFactory.java:68",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.lgthinq/src/main/java/org/openhab/binding/lgthinq/lgservices/api/RestUtils.java:88",
+     "primitive": "SHA-512",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.mideaac/src/main/java/org/openhab/binding/mideaac/internal/security/Security.java:408",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.meross/src/main/java/org/openhab/binding/meross/internal/api/MD5Util.java:32",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "cloudstack/utils/src/main/java/com/cloud/utils/crypt/RSAHelper.java:63",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.veluxactive/src/main/java/org/openhab/binding/veluxactive/internal/crypto/NetcomPairing.java:280",
+     "primitive": "ChaCha20-Poly1305",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.km200/src/main/java/org/openhab/binding/km200/internal/KM200Cryption.java:113",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.loxone/src/main/java/org/openhab/binding/loxone/internal/security/LxWsSecurityToken.java:328",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "cloudstack/plugins/integrations/veeam-control-service/src/main/java/org/apache/cloudstack/veeam/utils/JwtUtil.java:52",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/protocol/tpap/Spake2p.java:139",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tuya/src/main/java/org/openhab/binding/tuya/internal/util/CryptoUtil.java:118",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.miio/src/main/java/org/openhab/binding/miio/internal/MiIoCrypto.java:40",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "cloudstack/plugins/integrations/veeam-control-service/src/main/java/org/apache/cloudstack/veeam/utils/JwtUtil.java:58",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.androidtv/src/main/java/org/openhab/binding/androidtv/internal/utils/AndroidTVPKI.java:99",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.km200/src/main/java/org/openhab/binding/km200/internal/KM200Cryption.java:94",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/support/CryptoKeys.java:135",
+     "primitive": "Ed25519",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.dahuadoor/src/main/java/org/openhab/binding/dahuadoor/internal/dahuaeventhandler/DahuaEventClient.java:350",
+     "primitive": "AES-256",
+     "right": true
+    },
+    {
+     "at": "cloudstack/plugins/integrations/cloudian/src/main/java/org/apache/cloudstack/cloudian/client/CloudianUtils.java:50",
+     "primitive": "HMAC-SHA-1",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.plivo/src/main/java/org/openhab/binding/plivo/internal/api/PlivoSignatureValidator.java:218",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.rachio/src/main/java/org/openhab/binding/rachio/internal/api/RachioApi.java:1773",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.icloud/src/main/java/org/openhab/binding/icloud/internal/auth/bridge/BridgeCipher.java:60",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "cloudstack/services/secondary-storage/server/src/main/java/org/apache/cloudstack/storage/template/DownloadManagerImpl.java:623",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.playstation/src/main/java/org/openhab/binding/playstation/internal/PS4Crypto.java:176",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/protocol/klap/KlapCipher.java:192",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.mideaac/src/main/java/org/openhab/binding/mideaac/internal/security/Security.java:163",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.philipsair/src/main/java/org/openhab/binding/philipsair/internal/connection/PhilipsAirCoapCipher.java:110",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.kostalinverter/src/main/java/org/openhab/binding/kostalinverter/internal/secondgeneration/SecondGenerationConfigurationHandler.java:69",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.voice.voicerss/src/main/java/org/openhab/voice/voicerss/internal/cloudapi/CachedVoiceRSSCloudImpl.java:106",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.roborock/src/main/java/org/openhab/binding/roborock/internal/util/ProtocolUtils.java:109",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.gree/src/main/java/org/openhab/binding/gree/internal/GreeCryptoUtil.java:173",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.mihome/src/main/java/org/openhab/binding/mihome/internal/EncryptionHelper.java:53",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.icloud/src/main/java/org/openhab/binding/icloud/internal/SrpAuthentication.java:215",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.roborock/src/main/java/org/openhab/binding/roborock/internal/util/ProtocolUtils.java:596",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.roborock/src/main/java/org/openhab/binding/roborock/internal/RoborockWebTargets.java:87",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.veluxactive/src/main/java/org/openhab/binding/veluxactive/internal/crypto/NetcomPairing.java:279",
+     "primitive": "ChaCha20-Poly1305",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.asuswrt/src/main/java/org/openhab/binding/asuswrt/internal/api/AsuswrtConnector.java:171",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.viessmann/src/main/java/org/openhab/binding/viessmann/internal/util/PkceUtil.java:42",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.roborock/src/main/java/org/openhab/binding/roborock/internal/util/ProtocolUtils.java:546",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.mideaac/src/main/java/org/openhab/binding/mideaac/internal/security/Security.java:598",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "cloudstack/utils/src/main/java/com/cloud/utils/EncryptionUtil.java:58",
+     "primitive": "HMAC-SHA-1",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.homeconnectdirect/src/main/java/org/openhab/binding/homeconnectdirect/internal/common/utils/ConfigurationUtils.java:131",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "activemq-artemis/artemis-server/src/main/java/org/apache/activemq/artemis/spi/core/security/jaas/oidc/OIDCSupport.java:280",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "cloudstack/utils/src/main/java/org/apache/cloudstack/utils/security/SSLUtils.java:57",
+     "primitive": "Finite-field Diffie-Hellman",
+     "right": true
+    },
+    {
+     "at": "cloudstack/services/console-proxy/rdpconsole/src/main/java/rdpclient/ntlmssp/CryptoAlgos.java:138",
+     "primitive": "HMAC-MD5",
+     "right": true
+    },
+    {
+     "at": "activemq-artemis/artemis-core-client/src/main/java/org/apache/activemq/artemis/core/remoting/impl/netty/NettyConnector.java:1422",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.broadlink/src/main/java/org/openhab/binding/broadlink/internal/Utils.java:126",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.opensprinkler/src/main/java/org/openhab/binding/opensprinkler/internal/util/Hash.java:40",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.smartthings/src/main/java/org/openhab/binding/smartthings/internal/ocf/ClientIdentity.java:216",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.miio/src/main/java/org/openhab/binding/miio/internal/MiIoCrypto.java:63",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "cloudstack/server/src/main/java/com/cloud/server/ConfigurationServerImpl.java:852",
+     "primitive": "HMAC-SHA-1",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.dahuadoor/src/main/java/org/openhab/binding/dahuadoor/internal/sip/DigestAuthHelper.java:66",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "cloudstack/server/src/main/java/com/cloud/api/ApiServer.java:1145",
+     "primitive": "HMAC-SHA-1",
+     "right": true
+    },
+    {
+     "at": "cloudstack/services/console-proxy/rdpconsole/src/main/java/rdpclient/ntlmssp/CryptoAlgos.java:334",
+     "primitive": "RC4",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.miio/src/main/java/org/openhab/binding/miio/internal/MiIoCrypto.java:95",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.philipsair/src/main/java/org/openhab/binding/philipsair/internal/connection/PhilipsAirCoapCipher.java:116",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "cloudstack/utils/src/main/java/com/cloud/utils/crypt/AeadBase64Encryptor.java:37",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.smartthings/src/main/java/org/openhab/binding/smartthings/internal/ocf/ClientIdentity.java:134",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.ecovacs/src/main/java/org/openhab/binding/ecovacs/internal/api/impl/EcovacsApiImpl.java:261",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.icloud/src/main/java/org/openhab/binding/icloud/internal/ICloudSession.java:454",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.motionblinds/src/main/java/org/openhab/binding/motionblinds/internal/AccessTokenCalculator.java:53",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    }
+   ],
+   "not_reported": [
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.bluetooth.govee/src/main/java/org/openhab/binding/bluetooth/govee/internal/EncryptionHelper.java:97",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.homekit/src/main/java/org/openhab/binding/homekit/internal/crypto/SRPclient.java:133",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.magentatv/src/main/java/org/openhab/binding/magentatv/internal/handler/MagentaTVControl.java:282",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/protocol/klap/KlapSession.java:137",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/plugins/user-authenticators/pbkdf2/src/main/java/org/apache/cloudstack/server/auth/PBKDF2UserAuthenticator.java:42",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.dreame/src/main/java/org/openhab/binding/dreame/internal/api/DreameAuthenticationService.java:144",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.miio/src/main/java/org/openhab/binding/miio/internal/cloud/CloudUtil.java:151",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.dahuadoor/src/main/java/org/openhab/binding/dahuadoor/internal/dahuaeventhandler/DahuaEventClient.java:716",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/camera/TapoCameraCrypto.java:46",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tplinksmarthome/src/main/java/org/openhab/binding/tplinksmarthome/internal/KlapDiscovery.java:54",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tuya/src/main/java/org/openhab/binding/tuya/internal/local/handlers/TuyaMessageHandler.java:93",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/utils/src/main/java/com/cloud/utils/SwiftUtil.java:45",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.icloud/src/main/java/org/openhab/binding/icloud/internal/auth/SignInFlow.java:84",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/plugins/hypervisors/kvm/src/main/java/com/cloud/hypervisor/kvm/resource/wrapper/LibvirtVmwareCbtPrepareCommandWrapper.java:495",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/discovery/TapoUdpDiscovery.java:437",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.motionblinds/src/main/java/org/openhab/binding/motionblinds/internal/AccessTokenCalculator.java:57",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/support/Hkdf.java:38",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.kostalinverter/src/main/java/org/openhab/binding/kostalinverter/internal/thirdgeneration/ThirdGenerationBindingConstants.java:33",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.voice.voicerss/src/main/java/org/openhab/voice/voicerss/internal/cloudapi/CachedVoiceRSSCloudImpl.java:108",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.folderwatcher/src/main/java/org/openhab/binding/folderwatcher/internal/api/auth/SignerBase.java:45",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/server/src/main/java/com/cloud/server/ConfigurationServerImpl.java:605",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/utils/src/main/java/com/cloud/utils/crypt/AeadBase64Encryptor.java:39",
+     "missed": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/protocols/airplay/LegacySrpAuthHandler.java:117",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/camera/TapoCameraApi.java:133",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/engine/schema/src/main/java/com/cloud/upgrade/dao/Upgrade420to421.java:230",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.androidtv/src/main/java/org/openhab/binding/androidtv/internal/protocol/googletv/GoogleTVUtils.java:70",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/protocols/airplay/LegacySrpAuthHandler.java:212",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/utils/src/main/java/com/cloud/utils/crypt/RSAHelper.java:56",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.meross/src/main/java/org/openhab/binding/meross/internal/api/MerossCloudHttpConnector.java:118",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/plugins/hypervisors/kvm/src/main/java/com/cloud/hypervisor/kvm/resource/LibvirtComputingResource.java:499",
+     "missed": false
+    },
+    {
+     "at": "activemq-artemis/artemis-commons/src/main/java/org/apache/activemq/artemis/utils/DefaultSensitiveStringCodec.java:143",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.km200/src/main/java/org/openhab/binding/km200/internal/KM200Cryption.java:170",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/plugins/user-authenticators/saml2/src/main/java/org/apache/cloudstack/saml/SAMLUtils.java:270",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.icloud/src/main/java/org/openhab/binding/icloud/internal/auth/bridge/Spake2PlusProver.java:55",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.icloud/src/main/java/org/openhab/binding/icloud/internal/auth/bridge/Spake2PlusProver.java:191",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/plugins/hypervisors/simulator/src/main/java/com/cloud/agent/manager/MockAgentManagerImpl.java:339",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/server/src/main/java/com/cloud/network/vpn/Site2SiteVpnManagerImpl.java:113",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.mideaac/src/main/java/org/openhab/binding/mideaac/internal/security/Security.java:622",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.unifi/src/main/java/org/openhab/binding/unifi/internal/access/handler/UnifiAccessBridgeHandler.java:175",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/protocol/tpap/Spake2p.java:311",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.km200/src/main/java/org/openhab/binding/km200/internal/handler/KM200GatewayHandler.java:210",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/plugins/hypervisors/kvm/src/main/java/com/cloud/hypervisor/kvm/resource/wrapper/LibvirtConvertInstanceCommandWrapper.java:1162",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/plugins/hypervisors/kvm/src/main/java/com/cloud/hypervisor/kvm/resource/wrapper/LibvirtConvertInstanceCommandWrapper.java:68",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.homekit/src/main/java/org/openhab/binding/homekit/internal/camera/session/SrtpSession.java:287",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/protocol/tpap/TtapProtocol.java:90",
+     "missed": false
+    },
+    {
+     "at": "activemq-artemis/artemis-server/src/main/java/org/apache/activemq/artemis/spi/core/security/jaas/oidc/OIDCSupport.java:282",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.homekit/src/main/java/org/openhab/binding/homekit/internal/crypto/CryptoUtils.java:171",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.ddwrt/src/main/java/org/openhab/binding/ddwrt/internal/api/SshClientManager.java:240",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.mideaac/src/main/java/org/openhab/binding/mideaac/internal/security/Security.java:454",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/support/CryptoKeys.java:184",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/protocols/companion/CompanionConnection.java:282",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/camera/TapoCameraApi.java:131",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/helpers/TapoKeyPair.java:64",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.homekit/src/main/java/org/openhab/binding/homekit/internal/handler/HomekitBaseAccessoryHandler.java:573",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.heos/src/main/java/org/openhab/binding/heos/internal/resources/HeosCommands.java:252",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/support/CryptoKeys.java:61",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.shelly/src/main/java/org/openhab/binding/shelly/internal/api2/Shelly2ApiJsonDTO.java:393",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.shelly/src/main/java/org/openhab/binding/shelly/internal/api/ShellyHttpClient.java:302",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/plugins/kms/database/src/main/java/org/apache/cloudstack/kms/provider/DatabaseKMSProvider.java:237",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.salus/src/main/java/org/openhab/binding/salus/internal/aws/http/AuthenticationHelper.java:303",
+     "missed": false
+    },
+    {
+     "at": "activemq-artemis/artemis-server/src/main/java/org/apache/activemq/artemis/spi/core/security/jaas/HmacCallback.java:30",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/services/console-proxy/rdpconsole/src/main/java/rdpclient/ntlmssp/CryptoAlgos.java:144",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/protocol/aes/SecurePassthroughSession.java:234",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/support/CryptoKeys.java:156",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.mideaac/src/main/java/org/openhab/binding/mideaac/internal/security/Security.java:510",
+     "missed": false
+    },
+    {
+     "at": "cloudstack/api/src/main/java/org/apache/cloudstack/api/command/user/kms/hsm/CreateHSMProfileCmd.java:92",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.meross/src/main/java/org/openhab/binding/meross/internal/api/MD5Util.java:28",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.freeathome/src/main/java/org/openhab/binding/freeathome/internal/datamodel/FreeAtHomeDeviceChannel.java:250",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.argoclima/src/main/java/org/openhab/binding/argoclima/internal/device/passthrough/requests/DeviceSideUpdateDTO.java:281",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/support/CryptoKeys.java:52",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/camera/TapoCameraCrypto.java:75",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.tapocontrol/src/main/java/org/openhab/binding/tapocontrol/internal/api/protocol/klap/KlapSession.java:314",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.snmp/src/main/java/org/openhab/binding/snmp/internal/types/SnmpAuthProtocol.java:35",
+     "missed": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.icloud/src/main/java/org/openhab/binding/icloud/internal/auth/bridge/Spake2PlusProver.java:47",
+     "missed": true
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.dahuadoor/src/main/java/org/openhab/binding/dahuadoor/internal/dahuaeventhandler/DahuaEventClient.java:718",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/support/CryptoKeys.java:132",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.atv/src/main/java/org/openhab/binding/atv/internal/client/support/CryptoKeys.java:58",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.homekit/src/main/java/org/openhab/binding/homekit/internal/camera/session/SrtpSession.java:185",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.salus/src/main/java/org/openhab/binding/salus/internal/aws/http/AuthenticationHelper.java:336",
+     "missed": false
+    },
+    {
+     "at": "openhab-addons/bundles/org.openhab.binding.miio/src/main/java/org/openhab/binding/miio/internal/robot/RRMapFileParser.java:457",
+     "missed": false
+    }
+   ]
+  },
+  {
    "language": "Kotlin",
    "files": 4383,
    "findings": 14,
@@ -2237,6 +2891,1315 @@
     }
    ],
    "note": "Four keys of maps (`jose.ES512: 521`) were first judged right. A key asks which algorithm this is, so they are counted as wrong here."
+  },
+  {
+   "language": "Go",
+   "files": 12242,
+   "findings": 521,
+   "findings_judged": 60,
+   "right": 53,
+   "precision": 0.883,
+   "precision_low": 0.778,
+   "lines": 3431,
+   "lines_judged": 80,
+   "missed": 4,
+   "recall": 0.728,
+   "recall_low": 0.493,
+   "recall_high": 0.879,
+   "measured_with": "names followed between files",
+   "projects": [
+    {
+     "url": "https://github.com/dexidp/dex",
+     "commit": "96c0312ef2c12ff37e3d864d0d99c29240285a42"
+    },
+    {
+     "url": "https://github.com/grafana/tempo",
+     "commit": "80f7694d613566c6b776210cf6b0cc63b947602d"
+    },
+    {
+     "url": "https://github.com/oauth2-proxy/oauth2-proxy",
+     "commit": "b5f2ba9ef4e590d28caa256255647e1d438b49aa"
+    }
+   ],
+   "reported": [
+    {
+     "at": "tempo/vendor/github.com/miekg/dns/dnssec.go:466",
+     "primitive": "Ed25519",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/prometheus/exporter-toolkit/web/tls_config.go:578",
+     "primitive": "X25519",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/parquet-go/parquet-go/encrypt.go:279",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/jcmturner/gokrb5/v8/crypto/aes128-cts-hmac-sha256-128.go:43",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/minio/minio-go/v7/pkg/signer/request-signature-v2.go:107",
+     "primitive": "HMAC-SHA-1",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/twmb/franz-go/pkg/kfake/sasl.go:187",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "dex/server/signer/utils.go:59",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/jcmturner/aescts/v2/aescts.go:16",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/AzureAD/microsoft-authentication-library-for-go/apps/internal/oauth/ops/accesstokens/accesstokens.go:133",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/go-jose/go-jose/v4/symmetric.go:145",
+     "primitive": "SHA-384",
+     "right": true
+    },
+    {
+     "at": "oauth2-proxy/pkg/validation/providers.go:24",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/grafana/dskit/kv/memberlist/tcp_transport.go:533",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "oauth2-proxy/pkg/validation/providers.go:20",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/prometheus/common/config/http_config.go:1569",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/k8s.io/client-go/util/keyutil/key.go:46",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/jcmturner/gokrb5/v8/crypto/rc4-hmac.go:43",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/golang-jwt/jwt/v5/rsa_pss.go:58",
+     "primitive": "RSA",
+     "right": false
+    },
+    {
+     "at": "tempo/vendor/github.com/twmb/franz-go/pkg/kadm/misc.go:744",
+     "primitive": "PBKDF2",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/google/s2a-go/internal/v2/tlsconfigstore/tlsconfigstore.go:220",
+     "primitive": "ChaCha20-Poly1305",
+     "right": true
+    },
+    {
+     "at": "dex/storage/conformance/gen_jwks.go:118",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/sercand/kuberesolver/v6/kubernetes.go:88",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/google/go-tpm/legacy/tpm2/constants.go:438",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "dex/server/connectors/password.go:55",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "dex/cmd/dex/serve.go:171",
+     "primitive": "AES-256",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/go-jose/go-jose/v4/jwk.go:573",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "dex/storage/conformance/gen_jwks.go:111",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/oauth2/google/externalaccount/aws.go:89",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/twmb/franz-go/pkg/kgo/broker.go:1615",
+     "primitive": "SHA-1",
+     "right": false
+    },
+    {
+     "at": "tempo/vendor/github.com/go-jose/go-jose/v4/symmetric.go:512",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/twmb/franz-go/pkg/sasl/aws/aws.go:241",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "oauth2-proxy/pkg/authentication/basic/htpasswd.go:170",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/golang-jwt/jwt/v5/hmac.go:27",
+     "primitive": "HMAC",
+     "right": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/s2a-go/internal/v2/tlsconfigstore/tlsconfigstore.go:218",
+     "primitive": "AES-256",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/go.opentelemetry.io/collector/config/configtls/curves_nofips.go:11",
+     "primitive": "ECDH",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/aws/aws-msk-iam-sasl-signer-go/signer/msk_auth_token_provider.go:330",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/golang-jwt/jwt/v5/ecdsa.go:28",
+     "primitive": "ECDSA",
+     "right": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/go-tpm/tpm2/crypto.go:143",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/miekg/dns/dnssec_keygen.go:57",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/crypto/pbkdf2/pbkdf2.go:24",
+     "primitive": "PBKDF2",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/aws/aws-sdk-go-v2/internal/v4a/v4a.go:480",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/google/s2a-go/internal/v2/tlsconfigstore/tlsconfigstore.go:216",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/aws/aws-sdk-go-v2/aws/transport/http/client.go:42",
+     "primitive": "ECDH",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/miekg/dns/dnssec.go:11",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/open-telemetry/opentelemetry-collector-contrib/pkg/ottl/ottlfuncs/func_sha1.go:41",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/prometheus/common/config/http_config.go:1566",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/golang-jwt/jwt/v5/hmac.go:32",
+     "primitive": "HMAC",
+     "right": false
+    },
+    {
+     "at": "tempo/vendor/go.etcd.io/etcd/client/pkg/v3/tlsutil/cipher_suites.go:37",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/minio/minio-go/v7/pkg/signer/request-signature-v2.go:146",
+     "primitive": "HMAC-SHA-1",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/google/s2a-go/internal/v2/tlsconfigstore/tlsconfigstore.go:222",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/golang-jwt/jwt/v5/rsa_pss.go:29",
+     "primitive": "RSA",
+     "right": false
+    },
+    {
+     "at": "tempo/vendor/github.com/twitchyliquid64/golang-asm/obj/objfile.go:374",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/foxboron/go-tpm-keyfiles/template/template.go:93",
+     "primitive": "ECDH",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/k8s.io/client-go/util/cert/csr.go:69",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "oauth2-proxy/pkg/validation/providers.go:22",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "dex/storage/conformance/conformance.go:627",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/miekg/dns/dane.go:22",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/twmb/franz-go/pkg/sasl/scram/scram.go:84",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "dex/server/signer/mock.go:71",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "dex/storage/conformance/transactions.go:122",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "tempo/vendor/github.com/google/go-tpm/tpm2/crypto.go:187",
+     "primitive": "ECDH",
+     "right": false
+    }
+   ],
+   "not_reported": [
+    {
+     "at": "tempo/vendor/github.com/minio/md5-simd/md5-digest_amd64.go:86",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/Microsoft/go-winio/internal/socket/socket.go:133",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/unix/syscall_unix.go:263",
+     "missed": false
+    },
+    {
+     "at": "dex/connector/saml/saml.go:314",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/go-jose/go-jose/v4/shared.go:101",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/open-telemetry/opentelemetry-collector-contrib/pkg/ottl/ottlfuncs/func_md5.go:32",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/go-jose/go-jose/v4/jwk.go:572",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/go-jose/go-jose/v4/jwk.go:752",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:612",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/unix/zerrors_openbsd_amd64.go:1504",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:201",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/unix/syscall_aix.go:208",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/oauth2/google/jwt.go:93",
+     "missed": true
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:557",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/minio/minio-go/v7/api-put-object-streaming.go:363",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/prometheus/common/config/http_config.go:447",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:315",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/go-tpm/tpm2/sessions.go:605",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/unix/zsyscall_freebsd_amd64.go:2023",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/jcmturner/gokrb5/v8/iana/etypeID/constants.go:62",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/jcmturner/gokrb5/v8/crypto/aes256-cts-hmac-sha1-96.go:78",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/go-jose/go-jose/v4/symmetric.go:168",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/minio/md5-simd/md5-server_amd64.go:75",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/unix/zerrors_netbsd_arm64.go:1377",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/windows/syscall_windows.go:1143",
+     "missed": false
+    },
+    {
+     "at": "oauth2-proxy/pkg/encryption/nonce.go:35",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/minio/md5-simd/md5-server_amd64.go:34",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/unix/zsyscall_openbsd_arm64.go:147",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/foxboron/go-tpm-keyfiles/tpm.go:383",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/jcmturner/gokrb5/v8/crypto/aes256-cts-hmac-sha384-192.go:126",
+     "missed": false
+    },
+    {
+     "at": "dex/server/signer/vault.go:335",
+     "missed": true
+    },
+    {
+     "at": "tempo/vendor/github.com/go-jose/go-jose/v4/asymmetric.go:252",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/internal/generated/zz_pageblob_client.go:1106",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/go-tpm/tpm2/labeled_kem_rsa.go:105",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/cloud.google.com/go/storage/storage.go:897",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/cloud.google.com/go/storage/hmac.go:122",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:506",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/googleapis/enterprise-certificate-proxy/client/client.go:61",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/crypto/internal/poly1305/sum_generic.go:128",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/jcmturner/gokrb5/v8/crypto/rc4-hmac.go:97",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/cpu/cpu_linux_arm64.go:35",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/go-jose/go-jose/v4/asymmetric.go:572",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/elastic/lunes/tables.go:6030",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/cloud.google.com/go/storage/http_client.go:1383",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/s2a-go/internal/record/internal/halfconn/halfconn.go:192",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/s2a-go/internal/record/internal/halfconn/expander.go:53",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:63",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/minio/minio-go/v7/core.go:91",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/s2a-go/internal/record/internal/halfconn/ciphersuite.go:68",
+     "missed": false
+    },
+    {
+     "at": "dex/server/signer/vault.go:272",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:101",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/twmb/franz-go/pkg/sasl/aws/aws.go:217",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/jcmturner/aescts/v2/aescts.go:142",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/cloud.google.com/go/storage/metrics.go:2248",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:125",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/go-tpm/tpm2/sessions.go:541",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/miekg/dns/dnssec.go:76",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/go-tpm/legacy/tpm2/error.go:148",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:129",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/windows/syscall_windows.go:1142",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/aws/aws-sdk-go-v2/internal/v4a/internal/v4/headers.go:40",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:177",
+     "missed": false
+    },
+    {
+     "at": "dex/storage/conformance/jwks.go:127",
+     "missed": true
+    },
+    {
+     "at": "tempo/vendor/cloud.google.com/go/storage/hmac.go:324",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/jcmturner/aescts/v2/aescts.go:43",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/jcmturner/gokrb5/v8/crypto/aes128-cts-hmac-sha256-128.go:18",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/s2a-go/internal/v2/remotesigner/remotesigner.go:180",
+     "missed": true
+    },
+    {
+     "at": "tempo/vendor/github.com/go-jose/go-jose/v4/jwk.go:567",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/internal/generated/zz_blockblob_client.go:1121",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/cloud.google.com/go/storage/internal/apiv2/storagepb/storage.pb.go:8560",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/cloud.google.com/go/storage/hmac.go:341",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/unix/zsyscall_openbsd_arm.go:62",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:130",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:570",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:66",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/sys/unix/syscall_bsd.go:328",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/golang.org/x/net/http2/ciphers.go:405",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/foxboron/go-tpm-keyfiles/template/template.go:64",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/s2a-go/internal/record/internal/halfconn/ciphersuite.go:70",
+     "missed": false
+    },
+    {
+     "at": "tempo/vendor/github.com/google/go-tpm/tpm2/structures.go:1980",
+     "missed": false
+    }
+   ],
+   "note": "Tempo keeps the source of its dependencies in `vendor/`, so most of this sample is library code. The seven wrong findings are a library naming its own algorithms, and code that asks which one it has. Both were fixed afterwards, and the figures were left as they are."
+  },
+  {
+   "language": "Go",
+   "files": 2948,
+   "findings": 193,
+   "findings_judged": 60,
+   "right": 60,
+   "precision": 1.0,
+   "precision_low": 0.94,
+   "lines": 716,
+   "lines_judged": 80,
+   "missed": 4,
+   "recall": 0.844,
+   "recall_low": 0.676,
+   "recall_high": 0.932,
+   "measured_with": "names followed between files, after the fix",
+   "projects": [
+    {
+     "url": "https://github.com/go-gitea/gitea",
+     "commit": "3b7a21e21b776d86bd2bfc08e658919dbf1678b8"
+    },
+    {
+     "url": "https://github.com/cert-manager/cert-manager",
+     "commit": "050c92e6c368ae667b395e60dd0c1e300dc01057"
+    },
+    {
+     "url": "https://github.com/containers/image",
+     "commit": "df7e80d2d19872b61f352a8a182ec934dc0c2346"
+    }
+   ],
+   "reported": [
+    {
+     "at": "gitea/routers/api/actions/artifacts.go:367",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "gitea/routers/api/packages/maven/maven.go:139",
+     "primitive": "SHA-512",
+     "right": true
+    },
+    {
+     "at": "gitea/routers/api/packages/maven/maven.go:130",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "image/signature/sigstore/fulcio/fulcio.go:44",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/secret/secret.go:70",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/routers/api/packages/chef/auth.go:234",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:789",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "cert-manager/third_party/forked/acme/acme.go:556",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/services/auth/auth_token.go:51",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/cmd/web_https.go:38",
+     "primitive": "ECDH",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/secret/secret.go:59",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/modelmigration/v1_14/v166.go:55",
+     "primitive": "PBKDF2",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/base/tool.go:82",
+     "primitive": "HMAC-SHA-1",
+     "right": true
+    },
+    {
+     "at": "gitea/services/packages/alpine/repository.go:278",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "gitea/services/packages/auth.go:46",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/packages/rpm/sign.go:24",
+     "primitive": "SHA-224",
+     "right": true
+    },
+    {
+     "at": "gitea/services/packages/alpine/repository.go:257",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "image/signature/internal/rekor_set.go:119",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "gitea/routers/api/packages/maven/maven.go:136",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/services/oauth2_provider/jwtsigningkey.go:354",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/setting/oauth2.go:112",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "gitea/services/webhook/deliver.go:100",
+     "primitive": "HMAC-SHA-1",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/packages/alpine/metadata.go:128",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "gitea/services/attachment/attachment.go:33",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/packages/rpm/sign.go:24",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "cert-manager/pkg/acme/accounts/registry.go:206",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/services/packages/rpm/repository.go:632",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/cmd/web_https.go:42",
+     "primitive": "Hybrid SecP384r1MLKEM1024",
+     "right": true
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:815",
+     "primitive": "ML-DSA-65 (FIPS 204)",
+     "right": true
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:802",
+     "primitive": "Ed25519",
+     "right": true
+    },
+    {
+     "at": "gitea/services/asymkey/commit.go:518",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/packages/multi_hasher.go:44",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "gitea/cmd/cert.go:119",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "gitea/cmd/cert.go:115",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/avatar/identicon/identicon.go:43",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:792",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "gitea/services/oauth2_provider/jwtsigningkey.go:258",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:640",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "gitea/services/auth/auth_token.go:118",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/generate/generate.go:40",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "gitea/services/mailer/token/token.go:126",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/generate.go:169",
+     "primitive": "ECDSA",
+     "right": true
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:639",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/git/object_format.go:48",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/packages/rpm/sign.go:24",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "gitea/services/oauth2_provider/jwtsigningkey.go:244",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "gitea/models/auth/oauth2.go:231",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/generate/generate.go:112",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/packages/multi_hasher.go:46",
+     "primitive": "SHA-512",
+     "right": true
+    },
+    {
+     "at": "cert-manager/internal/vault/vault.go:894",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/routers/api/actions/artifacts_chunks.go:93",
+     "primitive": "MD5",
+     "right": true
+    },
+    {
+     "at": "gitea/services/oauth2_provider/jwtsigningkey.go:255",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "gitea/models/git/commit_status.go:563",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "cert-manager/pkg/issuer/acme/setup.go:444",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "gitea/models/auth/oauth2.go:244",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "gitea/modules/util/legacy.go:67",
+     "primitive": "AES (key size not seen)",
+     "right": true
+    },
+    {
+     "at": "gitea/routers/api/packages/chef/auth.go:253",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "gitea/routers/api/packages/maven/maven.go:133",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "image/signature/internal/rekor_set.go:116",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:638",
+     "primitive": "RSA",
+     "right": true
+    }
+   ],
+   "not_reported": [
+    {
+     "at": "cert-manager/internal/apis/certmanager/validation/certificate.go:176",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:821",
+     "missed": false
+    },
+    {
+     "at": "gitea/services/oauth2_provider/jwtsigningkey.go:203",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/util/legacy.go:45",
+     "missed": false
+    },
+    {
+     "at": "gitea/models/packages/package_file.go:213",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/packages/multi_hasher.go:78",
+     "missed": false
+    },
+    {
+     "at": "gitea/services/repository/push.go:380",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/auth/password/hash/pbkdf2.go:22",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/client/applyconfigurations/acme/v1/acmeexternalaccountbinding.go:73",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:528",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/controller/certificaterequests/selfsigned/selfsigned.go:210",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/generate.go:155",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:194",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:705",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/generate.go:180",
+     "missed": false
+    },
+    {
+     "at": "gitea/modelmigration/v1_9/v82.go:96",
+     "missed": false
+    },
+    {
+     "at": "gitea/services/convert/attachment.go:40",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/internal/apis/certmanager/validation/certificate.go:50",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/generate.go:213",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/generate.go:126",
+     "missed": false
+    },
+    {
+     "at": "gitea/modelmigration/v1_12/v124.go:15",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/match.go:63",
+     "missed": false
+    },
+    {
+     "at": "gitea/modelmigration/v1_9/v85.go:71",
+     "missed": false
+    },
+    {
+     "at": "gitea/models/user/user.go:112",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/issuer/acme/dns/rfc2136/tsig.go:66",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/controller/certificates/keymanager/keymanager_controller.go:60",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:788",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/repository/repo.go:276",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/internal/apis/certmanager/validation/certificate.go:57",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/auth/password/hash/bcrypt.go:11",
+     "missed": false
+    },
+    {
+     "at": "gitea/cmd/cert.go:43",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/git/repo_branch.go:86",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/apis/acme/v1/types_issuer.go:157",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/git/object_id.go:39",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/git/object_id.go:65",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/third_party/forked/acme/jws.go:160",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:635",
+     "missed": true
+    },
+    {
+     "at": "image/signature/policy_eval_sigstore.go:210",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/third_party/forked/acme/jws.go:234",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/match.go:154",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/internal/apis/certmanager/validation/certificate.go:191",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/apis/certmanager/v1/types_certificate.go:121",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/structs/package.go:46",
+     "missed": false
+    },
+    {
+     "at": "gitea/services/packages/debian/repository.go:348",
+     "missed": false
+    },
+    {
+     "at": "gitea/services/oauth2_provider/jwtsigningkey.go:90",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/packages/multi_hasher.go:53",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/internal/apis/certmanager/validation/certificate.go:174",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/internal/apis/certmanager/validation/certificate.go:59",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/generate/generate.go:110",
+     "missed": false
+    },
+    {
+     "at": "gitea/services/oauth2_provider/jwtsigningkey.go:136",
+     "missed": false
+    },
+    {
+     "at": "gitea/cmd/web_https.go:65",
+     "missed": true
+    },
+    {
+     "at": "gitea/modules/git/maintenance.go:130",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/auth/password/hash/argon2.go:47",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/ssh/ssh.go:331",
+     "missed": false
+    },
+    {
+     "at": "gitea/models/packages/package_blob.go:36",
+     "missed": false
+    },
+    {
+     "at": "gitea/modelmigration/v1_9/v85.go:75",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/match.go:64",
+     "missed": false
+    },
+    {
+     "at": "gitea/services/automerge/notify.go:64",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/issuer/acme/dns/rfc2136/rfc2136.go:55",
+     "missed": false
+    },
+    {
+     "at": "gitea/services/oauth2_provider/jwtsigningkey.go:250",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/third_party/forked/acme/types.go:53",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/git/object_format.go:40",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/auth/password/hash/scrypt.go:59",
+     "missed": false
+    },
+    {
+     "at": "gitea/models/asymkey/ssh_key_parse.go:242",
+     "missed": false
+    },
+    {
+     "at": "gitea/routers/web/feed/convert.go:222",
+     "missed": false
+    },
+    {
+     "at": "gitea/routers/web/devtest/devtest.go:120",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/issuer/acme/setup.go:291",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/internal/apis/certmanager/validation/issuer.go:567",
+     "missed": false
+    },
+    {
+     "at": "gitea/routers/web/devtest/devtest.go:81",
+     "missed": false
+    },
+    {
+     "at": "gitea/cmd/generate.go:84",
+     "missed": true
+    },
+    {
+     "at": "cert-manager/pkg/issuer/ca/setup.go:82",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/controller/certificate-shim/helper.go:263",
+     "missed": false
+    },
+    {
+     "at": "gitea/services/mailer/token/token.go:106",
+     "missed": false
+    },
+    {
+     "at": "gitea/models/avatars/avatar.go:30",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:185",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/storage/s3.go:224",
+     "missed": false
+    },
+    {
+     "at": "gitea/services/webhook/notifier.go:981",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/repository/repo.go:255",
+     "missed": false
+    },
+    {
+     "at": "gitea/modules/auth/password/hash/pbkdf2.go:27",
+     "missed": false
+    },
+    {
+     "at": "cert-manager/pkg/util/pki/csr.go:517",
+     "missed": true
+    }
+   ]
   },
   {
    "language": "C and C++",
@@ -3371,6 +5334,660 @@
     },
     {
      "at": "nodemailer/src/smtp-connection/index.ts:2430",
+     "missed": false
+    }
+   ]
+  },
+  {
+   "language": "JavaScript and TypeScript",
+   "files": 13172,
+   "findings": 179,
+   "findings_judged": 60,
+   "right": 60,
+   "precision": 1.0,
+   "precision_low": 0.94,
+   "lines": 646,
+   "lines_judged": 80,
+   "missed": 2,
+   "recall": 0.917,
+   "recall_low": 0.75,
+   "recall_high": 0.976,
+   "measured_with": "names followed between files",
+   "projects": [
+    {
+     "url": "https://github.com/documenso/documenso",
+     "commit": "1af80278910157ec04783552cfeafd2ce017fbad"
+    },
+    {
+     "url": "https://github.com/novuhq/novu",
+     "commit": "719fa7d9863f7001547cf8709b6fa1add7ea8dc7"
+    },
+    {
+     "url": "https://github.com/ente-io/ente",
+     "commit": "43aa0fbfb288b05a1a75913da1d1bf3b59aa32d8"
+    }
+   ],
+   "reported": [
+    {
+     "at": "novu/docker/box/src/box/bridge.ts:67",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/libs/application-generic/src/services/audit-log/audit-request-context.ts:157",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/enterprise/workers/thalamus-observer/src/session-observer.ts:631",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/step-resolvers/usecases/deploy-step-resolver/deploy-step-resolver.usecase.ts:465",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/enterprise/workers/socket/src/session.ts:46",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "ente/web/packages/base/crypto/libsodium.ts:62",
+     "primitive": "XChaCha20-Poly1305",
+     "right": true
+    },
+    {
+     "at": "novu/libs/application-generic/src/services/subscriber-sessions/token-signing-algorithms.ts:75",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "documenso/packages/lib/server-only/auth/hash.ts:10",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/shared/utils/client-ip.ts:101",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "documenso/packages/lib/server-only/user/update-password.ts:70",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/agents/web-chat/web-chat-agent-hash.ts:16",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/packages/novu/src/commands/sync.ts:118",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/packages/providers/src/lib/chat/photon-imessage/photon-imessage.provider.ts:607",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/integrations/usecases/generate-msteams-arm-template/generate-msteams-arm-template.usecase.ts:77",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/packages/framework/src/utils/crypto.utils.ts:27",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "ente/web/packages/base/crypto/libsodium.ts:242",
+     "primitive": "XChaCha20-Poly1305",
+     "right": true
+    },
+    {
+     "at": "novu/libs/application-generic/src/encryption/cipher.ts:22",
+     "primitive": "AES-256",
+     "right": true
+    },
+    {
+     "at": "novu/packages/chat-adapter/src/signature.ts:55",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/support/guards/plain-cards.guard.ts:16",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/packages/providers/src/lib/email/mailgun/mailgun.provider.ts:270",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/environments-v1/usecases/create-environment/create-environment.usecase.ts:104",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/libs/application-generic/src/services/subscriber-sessions/token-signing-algorithms.ts:27",
+     "primitive": "ECDH",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/inbox/usecases/session/session.usecase.ts:687",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/playground/nextjs/src/pages/api/fcm-subscribe-topic.ts:51",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "novu/packages/providers/src/lib/email/brevo/brevo.provider.ts:313",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "documenso/packages/lib/server-only/embedding/create-embed-signature-key.ts:14",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "ente/infra/workers/photobook-orders/test.mjs:275",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "ente/infra/workers/photobook-orders/src/index.ts:336",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/libs/application-generic/src/services/subscriber-sessions/token-signing-algorithms.ts:23",
+     "primitive": "HKDF",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/environments-v1/usecases/generate-unique-api-key/generate-unique-api-key.usecase.ts:30",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/signers/capture-signer.ts:89",
+     "primitive": "SHA-512",
+     "right": true
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/signers/capture-signer.ts:81",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/agents/mcp/oauth/generate-mcp-oauth-url/generate-mcp-oauth-url.usecase.ts:1016",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "ente/infra/workers/photobook-orders/src/index.ts:307",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/libs/testing/src/user.session.ts:274",
+     "primitive": "RSA",
+     "right": true
+    },
+    {
+     "at": "novu/libs/application-generic/src/services/subscriber-sessions/verify-subscriber-session.ts:31",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/auth/api-key-revocation/api-key-revocation.policy.ts:188",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/libs/application-generic/src/usecases/workflow/workflow-audit.ts:278",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "ente/web/packages/base/crypto/libsodium.ts:57",
+     "primitive": "XSalsa20-Poly1305",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/auth/usecases/update-password/update-password.usecase.ts:28",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/inbox/e2e/subscriber-tokens-required.e2e.ts:252",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/libs/application-generic/src/utils/issues.ts:150",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "documenso/packages/lib/universal/crypto.ts:12",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/auth/e2e/internal-auth.e2e-ee.ts:28",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/environments-v1/usecases/regenerate-api-keys/regenerate-api-keys.usecase.ts:43",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/docker/box/src/box/build.ts:231",
+     "primitive": "SHA-1",
+     "right": true
+    },
+    {
+     "at": "novu/libs/testing/src/user.service.ts:33",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "novu/apps/agent-inbox-mcp/src/recipients.ts:29",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/playground/copilot-evals/src/novu.ts:130",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "documenso/packages/lib/universal/crypto.ts:26",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/apps/worker/src/app/workflow/usecases/inbound-email-parse/strategies/resolve-thread-id.ts:20",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/enterprise/workers/step-resolver/src/auth/hmac.ts:39",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/auth/usecases/update-password/update-password.usecase.ts:44",
+     "primitive": "bcrypt",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/human/services/human-agent-picture.service.ts:104",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/packages/providers/src/lib/push/push-webhook/push-webhook.provider.ts:101",
+     "primitive": "HMAC",
+     "right": true
+    },
+    {
+     "at": "ente/web/apps/legacy/next.config.js:9",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "ente/desktop/scripts/ffmpeg.js:48",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "novu/libs/application-generic/src/services/cache/key-builders/crypto.ts:4",
+     "primitive": "SHA-256",
+     "right": true
+    },
+    {
+     "at": "ente/web/packages/base/crypto/libsodium.ts:275",
+     "primitive": "XChaCha20-Poly1305",
+     "right": true
+    },
+    {
+     "at": "novu/apps/api/src/app/auth/usecases/register/user-register.usecase.ts:27",
+     "primitive": "bcrypt",
+     "right": true
+    }
+   ],
+   "not_reported": [
+    {
+     "at": "novu/apps/api/src/app/subscribers/usecases/chat-oauth/chat-oauth.usecase.ts:209",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/lib/utils/email-domains.ts:4",
+     "missed": true
+    },
+    {
+     "at": "novu/libs/dal/src/repositories/integration/integration.schema.ts:32",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/inbox/e2e/subscriber-tokens-required.e2e.ts:251",
+     "missed": false
+    },
+    {
+     "at": "novu/libs/application-generic/src/dtos/credentials.dto.ts:38",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/auth/e2e/internal-auth.e2e-ee.ts:39",
+     "missed": false
+    },
+    {
+     "at": "novu/packages/providers/src/lib/email/email-webhook/email-webhook.provider.ts:208",
+     "missed": false
+    },
+    {
+     "at": "ente/rust/checks/dependency-boundaries/check.mjs:44",
+     "missed": false
+    },
+    {
+     "at": "novu/packages/shared/src/consts/providers/credentials/provider-credentials.ts:1148",
+     "missed": false
+    },
+    {
+     "at": "ente/web/apps/space/src/services/web-push.ts:269",
+     "missed": false
+    },
+    {
+     "at": "ente/infra/workers/photobook-orders/test.mjs:273",
+     "missed": false
+    },
+    {
+     "at": "ente/web/apps/auth/src/services/code.ts:137",
+     "missed": false
+    },
+    {
+     "at": "ente/web/packages/base/crypto/libsodium.ts:97",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/algorithm-resolver.ts:315",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/dashboard/src/components/integrations/components/integrations-list.tsx:168",
+     "missed": false
+    },
+    {
+     "at": "novu/libs/application-generic/src/usecases/conditions-filter/conditions-filter.usecase.ts:283",
+     "missed": false
+    },
+    {
+     "at": "ente/web/packages/gallery/services/upload/remote.ts:184",
+     "missed": false
+    },
+    {
+     "at": "ente/web/apps/space/src/services/space.ts:621",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/algorithm-resolver.ts:81",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/algorithm-resolver.ts:338",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/agents/e2e/web-chat-conversation.e2e.ts:273",
+     "missed": false
+    },
+    {
+     "at": "ente/desktop/scripts/ort.js:68",
+     "missed": false
+    },
+    {
+     "at": "novu/packages/shared/src/dto/session/session.dto.ts:2",
+     "missed": false
+    },
+    {
+     "at": "ente/web/apps/ensu/src/services/llm/provider.ts:710",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/integrations/e2e/generate-connect-oauth-url.e2e.ts:119",
+     "missed": false
+    },
+    {
+     "at": "novu/libs/application-generic/src/usecases/execute-step-resolver/execute-step-resolver-request.usecase.ts:261",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/agents/e2e/web-chat-conversation.e2e.ts:402",
+     "missed": false
+    },
+    {
+     "at": "documenso/apps/remix/server/api/files/files.helpers.ts:205",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/inbox/e2e/session.e2e.ts:1480",
+     "missed": false
+    },
+    {
+     "at": "novu/packages/providers/src/lib/chat/chat-webhook/chat-webhook.provider.ts:27",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/inbox/e2e/session.e2e.ts:944",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/inbox/e2e/session.e2e.ts:1156",
+     "missed": false
+    },
+    {
+     "at": "ente/rust/checks/dependency-boundaries/test.mjs:146",
+     "missed": false
+    },
+    {
+     "at": "novu/libs/internal-sdk/src/models/components/credentialsdto.ts:122",
+     "missed": false
+    },
+    {
+     "at": "novu/packages/providers/src/lib/email/email-webhook/email-webhook.provider.ts:84",
+     "missed": false
+    },
+    {
+     "at": "ente/web/apps/photos/src/services/watch.ts:562",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/subscribers/usecases/chat-oauth/chat-oauth.usecase.ts:63",
+     "missed": false
+    },
+    {
+     "at": "novu/enterprise/workers/step-resolver/worker-configuration.d.ts:2028",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/mcp-server/worker-configuration.d.ts:2130",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/inbox/e2e/shared-connection-scope.e2e.ts:276",
+     "missed": false
+    },
+    {
+     "at": "novu/libs/application-generic/src/utils/hmac.ts:31",
+     "missed": false
+    },
+    {
+     "at": "novu/libs/application-generic/src/usecases/execute-step-resolver/execute-step-resolver-request.usecase.ts:269",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/inbox/e2e/session-token.e2e.ts:415",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/worker/src/app/workflow/usecases/inbound-email-parse/strategies/reply-to.strategy.ts:340",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/algorithm-resolver.ts:61",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/inbox/e2e/session-token.e2e.ts:529",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/agents/e2e/web-chat-conversation.e2e.ts:328",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/shared/services/novu-tokens.service.ts:199",
+     "missed": true
+    },
+    {
+     "at": "documenso/packages/lib/types/signature-level.ts:33",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/algorithm-resolver.ts:342",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/dashboard/src/components/integrations/components/hooks/use-visible-provider-credentials.ts:46",
+     "missed": false
+    },
+    {
+     "at": "novu/playground/nextjs/src/pages/connect-chat/index.tsx:196",
+     "missed": false
+    },
+    {
+     "at": "novu/docker/box/src/shared/auth.ts:52",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/inbox/e2e/session.e2e.ts:223",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/environments-v1/usecases/get-subscriber-session-stats/get-subscriber-session-stats.e2e.ts:152",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/signers/capture-signer.ts:98",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/widgets/usecases/initialize-session/initialize-session.usecase.ts:109",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/widgets/usecases/initialize-session/initialize-session.usecase.ts:89",
+     "missed": false
+    },
+    {
+     "at": "ente/desktop/scripts/vips.js:84",
+     "missed": false
+    },
+    {
+     "at": "novu/packages/agentinbox/src/listen/fake-codex.fixture.mjs:695",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/widgets/usecases/initialize-session/initialize-session.usecase.ts:75",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/algorithm-resolver.ts:47",
+     "missed": false
+    },
+    {
+     "at": "ente/infra/workers/photobook-orders/src/index.ts:320",
+     "missed": false
+    },
+    {
+     "at": "novu/packages/providers/src/lib/push/push-webhook/push-webhook.provider.ts:98",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/dashboard/src/hooks/use-inbox-auth.ts:30",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/lib/constants/app.ts:149",
+     "missed": false
+    },
+    {
+     "at": "ente/infra/workers/photobook-orders/src/index.ts:1348",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/subscribers/subscribersV1.controller.ts:881",
+     "missed": false
+    },
+    {
+     "at": "novu/libs/application-generic/src/factories/mail/handlers/email-webhook.handler.ts:14",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/integrations/e2e/generate-connect-oauth-url.e2e.ts:96",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/environments-v1/dtos/dashboard-inbox-hashes-response.dto.ts:4",
+     "missed": false
+    },
+    {
+     "at": "ente/rust/checks/dependency-boundaries/check.mjs:43",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/algorithm-resolver.ts:87",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/signers/capture-signer.ts:84",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/dashboard/src/components/workflow-editor/steps/http-request/use-copy-prompt.tsx:22",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/mcp-server/worker-configuration.d.ts:1219",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/dashboard/src/components/integrations/components/guided-credentials-setup.tsx:565",
+     "missed": false
+    },
+    {
+     "at": "novu/apps/api/src/app/agents/e2e/web-chat-conversation.e2e.ts:286",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/email/preview/vite.config.ts:63",
+     "missed": false
+    },
+    {
+     "at": "documenso/packages/ee/server-only/signing/csc/signers/capture-signer.ts:88",
      "missed": false
     }
    ]
