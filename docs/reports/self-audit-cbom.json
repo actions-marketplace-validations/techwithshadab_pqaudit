@@ -2,28 +2,28 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:a7f07365-884f-4a09-808f-ffc738d88a7e",
+  "serialNumber": "urn:uuid:d84f10c2-ebba-4220-85b8-835bf308e32e",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-20T18:03:18Z",
+    "timestamp": "2026-12-23T19:09:11Z",
     "tools": {
       "components": [
         {
           "type": "application",
           "name": "pqaudit",
           "publisher": "Shadab Hussain",
-          "version": "1.0.3"
+          "version": "1.1.0"
         }
       ]
     },
     "properties": [
       {
         "name": "pqaudit:python_version",
-        "value": "3.10.12"
+        "value": "3.13.18"
       },
       {
         "name": "pqaudit:openssl_version",
-        "value": "OpenSSL 3.0.2 15 Mar 2022"
+        "value": "OpenSSL 3.5.9 29 Sep 2026"
       },
       {
         "name": "pqaudit:data_lifetime_years",
@@ -31,7 +31,11 @@
       },
       {
         "name": "pqaudit:quantum_horizon_years",
-        "value": "10"
+        "value": "9"
+      },
+      {
+        "name": "pqaudit:quantum_horizon_reason",
+        "value": "the years left until 2035, after which NIST IR 8547 disallows RSA, elliptic curves and Diffie-Hellman"
       }
     ]
   },
@@ -39,8 +43,8 @@
     {
       "type": "cryptographic-asset",
       "bom-ref": "crypto-asset-1",
-      "name": "ECDH",
-      "description": "Python dependency `cryptography`: Core crypto/X.509 library; audit RSA/EC usage and upgrade OpenSSL for PQC",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512` (SSH key exchange)",
       "cryptoProperties": {
         "assetType": "algorithm",
         "algorithmProperties": {
@@ -48,28 +52,26 @@
           "cryptoFunctions": [
             "keyderive",
             "encapsulate"
-          ],
-          "classicalSecurityLevel": 128,
-          "nistQuantumSecurityLevel": 0
-        },
-        "oid": "1.2.840.10045.2.1"
+          ]
+        }
       },
       "evidence": {
         "occurrences": [
           {
-            "location": "pyproject.toml (cryptography)",
-            "additionalContext": "source=manifest"
+            "location": "pqaudit/algnames.py",
+            "line": 258,
+            "additionalContext": "source=code"
           }
         ]
       },
       "properties": [
         {
           "name": "pqaudit:priority",
-          "value": "P2"
+          "value": "OK"
         },
         {
           "name": "pqaudit:exposure",
-          "value": "broken_by_shor"
+          "value": "acceptable"
         },
         {
           "name": "pqaudit:hndl_at_risk",
@@ -77,11 +79,1057 @@
         },
         {
           "name": "pqaudit:effort",
-          "value": "high"
+          "value": "none"
         },
         {
           "name": "pqaudit:replacement",
-          "value": "ML-KEM (FIPS 203) or hybrid X25519MLKEM768; CNSA 2.0: ML-KEM-1024"
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-2",
+      "name": "HMAC",
+      "description": "Python `hmac.new` with SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "mac",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/awssig.py",
+            "line": 121,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (HMAC-SHA-384 or HMAC-SHA-512 where CNSA 2.0 applies)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-3",
+      "name": "SHA-256",
+      "description": "Python `hashlib.sha256` call",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2
+        },
+        "oid": "2.16.840.1.101.3.4.2.1"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/awssig.py",
+            "line": 39,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (SHA-384 or SHA-512 where CNSA 2.0 applies)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-4",
+      "name": "HMAC",
+      "description": "Python `hmac.new` with SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "mac",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/awssig.py",
+            "line": 43,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (HMAC-SHA-384 or HMAC-SHA-512 where CNSA 2.0 applies)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-5",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/classify.py",
+            "line": 1149,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-6",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/classify.py",
+            "line": 1150,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-7",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/classify.py",
+            "line": 1169,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-8",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/configs.py",
+            "line": 19,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-9",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/configs.py",
+            "line": 20,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-10",
+      "name": "Hybrid X25519MLKEM768",
+      "description": "Python `mlkem768x25519-sha256` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/libversions.py",
+            "line": 40,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (NSA CNSA 2.0 asks for ML-KEM-1024)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-11",
+      "name": "Hybrid X25519MLKEM768",
+      "description": "Python `mlkem768x25519-sha256` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/libversions.py",
+            "line": 42,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (NSA CNSA 2.0 asks for ML-KEM-1024)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-12",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/libversions.py",
+            "line": 95,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-13",
+      "name": "HMAC",
+      "description": "Python `hmac.new` with SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "mac",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/quic.py",
+            "line": 130,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (HMAC-SHA-384 or HMAC-SHA-512 where CNSA 2.0 applies)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-14",
+      "name": "HMAC",
+      "description": "Python `hmac.new` with SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "mac",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/quic.py",
+            "line": 134,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (HMAC-SHA-384 or HMAC-SHA-512 where CNSA 2.0 applies)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-15",
+      "name": "Hybrid X25519MLKEM768",
+      "description": "Python `mlkem768x25519-sha256` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/remediate.py",
+            "line": 35,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (NSA CNSA 2.0 asks for ML-KEM-1024)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-16",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512@openssh.com` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/remediate.py",
+            "line": 38,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-17",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/rules/c.py",
+            "line": 233,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-18",
+      "name": "Hybrid X25519MLKEM768",
+      "description": "Python `mlkem768x25519-sha256` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/rules/go.py",
+            "line": 255,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (NSA CNSA 2.0 asks for ML-KEM-1024)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-19",
+      "name": "Hybrid X25519MLKEM768",
+      "description": "Python `mlkem768x25519-sha256` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/ssh.py",
+            "line": 256,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (NSA CNSA 2.0 asks for ML-KEM-1024)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-20",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/ssh.py",
+            "line": 263,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-21",
+      "name": "Hybrid sntrup761x25519",
+      "description": "Python `sntrup761x25519-sha512` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "pqaudit/standards.py",
+            "line": 115,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "mlkem768x25519-sha256 (OpenSSH 9.9+) where a NIST standard is required"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-22",
+      "name": "Hybrid X25519MLKEM768",
+      "description": "Python `mlkem768x25519-sha256` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "scripts/generate_demo_reports.py",
+            "line": 236,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (NSA CNSA 2.0 asks for ML-KEM-1024)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-asset-23",
+      "name": "Hybrid X25519MLKEM768",
+      "description": "Python `mlkem768x25519-sha256` (SSH key exchange)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "cryptoFunctions": [
+            "keyderive",
+            "encapsulate"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "scripts/generate_demo_reports.py",
+            "line": 80,
+            "additionalContext": "source=code"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "pqaudit:priority",
+          "value": "OK"
+        },
+        {
+          "name": "pqaudit:exposure",
+          "value": "acceptable"
+        },
+        {
+          "name": "pqaudit:hndl_at_risk",
+          "value": "false"
+        },
+        {
+          "name": "pqaudit:effort",
+          "value": "none"
+        },
+        {
+          "name": "pqaudit:replacement",
+          "value": "none required (NSA CNSA 2.0 asks for ML-KEM-1024)"
         }
       ]
     }

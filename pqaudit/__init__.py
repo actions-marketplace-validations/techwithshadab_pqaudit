@@ -1,6 +1,6 @@
 """pqaudit: post-quantum readiness auditing for small organisations, by Shadab Hussain."""
 
-__version__ = "1.1.0.dev0"
+__version__ = "1.1.0"
 ORGANIZATION = "Shadab Hussain"
 AUDIT_SCHEMA_VERSION = "1.0.0"
 DIFF_SCHEMA_VERSION = "1.0.0"

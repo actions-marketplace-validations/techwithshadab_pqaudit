@@ -3,7 +3,17 @@
 All notable changes to **`pqaudit`** are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-23
+
+pqaudit now follows source code to the library call in twelve languages, where it used to do that only in Python. It
+answers correctly for TLS servers it got wrong before, and tests its own fixes on the server they are for.
+
+**When you upgrade:**
+- Expect more findings and a lower score for the same project. Write a new baseline, or use `--baseline` with
+  `--fail-on` to count only what is new.
+- If an AI agent uses the MCP server on files outside the folder it starts in, or on internal hosts, add `--root` or
+  `--allow-private`.
+- `remediate --apply` now returns 1 when a file still needs attention.
 
 ### Added
 - **Algorithm names are followed from file to file** in Java, Kotlin, Go, JavaScript and TypeScript. A constant
@@ -70,6 +80,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   to 3.6.1 settle for a classical group. It is a low-confidence finding, because a configuration file does not
   say which OpenSSL reads it.
 - An adapter for the independent benchmark groundtruth-pqc, in `scripts/groundtruth_adapter.py`.
+- **For Python programs:** `probe_key_exchange()` and `KeyExchangeProbe`, `MCPAccess`, and `addresses=` on the TLS
+  and SSH probe functions to pin a connection to addresses the caller has already checked.
 
 ### Fixed
 - **`--discover-ct` failed on every domain**, in every release so far.
@@ -94,6 +106,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   that OpenSSH before 9.9 does not know. The line now goes before the first `Match`, with the older name.
 - **A patch could lock clients out.** Key exchange lists were replaced. The groups and names a config already
   allows now stay, behind the hybrid one, and a new `KexAlgorithms` line keeps OpenSSH's defaults.
+- **RSA signatures were described as data that can be recorded now and read later.** Nobody can do that to a
+  signature. RSA that signs is now rated as signing, like ECDSA. All the token algorithms from `RS256` to `PS512` are
+  rated alike, where only three were known before. RSA in a TLS suite counts as authentication or as key exchange,
+  in code as in configs, and the second is no longer hidden by the first. An algorithm that costs points at `P1` is
+  not charged again for its less urgent uses.
 - **Strong cipher lists were called weak and replaced**, because `-SHA384` was read as SHA-1.
 - **An nginx block on one line got no patch**, and `ssl_protocols TLSv1.3 TLSv1;` was taken for safe.
 - `remediate` adds no `curves` line to a Caddyfile. Caddy offers hybrid by default from 2.10, and an older
@@ -197,10 +214,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Node 24.
 - The leaderboard is republished only when a verdict or a score changes, names the change in the pull
   request, and marks project scores as provisional.
-
-### Added
-- `probe_key_exchange()` and `KeyExchangeProbe`, `MCPAccess`, and `addresses=` on the TLS and SSH probe
-  functions to pin a connection to addresses the caller has already checked.
 
 ## [1.0.5] - 2026-12-20
 

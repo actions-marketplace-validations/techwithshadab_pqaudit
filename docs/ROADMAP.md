@@ -41,19 +41,24 @@ Every audit answers three practical questions:
 
 ---
 
-## Future Roadmap (`v1.1.0+`)
+## Shipped in `v1.1.0`
 
 - [x] Read Go, TypeScript, Java and eight more languages by the library calls they make, with key sizes, aliases, constants and helper functions (`pqaudit/apiscan.py`, `pqaudit/rules/`), and from file to file in Java, Kotlin, Go, JavaScript and TypeScript (`pqaudit/project.py`)
-- [ ] Raise the share of uses found in C, C++ and Python, the weakest in the [accuracy measurement](guides/accuracy.md)
-- [ ] An independent accuracy score
 - [x] Read-only key inventory of AWS KMS and ACM, Google Cloud KMS and Azure Key Vault, opt-in and with nothing to install (`pqaudit/awsinventory.py`, `pqaudit/cloudinventory.py`)
-- [ ] Try that inventory on real accounts, and drop its experimental label
 - [x] Container images layer by layer, and the versions of cryptography libraries inside programs (`pqaudit/images.py`, `pqaudit/binaries.py`)
 - [x] HTTP/3, DNS over QUIC, PostgreSQL, MySQL and LDAP on the wire (`pqaudit/quic.py`, `pqaudit/tls.py`)
 - [x] IPsec configs of strongSwan and Libreswan (`pqaudit/ipsec.py`)
 - [x] Fixes tried on real servers in CI, on Linux and macOS (`scripts/real_servers.py`)
-- [ ] Re-benchmark flagship open-source repositories under Scoring v2 (`--target-type library` / `protocol` / `ai-agent`) and publish updated benchmark report
+- [x] Eleven open-source projects measured again under Scoring v2, with every change since 1.0.5 explained ([report](reports/oss-benchmark-2026.md))
 - [x] Fixes for Terraform, CloudFormation and Envoy, and steps for `cert-manager` and KMS keys (`pqaudit/iacfix.py`)
 - [x] Fixes that the server itself tests, with a rollback (`pqaudit/safeapply.py`), and `pqaudit verify-fix`
 - [x] Detection rules as JSON files, for contributors and in-house libraries (`pqaudit/rulefiles.py`)
 - [x] CycloneDX 1.7 output, and the TLS probe checked against a published scanner lab in CI
+
+---
+
+## Future Roadmap
+
+- [ ] Raise the share of uses found in C, C++ and Python, the weakest in the [accuracy measurement](guides/accuracy.md)
+- [ ] An independent accuracy score
+- [ ] Try that inventory on real accounts, and drop its experimental label
