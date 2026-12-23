@@ -574,12 +574,12 @@ def _patch_postgresql(text: str, recipe: Recipe) -> tuple[str, list[str]]:
     # PostgreSQL 18 brought ssl_groups, and its sample file names it in a comment. An older
     # server refuses to start on the name, so it is only added where that comment shows it is known.
     uses_tls = re.search(r"(?im)^[^\S\n]*ssl\s*=\s*['\"]?(?:on|true|yes|1)\b", text)
-    has_groups = re.search(r"(?im)^[^\S\n]*ssl_groups\s*=", text)
+    has_groups = re.search(r"(?im)^[^\S\n]*(?:ssl_groups\s*=|ssl_ecdh_curve\s*=[^#\n]*:)", text)
 
     for line in lines:
         body, end = _split_line(line)
         m = re.match(
-            r"^(\s*)(ssl_min_protocol_version|ssl_ciphers|ssl_groups)\s*=?\s*"
+            r"^(\s*)(ssl_min_protocol_version|ssl_max_protocol_version|ssl_ciphers|ssl_groups|ssl_ecdh_curve)\s*=?\s*"
             r"(?:'([^']*)'|\"([^\"]*)\"|([^\s#'\"]+))(.*)$",
             body,
             re.IGNORECASE,
@@ -588,17 +588,23 @@ def _patch_postgresql(text: str, recipe: Recipe) -> tuple[str, list[str]]:
             indent, name, rest = m.group(1), m.group(2).lower(), m.group(6)
             val = next(v for v in m.group(3, 4, 5) if v is not None).strip()
             if name == "ssl_min_protocol_version" and val.lower() in _OLD_TLS:
-                out.append(f"{indent}ssl_min_protocol_version = 'TLSv1.3'{rest}{end}")
-                changes.append("Upgrade PostgreSQL ssl_min_protocol_version to 'TLSv1.3'")
+                out.append(f"{indent}ssl_min_protocol_version = 'TLSv1.2'{rest}{end}")
+                changes.append("Upgrade PostgreSQL ssl_min_protocol_version to 'TLSv1.2'")
+                continue
+            if name == "ssl_max_protocol_version" and recipe.tls_hybrid and val.lower() in (*_OLD_TLS, "tlsv1.2"):
+                out.append(f"{indent}ssl_max_protocol_version = 'TLSv1.3'{rest}{end}")
+                changes.append("Raise PostgreSQL ssl_max_protocol_version to 'TLSv1.3', which hybrid needs")
                 continue
             if name == "ssl_ciphers" and _has_weak_cipher(val):
                 out.append(f"{indent}ssl_ciphers = '{_MODERN_TLS12_CIPHERS}'{rest}{end}")
                 changes.append("Replace weak PostgreSQL ssl_ciphers with AES-256-GCM / ChaCha20-Poly1305")
                 continue
-            if name == "ssl_groups" and recipe.tls_hybrid and _lacks_hybrid(val):
+            # PostgreSQL 18 still takes the old name. A list there shows it is 18, since older ones take one curve.
+            lists = name == "ssl_groups" or name == "ssl_ecdh_curve" and ":" in val
+            if lists and recipe.tls_hybrid and _lacks_hybrid(val):
                 groups = _with_hybrid(val)
-                out.append(f"{indent}ssl_groups = '{groups}'{rest}{end}")
-                changes.append(f"Enable hybrid ML-KEM in PostgreSQL ssl_groups ({groups})")
+                out.append(f"{indent}{name} = '{groups}'{rest}{end}")
+                changes.append(f"Enable hybrid ML-KEM in PostgreSQL {name} ({groups})")
                 continue
         out.append(line)
         if uses_tls and not has_groups and recipe.tls_hybrid and re.match(r"(?i)\s*#\s*ssl_groups\s*=", body):

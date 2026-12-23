@@ -132,6 +132,13 @@ def constant_name(name: str) -> tuple[str, ...]:
     return (_CONSTANT_PREFIX_RE.sub("", name, count=1),)
 
 
+# OpenSSL's names leave out RSA key exchange: `AES128-SHA`, and `ECDHE-RSA-AES128-SHA` when there is another.
+_RSA_EXCHANGE_RE = re.compile(
+    r"(?:AES(?:128|256)|CAMELLIA(?:128|256)|ARIA(?:128|256)|SEED|IDEA-CBC|DES-CBC3|RC4|NULL)"
+    r"-(?:(?:GCM-)?SHA(?:256|384)?|MD5|CCM8?)"
+)
+
+
 def parse_cipher_list(cipher_expr: str) -> list[tuple[str, str]]:
     """Extract primitives from an OpenSSL cipher list string or IANA suite names."""
     results: list[tuple[str, str]] = []
@@ -160,7 +167,7 @@ def parse_cipher_list(cipher_expr: str) -> list[tuple[str, str]]:
             matches.append(("ecdh", f"ECDHE key exchange in `{tok}`"))
         elif "DHE" in upper or "EDH" in upper:
             matches.append(("dh", f"DHE key exchange in `{tok}`"))
-        if upper.startswith(("TLS_RSA_WITH_", "SSL_RSA_WITH_")):
+        if upper.startswith(("TLS_RSA_WITH_", "SSL_RSA_WITH_")) or _RSA_EXCHANGE_RE.fullmatch(upper):
             matches.append(("rsa", f"RSA key exchange in `{tok}`"))
         elif "-RSA-" in upper or "_RSA_" in upper:
             matches.append(("rsa", f"RSA authentication in `{tok}`"))
@@ -170,6 +177,9 @@ def parse_cipher_list(cipher_expr: str) -> list[tuple[str, str]]:
             if prim not in seen:
                 seen.add(prim)
                 results.append((prim, desc))
+            elif desc.startswith("RSA key exchange"):
+                # Worse than RSA that only signs, which may have come first: recorded traffic can be read later.
+                results = [(p, desc if p == "rsa" and "authentication" in d else d) for p, d in results]
     return results
 
 

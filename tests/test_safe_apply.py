@@ -35,7 +35,7 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(servertest, "_SYSTEM_BIN", ())
     monkeypatch.setattr(servertest, "_CONFIG_FOLDERS", {kind: (str(live),) for kind in servertest._PROGRAMS})
     monkeypatch.setattr(servertest, "library_knows_group", lambda linked, group="": True)
-    monkeypatch.setattr(servertest, "_postgres_programs", lambda path: iter(()))
+    monkeypatch.setattr(servertest, "_POSTGRES_FOLDERS", ())
     return tmp_path
 
 

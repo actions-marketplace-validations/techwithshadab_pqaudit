@@ -14,6 +14,8 @@ from pathlib import PurePath
 import re
 from typing import Any
 
+from .envoytls import Setting, is_envoy, read_contexts
+
 
 _AWS_ELB_DOC = (
     "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/describe-ssl-policies.html"
@@ -60,10 +62,12 @@ def sniff_iac(name: str, text: str) -> str | None:
     if suffix == ".tf":
         return "terraform" if re.search(r'resource\s+"(?:aws_lb_listener|aws_alb_listener|aws_cloudfront_distribution|google_compute_ssl_policy)"', text) else None
     if suffix in (".yaml", ".yml"):
-        if "transport_sockets.tls.v3" in text:
+        if is_envoy(text):
             return "envoy"
         if "AWS::" in text and re.search(r"\b(?:SslPolicy|MinimumProtocolVersion)\s*:", text):
             return "cloudformation"
+    if suffix == ".json" and is_envoy(text):
+        return "envoy"
     if suffix in (".json", ".template") and "AWS::" in text and re.search(r'"(?:SslPolicy|MinimumProtocolVersion)"', text):
         return "cloudformation"
     return None
@@ -142,119 +146,92 @@ def patch_cloud_tls(text: str, *, terraform: bool) -> tuple[str, list[str]]:
                     edits.append((start + match.start(1), start + match.end(1), "TLS_1_2"))
                     changes.append(f"Raise the Google load balancer minimum from {match[1]} to TLS_1_2")
 
+    return apply_edits(text, edits), changes
+
+
+def patch_envoy(text: str, *, hybrid: bool) -> tuple[str, list[str]]:
+    """Put X25519MLKEM768 first in every Envoy TLS context, and drop TLS 1.0 and 1.1."""
+    edits: list[tuple[int, int, str]] = []
+    changes: list[str] = []
+
+    def replace_version(setting: Setting, new: str, says: str) -> None:
+        old = setting.words[0]
+        at = text.index(old, setting.value_start)
+        edits.append((at, at + len(old), new))
+        changes.append(says)
+
+    def add_inside(parent: Setting, key: str, value: str, says: str) -> None:
+        """Write one more key as the first one under a parent, in the style the parent has."""
+        body = text[parent.value_start : parent.value_end]
+        if parent.flow:  # { ... }, or JSON, where every name needs quotes
+            json_style = parent.quoted or re.match(r"\{\s*\"", body) is not None
+            name, value = (f'"{key}"', _as_json(value)) if json_style else (key, value)
+            gap = re.match(r"\{(\s*)", body)
+            space = gap[1] if gap and gap[1] else ""
+            comma = "" if re.fullmatch(r"\{\s*\}?", body) else "," if space else ", "
+            edits.append((parent.value_start + 1, parent.value_start + 1, f"{space}{name}: {value}{comma}"))
+        else:
+            child = re.search(r"(?m)^([ ]+)(?=[^\s#])", body)
+            width = len(child[1]) if child else 0
+            newline = text.find("\n", parent.value_start)
+            if not child or newline < 0:
+                return
+            line = f"{' ' * width}{key}: {value}\n"
+            if value.startswith("\n"):
+                line = f"{' ' * width}{key}:\n{' ' * width}  {value.strip()}\n"
+            edits.append((newline + 1, newline + 1, line))
+        changes.append(says)
+
+    for context in read_contexts(text):
+        settings, params = context.settings, context.params
+        oldest = settings.get("tls_minimum_protocol_version")
+        if oldest and oldest.words and oldest.words[0] in ("TLSv1_0", "TLSv1_1"):
+            replace_version(oldest, "TLSv1_2", "Raise Envoy tls_minimum_protocol_version to TLSv1_2")
+        if not hybrid or "compliance_policies" in settings:
+            continue
+        newest = settings.get("tls_maximum_protocol_version")
+        if newest and newest.words and newest.words[0] in ("TLSv1_0", "TLSv1_1", "TLSv1_2"):
+            says = "Raise Envoy tls_maximum_protocol_version to TLSv1_3 (hybrid key exchange needs TLS 1.3)"
+            replace_version(newest, "TLSv1_3", says)
+        groups = settings.get("ecdh_curves")
+        if groups and groups.words:
+            if any("mlkem" in name.lower() for name in groups.words):
+                continue
+            first = re.compile(r"[\"']?" + re.escape(groups.words[0])).search(text, groups.value_start)
+            if first is None:
+                continue
+            quote = first[0][0] if first[0][0] in "\"'" else ""
+            name = f"{quote}X25519MLKEM768{quote}"
+            if groups.flow:
+                edits.append((first.start(), first.start(), f"{name}, "))
+            else:
+                dash = text.rfind("\n", 0, first.start()) + 1
+                edits.append((dash, dash, f"{text[dash : first.start()]}{name}\n"))
+            changes.append("Put X25519MLKEM768 first in Envoy ecdh_curves")
+        elif params is not None and not groups:
+            says = f"Add hybrid post-quantum ecdh_curves to Envoy tls_params ({_ENVOY_CURVES[1:-1]})"
+            add_inside(params, "ecdh_curves", _ENVOY_CURVES, says)
+        elif params is None:
+            says = f"Add hybrid post-quantum ecdh_curves to Envoy TLS context ({_ENVOY_CURVES[1:-1]})"
+            inner = f"ecdh_curves: {_ENVOY_CURVES}"
+            add_inside(context.context, "tls_params", f"{{{inner}}}" if context.context.flow else f"\n{inner}", says)
+
+    return (apply_edits(text, edits), changes) if edits else (text, [])
+
+
+def _as_json(value: str) -> str:
+    """`{ecdh_curves: [X25519, P-256]}` with quotes around every name."""
+    return re.sub(r"[\w-]+", lambda m: f'"{m[0]}"', value)
+
+
+def apply_edits(text: str, edits: list[tuple[int, int, str]]) -> str:
+    """Replace each (start, end) with its new text."""
     out: list[str] = []
     done = 0
     for begin, finish, new in sorted(edits):
         out += [text[done:begin], new]
         done = finish
-    return "".join(out) + text[done:], changes
-
-
-def _indent(line: str) -> int:
-    """How deep a YAML line sits. A list dash counts, since the key after it is what has children."""
-    match = re.match(r"[ ]*(?:-[ ]+)*", line)
-    return match.end() if match else 0
-
-
-def _is_blank(line: str) -> bool:
-    return not line.strip() or line.lstrip().startswith("#")
-
-
-def _children(lines: list[str], parent: int) -> tuple[int, int]:
-    """Return the lines under a YAML key, as (first, one after the last)."""
-    depth = _indent(lines[parent])
-    end = parent + 1
-    last = end
-    while end < len(lines) and (_is_blank(lines[end]) or len(lines[end]) - len(lines[end].lstrip(" ")) > depth):
-        if not _is_blank(lines[end]):
-            last = end + 1
-        end += 1
-    return parent + 1, last
-
-
-def patch_envoy(text: str, *, hybrid: bool) -> tuple[str, list[str]]:
-    """Put X25519MLKEM768 first in every Envoy TLS context, and drop TLS 1.0 and 1.1."""
-    changes: list[str] = []
-    lines = text.splitlines(keepends=True)
-    inserts: dict[int, str] = {}
-
-    def add_curves(parent: int) -> None:
-        first, last = _children(lines, parent)
-        body = "".join(lines[first:last])
-        if re.search(r"(?m)^[ ]*(?:ecdh_curves|compliance_policies)[ ]*:", body):
-            return
-        child = next((line for line in lines[first:last] if not _is_blank(line)), None)
-        width = _indent(child) if child else _indent(lines[parent]) + 2
-        inserts[parent] = f"{' ' * width}ecdh_curves: {_ENVOY_CURVES}\n"
-        changes.append(f"Add hybrid post-quantum ecdh_curves to Envoy tls_params ({_ENVOY_CURVES[1:-1]})")
-
-    for number, line in enumerate(lines):
-        if _is_blank(line):
-            continue
-        old = re.match(r"^([ ]*(?:-[ ]+)?tls_minimum_protocol_version[ ]*:[ ]*[\"']?)TLSv1_[01](?=[\"'\s]|$)", line)
-        if old:
-            lines[number] = f"{old[1]}TLSv1_2{line[old.end():]}"
-            changes.append("Raise Envoy tls_minimum_protocol_version to TLSv1_2")
-        if not hybrid:
-            continue
-        capped = re.match(r"^([ ]*(?:-[ ]+)?tls_maximum_protocol_version[ ]*:[ ]*[\"']?)TLSv1_[0-2](?=[\"'\s]|$)", line)
-        if capped:
-            lines[number] = f"{capped[1]}TLSv1_3{line[capped.end():]}"
-            changes.append("Raise Envoy tls_maximum_protocol_version to TLSv1_3 (hybrid key exchange needs TLS 1.3)")
-            continue
-        curves = re.match(r"^([ ]*(?:-[ ]+)?ecdh_curves[ ]*:)[ ]*(.*?)[ ]*(#.*)?$", line.rstrip("\r\n"))
-        if curves:
-            flow = curves[2].startswith("[")
-            entries = [] if flow else [e for e in lines[number + 1 : _list_end(lines, number)] if not _is_blank(e)]
-            named = curves[2] if flow else "".join(entries)
-            if "mlkem" in named.lower() or not re.search(r"\w", named):
-                continue
-            if flow:
-                lines[number] = line.replace("[", "[X25519MLKEM768, ", 1)
-            else:
-                item = entries[0]
-                dash = item[: len(item) - len(item.lstrip(" "))]
-                inserts[number] = f"{dash}- X25519MLKEM768\n"
-            changes.append("Put X25519MLKEM768 first in Envoy ecdh_curves")
-        elif re.match(r"^[ ]*(?:-[ ]+)?tls_params[ ]*:[ ]*(?:#.*)?$", line.rstrip("\r\n")):
-            add_curves(number)
-        elif re.match(r"^[ ]*(?:-[ ]+)?common_tls_context[ ]*:[ ]*(?:#.*)?$", line.rstrip("\r\n")):
-            first, last = _children(lines, number)
-            child = next((i for i in range(first, last) if not _is_blank(lines[i])), None)
-            if child is None:
-                continue
-            width = _indent(lines[child])
-            own = [i for i in range(first, last) if _indent(lines[i]) == width and not _is_blank(lines[i])]
-            if any(re.match(r"[ ]*tls_params[ ]*:", lines[i]) for i in own):
-                continue
-            pad = " " * width
-            inserts[number] = f"{pad}tls_params:\n{pad}  ecdh_curves: {_ENVOY_CURVES}\n"
-            changes.append(f"Add hybrid post-quantum ecdh_curves to Envoy TLS context ({_ENVOY_CURVES[1:-1]})")
-
-    if not changes:
-        return text, []
-    out: list[str] = []
-    for number, line in enumerate(lines):
-        out.append(line)
-        if number in inserts:
-            if not line.endswith("\n"):
-                out[-1] += "\n"
-            out.append(inserts[number])
-    return "".join(out), changes
-
-
-def _list_end(lines: list[str], key: int) -> int:
-    """Return where the `- item` lines under a key stop. YAML lets them sit at the key's own depth."""
-    depth = len(lines[key]) - len(lines[key].lstrip(" "))
-    end = key + 1
-    while end < len(lines):
-        line = lines[end]
-        if not _is_blank(line):
-            here = len(line) - len(line.lstrip(" "))
-            if here < depth or not line.lstrip().startswith("- "):
-                break
-        end += 1
-    return end
+    return "".join(out) + text[done:]
 
 
 @dataclass(frozen=True)
@@ -301,7 +278,7 @@ def manual_steps(name: str, text: str, location: str) -> list[ManualStep]:
     suffix = PurePath(name).suffix.lower()
     if "postgresql.conf" in name.lower():
         on = re.search(r"(?im)^[^\S\n]*ssl[^\S\n]*=[^\S\n]*['\"]?(?:on|true|yes|1)\b", text)
-        if on and not re.search(r"(?im)^[^\S\n]*#?[^\S\n]*ssl_groups[^\S\n]*=", text):
+        if on and not re.search(r"(?im)^[^\S\n]*(?:#?[^\S\n]*ssl_groups[^\S\n]*=|ssl_ecdh_curve[^\S\n]*=[^#\n]*:)", text):
             steps.append(ManualStep(
                 f"{location}:{text.count(chr(10), 0, on.start()) + 1}",
                 "Turn on hybrid key exchange, which takes PostgreSQL 18 or newer",
@@ -310,6 +287,22 @@ def manual_steps(name: str, text: str, location: str) -> list[ManualStep]:
                 "ssl_groups = 'X25519MLKEM768:X25519:prime256v1'   # PostgreSQL 18, with OpenSSL 3.5",
                 "https://www.postgresql.org/docs/18/runtime-config-connection.html",
             ))
+    if is_envoy(text):
+        for context in read_contexts(text):
+            policy = context.settings.get("compliance_policies")
+            if policy and "FIPS_202205" in policy.words:
+                steps.append(ManualStep(
+                    f"{location}:{policy.line}",
+                    "Decide what replaces the FIPS_202205 policy, which rules out hybrid key exchange",
+                    "This policy lets Envoy use only P-256 and P-384, whatever ecdh_curves says. Removing it is a "
+                    "compliance decision, so no patch does it. NIST SP 800-227 describes combining ML-KEM with a "
+                    "classical key exchange. CNSA2_202603 (Envoy 1.39 or newer) is the strict choice: clients without "
+                    "ML-KEM-1024 can no longer connect.",
+                    "tls_params:\n  tls_minimum_protocol_version: TLSv1_2\n"
+                    "  ecdh_curves: [X25519MLKEM768, P-256, P-384]\n"
+                    "  # or, for clients that all support it:\n  # compliance_policies: [CNSA2_202603]",
+                    "https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/transport_sockets/tls/v3/common.proto",
+                ))
     if suffix == ".tf":
         for kind, resource, start, end in terraform_blocks(text, "aws_kms_key|google_kms_crypto_key"):
             block = text[start:end]

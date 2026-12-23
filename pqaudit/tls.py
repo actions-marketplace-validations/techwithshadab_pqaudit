@@ -88,13 +88,24 @@ _SCHEME_DEFAULTS: dict[str, tuple[int, str | None]] = {
     "smtp": (587, "smtp"),
     "imap": (143, "imap"),
     "pop3": (110, "pop3"),
+    "postgres": (5432, "postgres"),
+    "postgresql": (5432, "postgres"),
+    "mysql": (3306, "mysql"),
+    "mariadb": (3306, "mysql"),
+    "ldap": (389, "ldap"),
+    "ldaps": (636, None),
 }
+
+_STARTTLS_SERVER = {"postgres": "PostgreSQL", "mysql": "MySQL"}
 
 _PORT_STARTTLS: dict[int, str] = {
     25: "smtp",
     587: "smtp",
     143: "imap",
     110: "pop3",
+    5432: "postgres",
+    3306: "mysql",
+    389: "ldap",
 }
 
 
@@ -465,6 +476,49 @@ def _negotiate_starttls(sock: DeadlineSocket, mode: str, host: str) -> None:
         resp = _read_line(sock)
         if not resp.startswith("+OK"):
             raise RuntimeError(f"POP3 STLS rejected: {resp or 'EOF'}")
+    elif mode == "postgres":
+        sock.sendall(struct.pack("!II", 8, 80877103))  # SSLRequest
+        answer = sock.recv(1)
+        if answer != b"S":
+            why = "TLS is turned off on this PostgreSQL server" if answer == b"N" else "no answer to SSLRequest"
+            raise RuntimeError(why)
+    elif mode == "mysql":
+        _negotiate_mysql(sock)
+    elif mode == "ldap":
+        # An extended request for StartTLS, 1.3.6.1.4.1.1466.20037. A resultCode of 0 agrees.
+        sock.sendall(b"\x30\x1d\x02\x01\x01\x77\x18\x80\x16" + b"1.3.6.1.4.1.1466.20037")
+        if b"\x0a\x01\x00" not in sock.recv(1024)[:24]:
+            raise RuntimeError("LDAP StartTLS rejected")
+
+
+_MYSQL_SSL = 0x0800
+
+
+def _negotiate_mysql(sock: DeadlineSocket) -> None:
+    """Read MySQL's greeting and ask for TLS, as a client does before it logs in."""
+    header = _recv_exactly(sock, 4)
+    greeting = _recv_exactly(sock, int.from_bytes(header[:3], "little"))
+    if greeting[:1] == b"\xff":
+        raise RuntimeError(f"MySQL refused the connection: {greeting[9:120].decode('utf-8', 'replace')}")
+    # Protocol 10: version, NUL, thread id (4), first part of the salt (8), filler (1), flags (2).
+    flags_at = greeting.find(b"\0") + 14
+    if greeting[:1] != b"\x0a" or len(greeting) < flags_at + 2:
+        raise RuntimeError("no MySQL greeting")
+    if not int.from_bytes(greeting[flags_at : flags_at + 2], "little") & _MYSQL_SSL:
+        raise RuntimeError("TLS is turned off on this MySQL server")
+    wanted = _MYSQL_SSL | 0x0001 | 0x0200 | 0x8000  # long password, protocol 4.1, secure connection
+    body = struct.pack("<IIB23x", wanted, 1 << 24, 45)
+    sock.sendall(len(body).to_bytes(3, "little") + b"\x01" + body)
+
+
+def _recv_exactly(sock: DeadlineSocket, size: int) -> bytes:
+    data = b""
+    while len(data) < size:
+        chunk = sock.recv(min(4096, size - len(data)))
+        if not chunk:
+            raise RuntimeError("the server closed the connection before TLS started")
+        data += chunk
+    return data
 
 
 def _recv_tls_record(sock: DeadlineSocket) -> bytes:
@@ -998,7 +1052,7 @@ def probe_tls_endpoint(
         negotiated_group=negotiated_group,
         hybrid_pqc_supported=hybrid_supported,
         middlebox_intolerance=kex.middlebox_drop and status == PQ_STATUS_BLOCKED,
-        server_hint=seen.server_hint if seen is not None else None,
+        server_hint=(seen.server_hint if seen is not None else None) or _STARTTLS_SERVER.get(starttls or ""),
         server_software=seen.server_software if seen is not None else None,
         pq_status=status,
         pq_group_supported=supported_group,

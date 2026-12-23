@@ -1,0 +1,57 @@
+name: Real servers
+
+# Fixes the config of real servers, starts them, and looks at the wire. See scripts/real_servers.py.
+# Linux has the older versions that distributions ship, macOS has the newest from Homebrew.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "pqaudit/remediate.py"
+      - "pqaudit/iacfix.py"
+      - "pqaudit/envoytls.py"
+      - "pqaudit/safeapply.py"
+      - "pqaudit/servertest.py"
+      - "pqaudit/verify.py"
+      - "scripts/real_servers.py"
+      - ".github/workflows/real-servers.yml"
+  schedule:
+    - cron: "41 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  servers:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install pqaudit
+        run: pip install -e .
+      - name: Install the servers (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q nginx apache2 haproxy postgresql openssh-server
+          sudo mkdir -p /run/sshd
+      - name: Install the servers (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install nginx httpd haproxy caddy envoy postgresql@18 openssh
+      - name: Fix, start and probe every server
+        run: python scripts/real_servers.py
+      - name: The Apache and OpenSSH that come with macOS
+        if: runner.os == 'macOS'
+        run: PATH="$(dirname "$(which python)"):/usr/bin:/bin:/usr/sbin:/sbin" python scripts/real_servers.py apache openssh

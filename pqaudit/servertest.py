@@ -11,7 +11,7 @@ being fixed, and always run by their full path with a time limit.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -25,6 +25,7 @@ from .remediate import HYBRID_GROUP
 
 
 _TIMEOUT_SECONDS = 30
+_MAX_PROGRAM_BYTES = 64 * 1024 * 1024
 _SYSTEM_BIN = ("/usr/sbin", "/usr/local/sbin", "/sbin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin", "/opt/homebrew/sbin")
 _PROGRAMS = {
     "nginx": ("nginx", "openresty"),
@@ -163,8 +164,11 @@ def software_version(config_type: str, program: str) -> str:
 
 
 # Asks the libssl a server uses whether it knows a group, as the server does when it starts.
+# libcrypto is loaded first: a libssl of its own, say in /opt/openssl, would otherwise get the system's.
 _GROUP_QUESTION = """
 import ctypes, sys
+for crypto in sys.argv[3:]:
+    ctypes.CDLL(crypto, mode=ctypes.RTLD_GLOBAL)
 lib = ctypes.CDLL(sys.argv[1])
 lib.TLS_method.restype = lib.SSL_CTX_new.restype = ctypes.c_void_p
 lib.SSL_CTX_new.argtypes = [ctypes.c_void_p]
@@ -175,16 +179,51 @@ print("yes" if lib.SSL_CTX_ctrl(context, 92, 0, sys.argv[2].encode()) == 1 else 
 """
 
 
+_LOADS_DYLIB = frozenset({0xC, 0x80000018, 0x8000001F})  # LC_LOAD_DYLIB, weak, re-exported
+
+
+def macho_libraries(data: bytes) -> list[str]:
+    """List the libraries a macOS program loads. `otool` does this too, but only where Xcode's tools are."""
+    if data[:4] == b"\xca\xfe\xba\xbe" and len(data) >= 28:  # several builds in one file: read the first
+        start = int.from_bytes(data[16:20], "big")
+        data = data[start:]
+    if data[:4] != b"\xcf\xfa\xed\xfe":
+        return []
+    found: list[str] = []
+    at = 32
+    for _ in range(min(int.from_bytes(data[16:20], "little"), 1000)):
+        command, size = int.from_bytes(data[at : at + 4], "little"), int.from_bytes(data[at + 4 : at + 8], "little")
+        if size < 8 or at + size > len(data):
+            break
+        if command in _LOADS_DYLIB:
+            name = data[at + int.from_bytes(data[at + 8 : at + 12], "little") : at + size]
+            found.append(name.split(b"\0")[0].decode("utf-8", "replace"))
+        at += size
+    return found
+
+
+def _linked_libraries(program: str) -> list[str]:
+    """The full paths of the libraries a program or module loads."""
+    if sys.platform == "darwin":
+        try:
+            with open(os.path.realpath(program), "rb") as file:
+                names = macho_libraries(file.read(_MAX_PROGRAM_BYTES))
+        except OSError:
+            return []
+        folder = os.path.dirname(os.path.realpath(program))
+        return [os.path.normpath(name.replace("@loader_path", folder)) for name in names]
+    ldd = find_program(("ldd",))
+    return re.findall(r"=>\s+(/\S+)", _run([ldd, program])[1]) if ldd else []
+
+
 def library_knows_group(linked: str, group: str = HYBRID_GROUP) -> bool | None:
     """Say whether the OpenSSL that a program or module is linked to knows a group. None if unknown."""
-    ldd = find_program(("ldd",))
-    if ldd is None or not sys.executable:
+    libraries = _linked_libraries(linked) if sys.executable else []
+    ssl = next((name for name in libraries if re.match(r"libssl[.\d]*\.(?:so|dylib)", os.path.basename(name))), None)
+    if ssl is None:
         return None
-    _, output = _run([ldd, linked])
-    found = re.search(r"libssl\.so\S*\s+=>\s+(/\S+)", output)
-    if not found:
-        return None
-    code, answer = _run([sys.executable, "-I", "-c", _GROUP_QUESTION, found[1], group])
+    crypto = [name for name in libraries if re.match(r"libcrypto[.\d]*\.(?:so|dylib)", os.path.basename(name))]
+    code, answer = _run([sys.executable, "-I", "-c", _GROUP_QUESTION, ssl, group, *crypto])
     return {"yes": True, "no": False}.get(answer.strip()) if code == 0 else None
 
 
@@ -297,6 +336,17 @@ def _sshd_test(program: str, path: Path, avoid: Path | None) -> ConfigTest:
     return ConfigTest(run)
 
 
+def _apache_folders(program: str) -> tuple[Path | None, list[Path]]:
+    """Where this Apache keeps its configuration, and where its modules can be."""
+    _, output = _run([program, "-V"])
+    root = re.search(r'-D HTTPD_ROOT="(/[^"]*)"', output)
+    main = re.search(r'-D SERVER_CONFIG_FILE="([^"]+)"', output)
+    places = [*([Path(root[1])] if root else []), Path("/usr"), Path("/usr/local/apache2")]
+    names = ("modules", "lib/httpd/modules", "lib/apache2/modules", "lib64/httpd/modules", "libexec/apache2")
+    config = (places[0] / main[1]).parent if root and main else None
+    return config, [place / name for place in places for name in names]
+
+
 def _apache_test(program: str, path: Path, live: bool) -> ConfigTest:
     if live:
         _, output = _run([program, "-t", "-D", "DUMP_INCLUDES"])
@@ -306,8 +356,7 @@ def _apache_test(program: str, path: Path, live: bool) -> ConfigTest:
         command = [program, "-t"]
     else:
         command = [program, "-t", "-f", str(path)]
-    folders = ("/usr/lib/apache2/modules", "/usr/lib64/httpd/modules", "/usr/lib/httpd/modules", "/usr/local/apache2/modules")
-    module = next((str(m) for m in (Path(f) / "mod_ssl.so" for f in folders) if m.exists()), None)
+    module = next((str(m) for m in (f / "mod_ssl.so" for f in _apache_folders(program)[1]) if m.exists()), None)
     return ConfigTest(_asks_library(lambda: _tested(command), path, module, "Apache", certain=False))
 
 
@@ -319,13 +368,42 @@ def _haproxy_test(program: str, path: Path, text: str, live: bool) -> ConfigTest
     return ConfigTest(_asks_library(lambda: _tested(command), path, program, "HAProxy", certain=True))
 
 
-def _postgres_programs(path: Path) -> Iterator[Path]:
-    """List the `postgres` programs of Debian and Red Hat packages, the one for this file first."""
-    version = next((part for part in path.parts if re.fullmatch(r"\d\d?", part)), None)
-    folders = [*Path("/usr/lib/postgresql").glob("*/bin"), *Path("/").glob("usr/pgsql-*/bin")]
-    for folder in sorted(folders, key=lambda f: (version is None or version not in str(f), str(f))):
-        if (folder / "postgres").exists():
-            yield folder / "postgres"
+_POSTGRES_FOLDERS = (
+    "usr/lib/postgresql/*/bin", "usr/pgsql-*/bin", "usr/lib/postgresql*/bin",
+    "opt/homebrew/opt/postgresql@*/bin", "usr/local/opt/postgresql@*/bin",
+    "Applications/Postgres.app/Contents/Versions/*/bin", "Library/PostgreSQL/*/bin",
+)  # fmt: skip
+
+
+def _postgres_wanted(path: Path) -> str | None:
+    """The PostgreSQL version a config belongs to: from the data folder, or from Debian's path."""
+    try:
+        said = (path.parent / "PG_VERSION").read_text(encoding="ascii", errors="replace").strip()
+    except OSError:
+        said = ""
+    if re.fullmatch(r"\d\d?", said):
+        return said
+    return next((part for part in path.parts if re.fullmatch(r"\d\d?", part)), None)
+
+
+def _postgres_for(path: Path, avoid: Path | None) -> str | None:
+    """Find the `postgres` that reads this file. Several versions are often installed side by side.
+
+    An older one refuses settings it does not know, so its answer says nothing about the file.
+    """
+    wanted = _postgres_wanted(path)
+    on_path = find_program(("postgres",), avoid)
+    folders = sorted((f for pattern in _POSTGRES_FOLDERS for f in Path("/").glob(pattern)), reverse=True)
+    programs = [p for p in (on_path, *(str(f / "postgres") for f in folders if (f / "postgres").exists())) if p]
+    if avoid is not None:
+        programs = [p for p in programs if not _inside(Path(p).resolve(), avoid)]
+    if wanted is None:
+        return programs[0] if programs else None
+    for program in programs:
+        found = re.search(r"PostgreSQL\) (\d+)", _run([program, "--version"])[1])
+        if found and found[1] == wanted:
+            return program
+    return None
 
 
 def _postgres_test(program: str, path: Path, text: str) -> ConfigTest:
@@ -342,15 +420,16 @@ def _own_folders(config_type: str, program: str) -> list[Path]:
         _, output = _run([program, "-V"])
         for found in re.findall(r"--(conf-path|prefix)=(/\S+)", output):
             folders.append(Path(found[1]).parent if found[0] == "conf-path" else Path(found[1]) / "conf")
+    elif config_type == "apache":
+        built_with = _apache_folders(program)[0]
+        folders += [built_with] if built_with else []
     return [f.resolve() for f in folders if f.is_dir()]
 
 
 def program_for(config_type: str, path: Path, avoid: Path | None = None) -> str | None:
     """Find the server that reads this file. Packaged PostgreSQL versions sit in folders of their own."""
     if config_type == "postgresql":
-        packaged = next(_postgres_programs(path), None)
-        if packaged is not None:
-            return str(packaged)
+        return _postgres_for(path, avoid)
     return find_program(_PROGRAMS.get(config_type, ()), avoid)
 
 
@@ -371,7 +450,8 @@ def config_test(
     name = server_name(config_type)
     program = program_for(config_type, path, avoid)
     if program is None:
-        return ConfigTest(None, f"{name} is not installed here")
+        wanted = _postgres_wanted(path) if config_type == "postgresql" else None
+        return ConfigTest(None, f"{name}{f' {wanted}' if wanted else ''} is not installed here")
     live = any(_inside(path, folder) for folder in _own_folders(config_type, program))
     if not live and not any_folder:
         return ConfigTest(

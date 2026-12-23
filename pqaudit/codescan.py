@@ -84,12 +84,12 @@ _CODE_RULES: tuple[_CodeRule, ...] = (
         "rsa",
         "Terraform tls_private_key RSA algorithm",
     ),
-    # Kubernetes / Envoy / YAML TLS configs
+    # Kubernetes / YAML TLS configs. Envoy has a reader of its own in cloudscan.
     _CodeRule(
         _YAML,
-        re.compile(r'^[^\S\n]*(?:minVersion|tls_min_version|ssl-protocols|tls_minimum_protocol_version)\s*:\s*["\']?(?:VersionTLS1[01]|TLSv1(?:[._][01])?)["\']?[^\S\n]*$'),
+        re.compile(r'^[^\S\n]*(?:minVersion|tls_min_version|ssl-protocols)\s*:\s*["\']?(?:VersionTLS1[01]|TLSv1(?:[._][01])?)["\']?[^\S\n]*$'),
         "sha-1",
-        "YAML/Envoy/K8s TLS configuration allows deprecated TLS 1.0/1.1",
+        "YAML/K8s TLS configuration allows deprecated TLS 1.0/1.1",
         internet_facing=True,
     ),
     # Hardcoded public-key / certificate pinning (HPKP / SPKI pins)
