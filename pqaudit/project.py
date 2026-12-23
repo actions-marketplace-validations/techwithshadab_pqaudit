@@ -232,9 +232,16 @@ class Project:
             return
         package = asking.packages.get(chain[-2], "") if len(chain) > 1 else ""
         for file in self._where[key]:
-            if asking.language.family == "go":  # its folders say which files can be meant, without reading them
+            if (
+                asking.language.family == "go"
+            ):  # its folders say which files can be meant, without reading them
                 folder = file.rpartition("/")[0]
-                if name[0].islower() and folder != asking.folder or package and not _ends_with(package, folder):
+                if (
+                    name[0].islower()
+                    and folder != asking.folder
+                    or package
+                    and not _ends_with(package, folder)
+                ):
                     continue
             if file != asking.name and (source := self.source(file)) is not None:
                 yield source

@@ -1160,7 +1160,9 @@ _LIST_OPENS_RE = re.compile(
 
 
 _ALG_KEY_RE = re.compile(r"(?:\b(?:[Aa]lg|\w*Algorithm)|\"alg\")\s*:\s*$")
-_ASKS_BEFORE_RE = re.compile(r"\b\w*(?:[Cc]ontains|[Ii]ncludes|[Ii]n[Aa]rray)\w*\(\s*(?:[\w.\[\]<>]{0,40}\s*)?$")
+_ASKS_BEFORE_RE = re.compile(
+    r"\b\w*(?:[Cc]ontains|[Ii]ncludes|[Ii]n[Aa]rray)\w*\(\s*(?:[\w.\[\]<>]{0,40}\s*)?$"
+)
 _ASKS_AFTER_RE = re.compile(r"\s*(?:as\s+const\s*)?\)?\s*\.\s*(?:includes|contains|indexOf|has|some|find)\b")
 
 
@@ -1201,7 +1203,11 @@ def _name_lists(source: Source) -> Iterable[tuple[int, Hit, str]]:
         follows = index > 0 and source.bare[names[index - 1].end() : start].strip() == ","
         leads = index + 1 < len(names) and source.bare[end : names[index + 1].start()].strip() == ","
         # Go: `jws.Header{Algorithm: "RS256"}` and `"alg": "RS256"`.
-        named = literal["jose"] and source.language.family == "go" and _ALG_KEY_RE.search(source.code[max(0, start - 60) : start])
+        named = (
+            literal["jose"]
+            and source.language.family == "go"
+            and _ALG_KEY_RE.search(source.code[max(0, start - 60) : start])
+        )
         if named and not _only_compared(source, start, end):
             for primitive in parse_jose(literal.group()[1:-1]):
                 yield source.line_of(start), Hit(primitive, "named as the algorithm"), literal.group()[1:-1]

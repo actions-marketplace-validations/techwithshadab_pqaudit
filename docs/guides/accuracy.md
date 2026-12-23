@@ -6,8 +6,9 @@ method and every single judgement published, so you can check them or disagree w
 
 ## Results
 
-Measured on 23 December 2026 on 35 open-source projects that were not looked at while the rules were being
-written. Each was scanned as it is, and every sampled line was judged once.
+Measured on 23 December 2026 on 47 open-source projects that were not looked at while the rules were being
+written. Each was scanned as it is, and every sampled line was judged once. Go, Java, JavaScript and TypeScript
+were measured again, on other projects, after pqaudit learned to follow names from file to file.
 
 <!-- accuracy-table -->
 | Language | Findings that are right | Uses that are found | Judged | Projects |
@@ -46,6 +47,14 @@ What the numbers say:
 - **C# failed its first measurement.** 28 of 60 findings were patterns such as `"RS256" or "RS384" =>`, which
   ask about an algorithm and do not use one. That was fixed, and C# was measured again on four other
   projects. Both results are in the table, because the first is what an unseen project got that day.
+- **Go was measured three times.** Most of the second sample is library code, because one project keeps its
+  dependencies in `vendor/`. Seven of 60 findings there were wrong: a library naming its own algorithms, and code
+  that asks which curve it has. That was fixed, and the third measurement is on other projects again.
+- **Following names between files adds findings and keeps them right.** On the nine projects of the second
+  measurement, that step and the rules that came with it added 47 findings, and all 47 are right. The share found
+  is no higher for Java and TypeScript than the first time. It was over nine in ten, and these are other projects.
+- **Kotlin was not measured again.** Three of its seven misses were enum constants, which are found now, so the
+  figure is likely too low.
 - **Solidity was not measured.** The rules cover `ecrecover`, the hash built-ins and OpenZeppelin's signature
   helpers, and there was too little to sample.
 
@@ -55,7 +64,7 @@ that: a tool cannot be scored on examples it has since been corrected on.
 ## How it was measured
 
 1. **Pick projects nobody had looked at.** The rules were written from each library's documentation and tried
-   out on other projects. The 35 measured ones were fetched afterwards.
+   out on other projects. The measured ones were fetched afterwards.
 2. **Judge a random sample of findings.** Up to 60 per language, each marked right or wrong from the line
    itself, and from the code around it where the line did not settle it. That gives the share of findings that are right.
 3. **Judge a random sample of silence.** Every line of code that names an algorithm and was *not* reported is

@@ -6,6 +6,26 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **Algorithm names are followed from file to file** in Java, Kotlin, Go, JavaScript and TypeScript. A constant
+  in another class, a helper that takes the algorithm as an argument, `new Digester("MD5")`, an enum with
+  `OLD("DES/ECB/PKCS5Padding")` and a method that gives back a name all lead to a finding, on the line that
+  names the algorithm. On nine projects not looked at before, that and the new rules below added 47 findings,
+  all of them right.
+- **Container images and compiled programs.** pqaudit reads `docker save` archives, OCI archives and OCI
+  folders layer by layer, so what a later layer replaced or deleted is not reported. In programs and libraries
+  it finds OpenSSL, LibreSSL, GnuTLS, Mbed TLS, AWS-LC, OpenSSH, Go, rustls, Java and Bouncy Castle with their
+  version, and says whether that version has hybrid key exchange and whether it is on by default. Layers
+  packed with zstd need Python 3.14.
+- **HTTP/3, DNS over QUIC and databases on the wire:** `--host h3://`, `doq://`, `postgres://`, `mysql://`,
+  `ldap://` and `ldaps://`.
+- **IPsec configs:** `swanctl.conf`, `ipsec.conf` and Libreswan connections, with the change that adds ML-KEM.
+- **Key inventory of Google Cloud KMS and Azure Key Vault** with `--gcp-project` and `--azure-vault`.
+  Read-only, experimental, and with nothing to install.
+- **Key names of AWS KMS, Google Cloud KMS and Azure in code**, lists of JOSE algorithms and TLS suites, and
+  Go private keys whose type the file declares.
+- **Fixes are tested on real servers in CI**, on Linux and macOS: nginx, Apache, HAProxy, Caddy, Envoy,
+  PostgreSQL and OpenSSH. After every fix the server has to start and answer, and `confirmed` has to mean
+  hybrid on the wire.
 - **`remediate --apply` tests what it writes.** Each file is saved, changed, given to the server's own test
   (`nginx -t`, `sshd -t`, `haproxy -c`, `apachectl -t`, `caddy validate`, `postgres -C`, `envoy --mode
   validate`) and scanned again. A change the server refuses is taken back and the next best one is tried, so
@@ -52,6 +72,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - An adapter for the independent benchmark groundtruth-pqc, in `scripts/groundtruth_adapter.py`.
 
 ### Fixed
+- **`--discover-ct` failed on every domain**, in every release so far.
+- **Envoy fixes were wrong for some ways to write the config:** quoted group names, `tls_params: { ... }` on one
+  line, and JSON. A quoted list was even called confirmed without hybrid.
+- **A PostgreSQL 18 config could be tested by PostgreSQL 16**, and good fixes for a server with its own OpenSSL
+  were taken back, because the system's was asked. On macOS the server's own library is found as well.
+- PostgreSQL's minimum is raised to TLS 1.2 and no longer to 1.3, which would have shut out clients that a
+  fix is meant to keep.
+- Short cipher names such as `AES128-SHA` are reported as the RSA key exchange they stand for.
+- AWS KMS keys of the types ML-DSA, ML-KEM and Ed25519 were listed as unknown.
+- Go code that asks which curve it has, as in `case ecdh.P256():`, and a library that defines its own names are
+  no longer findings.
+- `verify-fix` looks at a source file together with its project. On its own, a caller could look fixed while the
+  helper it calls still uses the old algorithm.
+- A folder that cannot be read costs only itself, with a warning, and no longer the whole scan.
 - **A patch could stop a server from starting.** `KexAlgorithms` was added at the end of `sshd_config`, which
   is inside a `Match` block when there is one, and sshd refuses that. The patch also used a `sntrup761` name
   that OpenSSH before 9.9 does not know. The line now goes before the first `Match`, with the older name.
