@@ -138,3 +138,10 @@ def test_every_action_is_pinned_to_a_commit():
     assert len(uses) > 15
     for name, line in uses:
         assert re.search(r"uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$", line), f"{name}: {line}"
+
+
+def test_the_refresh_can_update_an_open_pull_request():
+    """Without the branch at hand, `--force-with-lease` refuses every push after the first."""
+    workflow = (ROOT / ".github" / "workflows" / "leaderboard.yml").read_text(encoding="utf-8")
+    fetch = 'git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"'
+    assert workflow.index(fetch) < workflow.index("git push --force-with-lease")
