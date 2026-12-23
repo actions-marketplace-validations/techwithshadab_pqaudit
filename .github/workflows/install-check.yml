@@ -1,0 +1,73 @@
+name: Install instructions
+
+# Runs the install commands from the documentation against what is published.
+# A pull request is tried with its own formula, everything else as a user would do it.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "HomebrewFormula/**"
+      - "scripts/update_homebrew_formula.py"
+      - ".github/workflows/install-check.yml"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  homebrew:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      TAP_SOURCE: ${{ github.event_name == 'pull_request' && github.workspace || 'https://github.com/techwithshadab/pqaudit' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install
+        run: |
+          brew update --quiet
+          git checkout -q -B tap-check
+          brew tap techwithshadab/pqaudit "$TAP_SOURCE"
+          brew install techwithshadab/pqaudit/pqaudit
+      - name: Run it
+        run: |
+          brew test techwithshadab/pqaudit/pqaudit
+          "$(brew --prefix)/bin/pqaudit" --version
+          "$(brew --prefix)/bin/pqaudit" audit --no-env --path pqaudit --format json --output "$RUNNER_TEMP/report.json"
+      - name: Homebrew's own checks
+        run: brew audit --strict techwithshadab/pqaudit/pqaudit
+
+  other-ways:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: read
+    defaults:
+      run:
+        working-directory: /tmp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: pip, uvx and pipx
+        run: |
+          pip install pqaudit uv
+          pqaudit --version
+          uvx pqaudit --version
+          pipx run pqaudit --version
+      - name: Container image
+        working-directory: ${{ github.workspace }}
+        run: docker run --rm -v "$PWD:/workspace:ro" ghcr.io/techwithshadab/pqaudit:latest audit --no-env --path /workspace/pqaudit
+      - name: Attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pip download --no-deps pqaudit
+          gh attestation verify --owner techwithshadab pqaudit-*.whl

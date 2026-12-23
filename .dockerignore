@@ -7,7 +7,7 @@ docs
 site
 tests
 scripts
-packaging
+HomebrewFormula
 dist
 build
 *.egg-info

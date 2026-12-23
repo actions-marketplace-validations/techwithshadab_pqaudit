@@ -35,7 +35,8 @@
 
 === "Homebrew"
     ```bash
-    brew install --formula https://raw.githubusercontent.com/techwithshadab/pqaudit/main/packaging/homebrew/pqaudit.rb
+    brew tap techwithshadab/pqaudit https://github.com/techwithshadab/pqaudit
+    brew install techwithshadab/pqaudit/pqaudit
     ```
 
 Verify installation:

@@ -3,8 +3,8 @@ class Pqaudit < Formula
 
   desc "Zero-dependency post-quantum cryptography readiness auditor and AI/MCP scanner"
   homepage "https://techwithshadab.github.io/pqaudit/"
-  url "https://files.pythonhosted.org/packages/95/d1/bacb04a0ed854fd843eaabca2d70d17ca48f2edda2712cf99c9155b068b4/pqaudit-1.0.2.tar.gz"
-  sha256 "d9e76fefb2ec6ed3aa1d7537645756f541af467e334a27115ddadedcd7468ce2"
+  url "https://files.pythonhosted.org/packages/58/33/85dbadc08bf90f051c80f208d1143f5b85345e7b1dfa4199e5b981c3b6eb/pqaudit-1.1.0.tar.gz"
+  sha256 "6d9e4e20065b4010ba1670728cd2d1e5cdfcb412c15403144e135ce18383f5db"
   license "Apache-2.0"
 
   depends_on "python@3.12"
