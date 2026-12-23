@@ -731,7 +731,7 @@ def parse_cipher_primitives(
     elif upper.endswith("SHA256"):
         findings.append(("sha-256", f"TLS PRF/MAC digest in {cipher_name}"))
     elif upper.endswith("SHA") or upper.endswith("SHA1"):
-        findings.append(("sha-1", f"Legacy SHA-1 MAC digest in {cipher_name}"))
+        findings.append(("hmac-sha-1", f"Legacy SHA-1 MAC in {cipher_name}"))
 
     return findings
 

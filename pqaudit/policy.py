@@ -344,7 +344,8 @@ def evaluate_policy(
                     )
                 )
             elif status == "transition-hybrid":
-                strong = "1024" in prim
+                signature = "ML-DSA" in prim
+                strong = "1024" in prim or "ML-DSA-87" in prim
                 warnings.append(
                     PolicyViolation(
                         rule="CNSA2_NOT_APPROVED",
@@ -356,8 +357,24 @@ def evaluate_policy(
                             + (
                                 "NSA's FAQ advises against hybrids outside the profiles it recommends."
                                 if strong
+                                else "the suite requires ML-DSA-87, and this uses a smaller parameter set."
+                                if signature
                                 else "the suite requires ML-KEM-1024, and this uses ML-KEM-768."
                             )
+                        ),
+                    )
+                )
+            elif status == "conditional":
+                warnings.append(
+                    PolicyViolation(
+                        rule="CNSA2_CHECK_STRENGTH",
+                        severity="warn",
+                        primitive=prim,
+                        location=item.location,
+                        message=(
+                            f"{prim} is approved only with "
+                            + ("256-bit keys" if prim.startswith("AES") else "SHA-384 or SHA-512")
+                            + ". Check which one this uses."
                         ),
                     )
                 )

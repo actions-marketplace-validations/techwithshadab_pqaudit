@@ -27,12 +27,26 @@ def test_classically_broken_primitives():
 def test_readme_sha256_and_grover_primitives():
     f = classify("sha256")
     assert f.primitive == "SHA-256"
-    assert f.exposure is Exposure.WEAKENED
+    assert f.exposure is Exposure.ACCEPTABLE  # NIST IR 8547 plans no transition for it
+    assert "CNSA 2.0" in f.replacement
     assert f.category is Category.HASH
 
     assert classify("aes128-gcm").exposure is Exposure.WEAKENED
     assert classify("sha-384").exposure is Exposure.ACCEPTABLE
     assert classify("chacha20-poly1305").exposure is Exposure.ACCEPTABLE
+
+
+def test_a_keyed_hash_is_not_judged_by_the_collisions_of_its_hash():
+    assert classify("hmac-sha1").exposure is Exposure.WEAKENED
+    assert classify("hmac-sha256").primitive == "HMAC"
+    assert classify("hmac-sha256").exposure is Exposure.ACCEPTABLE
+    assert classify("sha1").exposure is Exposure.CLASSICALLY_BROKEN
+
+
+def test_aes_without_a_known_size_is_neither_unknown_nor_vouched_for():
+    finding = classify("aes")
+    assert finding.exposure is Exposure.ACCEPTABLE
+    assert "key size not seen" in finding.primitive and finding.cnsa2_status == "conditional"
 
 
 def test_aliases_and_nist_pqc_standards():
