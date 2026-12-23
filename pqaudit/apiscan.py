@@ -35,6 +35,7 @@ __all__ = ["Arg", "Call", "Found", "Hit", "Place", "prepare", "scan_api_calls"]
 Found = list[tuple[str, "int | Place | None"]]
 
 TLS_SUITE = "TLS cipher suite"
+RSA_SUITE = "RSA key exchange in a TLS cipher suite"
 _MAX_ARGS_CHARS = 1500
 _MAX_WRAPPER_CALLS = 200
 _MAX_STRINGS = 200  # one argument can stand for
@@ -106,7 +107,7 @@ class Source:
     _functions: list[Function] | None = None
     _passed: dict[tuple[int, int], Found] = field(default_factory=dict)
     _consumed: list[tuple[int, int]] = field(default_factory=list)
-    _suites: set[str] = field(default_factory=set)
+    _suites: set[tuple[str, str]] = field(default_factory=set)
     _refusals: list[int] | None = None  # where a list of refused algorithms begins
     _blocks: tuple[list[int], list[int], list[int]] | None = None
     # Indexes, so that a file with ten thousand functions is read once and not ten thousand times.
@@ -1134,10 +1135,10 @@ def scan_api_calls(
             if asked or _defines(call):
                 break
             for hit in rule.hits(call):
-                if hit.note == TLS_SUITE:  # a list of twenty suites is one setting
-                    if hit.primitive in source._suites:
+                if hit.note in (TLS_SUITE, RSA_SUITE):  # a list of twenty suites is one setting
+                    if (hit.primitive, hit.note) in source._suites:
                         continue
-                    source._suites.add(hit.primitive)
+                    source._suites.add((hit.primitive, hit.note))
                 position = starts[index] if hit.at is None else hit.at
                 if isinstance(position, Place):
                     yield position, hit, _shown(parts, index)
@@ -1193,6 +1194,12 @@ def _is_asked_about(source: Source, start: int) -> bool:
     return False
 
 
+def read_suites(value: str) -> Iterable[Hit]:
+    """What the cipher suites in a name or a list use. RSA either signs the handshake or carries the key."""
+    for primitive, why in parse_cipher_list(value):
+        yield Hit(primitive, RSA_SUITE if why.startswith("RSA key exchange") else TLS_SUITE)
+
+
 def _name_lists(source: Source) -> Iterable[tuple[int, Hit, str]]:
     """`supported := []string{"RS256", "ES256"}`, and the same with TLS cipher suites."""
     names = list(_LISTED_RE.finditer(source.code))
@@ -1228,10 +1235,10 @@ def _name_lists(source: Source) -> Iterable[tuple[int, Hit, str]]:
             for primitive in parse_jose(value):
                 yield source.line_of(start), Hit(primitive, "in a list of algorithms"), value
             continue
-        for primitive, _ in parse_cipher_list(value):
-            if primitive not in source._suites:
-                source._suites.add(primitive)
-                yield source.line_of(start), Hit(primitive, TLS_SUITE), value
+        for hit in read_suites(value):
+            if (hit.primitive, hit.note) not in source._suites:
+                source._suites.add((hit.primitive, hit.note))
+                yield source.line_of(start), hit, value
 
 
 _MAC_TYPE_RE = re.compile(r"\b(?:HMAC|Hmac|SimpleHmac|HKDF|Hkdf|Pbkdf2)(?:::)?<\s*$")

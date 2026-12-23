@@ -10,7 +10,7 @@
 
 1. **Post-Quantum Readiness Score (`0-100` / `A-F`, or `N/A`)**:
    - **Never lies on empty scans:** if 0 cryptographic assets are discovered, `pqaudit` returns `score: null` and `grade: "N/A"` (`Unverified`), never a false `100/100 (Grade A)`.
-   - Scores by distinct `(priority, primitive)` classes with per-tier caps (`P0` max `-55`, `P1` max `-40`, `P2` max `-15`, `P3` max `-6`, breadth max `-10`) plus `+8` PQC adoption credit (unlocked when `P0 == 0` and finalized NIST PQC/hybrid is detected).
+   - Scores by distinct `(priority, primitive)` classes with per-tier caps (`P0` max `-55`, `P1` max `-40`, `P2` max `-15`, `P3` max `-6`, breadth max `-10`) plus `+8` PQC adoption credit (unlocked when `P0 == 0` and finalized NIST PQC/hybrid is detected). An algorithm that costs points at `P1` is not charged again for its less urgent uses.
 2. **Crypto-Agility Score (`0-100` / `A-F`, or `N/A`)**:
    - Measures rotation readiness across hardcoded code crypto, static public-key pinning (`Public-Key-Pins` / `pin-sha256`), primitive sprawl, long-lived/unmanaged certs (`>365d`), missing hybrid TLS/SSH transport, middlebox ML-KEM drops, and static/long-lived Non-Human Identities.
 3. **Audit Coverage (`unverified` | `partial` | `comprehensive`)**:
@@ -34,8 +34,8 @@
 
 ### Usage-Role Separation
 - **`confidentiality_transit` & `confidentiality_at_rest`**: triggers active **HNDL** when Mosca's threshold ($X + Y \ge Z$) is exceeded.
-- **`long_term_signing`**: tracked for Forge-Later / `ML-DSA` agility rather than confidentiality HNDL.
-- **`ephemeral_auth`**: short-lived JWTs (`RS256`/`ES256`) are not HNDL-vulnerable today and do not trigger false `P0` HNDL alarms. The same goes for RSA and ECDSA named in a cipher suite, which only sign the handshake.
+- **`long_term_signing`**: tracked for Forge-Later / `ML-DSA` agility rather than confidentiality HNDL. RSA counts here when the code says that it signs, as `SHA256withRSA` or `rsa.SignPSS` do. RSA that encrypts, or does not say, counts as confidentiality.
+- **`ephemeral_auth`**: short-lived tokens (`RS256` to `RS512`, `PS256` to `PS512`, `ES256` to `ES512`, `EdDSA`) are not HNDL-vulnerable today and do not trigger false `P0` HNDL alarms. The same goes for RSA and ECDSA that only sign the handshake in a cipher suite, in configs and in code. `TLS_RSA_WITH_...` suites encrypt the key with RSA, so they are `confidentiality_transit`.
 - **Classical groups behind a hybrid one** in a config file are `P3`: only clients that cannot do hybrid use them. When the classical group comes first, it is what everybody gets, and it is scored in full.
 
 ### Cryptanalytic Qubit Tiers (`T0`-`T4`) & Migration Safety
