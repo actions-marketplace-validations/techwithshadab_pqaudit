@@ -483,13 +483,11 @@ def _render_markdown(payload: dict[str, Any]) -> str:
                 "Ranking is within a class, never across classes."
             ),
             "",
-            "!!! warning \"These scores are provisional\"",
-            "    pqaudit parses Python properly. In the other ten languages it matches a short list of "
-            "well-known calls and libraries, and misses much of the cryptography written any other way. "
-            "A high score for a project in Go, Rust, C or Java can therefore mean that little was "
-            "recognised, not that little is there. Read the finding counts as a minimum, and do not "
-            "quote a score as a statement about the project. Measured accuracy per language will be "
-            "published here with the next detection release.",
+            "!!! warning \"A score describes what a scan found, not how well a project is run\"",
+            "    A library that implements RSA for other people to use gets findings for it, and a "
+            "scan does not find everything. [The accuracy page](../guides/accuracy.md) says how much is "
+            "missed in each language. Take the counts as a minimum, and do not quote "
+            "a score as a judgement of the project.",
             "",
         ]
     )

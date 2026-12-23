@@ -1,6 +1,8 @@
 from pathlib import Path
 import tempfile
 
+import pytest
+
 from pqaudit.classify import Exposure
 from pqaudit.configs import (
     parse_apache_config,
@@ -104,3 +106,39 @@ def test_nginx_directives_are_found_wherever_they_sit_on_a_line():
 def test_nginx_comments_are_not_configuration():
     text = "ssl_protocols TLSv1.3; # before; ssl_protocols TLSv1.1;\n# old; ssl_ecdh_curve secp384r1;\n"
     assert parse_nginx_config(text, "nginx.conf") == []
+
+
+def _found(name: str, text: str) -> set[tuple[str, str]]:
+    return {(i.finding.primitive, i.confidence) for i in scan_config_text(Path(name), text, name)}
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("nginx.conf", "server {{\n  ssl_ecdh_curve {};\n}}\n"),
+        ("ssl.conf", "SSLOpenSSLConfCmd Groups {}\n"),
+        ("haproxy.cfg", "global\n  ssl-default-bind-curves {}\n"),
+        ("openssl.cnf", "[system_default_sect]\nGroups = {}\n"),
+        ("postgresql.conf", "ssl_groups = '{}'\n"),
+    ],
+)
+def test_openssl_group_lists_are_read_the_way_openssl_reads_them(name: str, text: str):
+    hybrid, x25519 = ("Hybrid X25519MLKEM768", "high"), ("X25519", "high")
+    listed = text.format("?*X25519MLKEM768/*X25519:-secp256r1")
+    assert _found(name, listed) == {hybrid, x25519}
+    # CVE-2026-2673: only a changed DEFAULT is affected, and the file cannot say which OpenSSL reads it.
+    assert ("ECDH", "low") in _found(name, text.format("X25519MLKEM768:DEFAULT"))
+    assert ("ECDH", "low") not in _found(name, text.format("DEFAULT"))
+
+
+def test_default_groups_note_names_the_fixed_versions():
+    items = scan_config_text(Path("nginx.conf"), "ssl_ecdh_curve DEFAULT:-X25519;\n", "nginx.conf")
+    assert ["CVE-2026-2673" in i.detail and "3.5.6 or 3.6.2" in i.detail for i in items] == [True]
+
+
+def test_openssl_cnf():
+    text = "[system_default_sect]\nMinProtocol = TLSv1\nCipherString = ECDHE-RSA-RC4-SHA\n"
+    primitives = {p for p, _ in _found("openssl.cnf", text)}
+    assert {"SHA-1", "RC4"} <= primitives
+    assert _found("openssl.cnf", "MinProtocol = TLSv1.2\n") == set()
+    assert _found("my.cnf", "[mysqld]\nport = 3306\n") == set()

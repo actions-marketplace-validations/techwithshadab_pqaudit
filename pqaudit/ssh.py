@@ -8,6 +8,7 @@ authentication or login.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 import struct
 from typing import Any
 
@@ -264,6 +265,26 @@ def _map_ssh_kex_primitive(alg: str) -> str | None:
     return None
 
 
+_KEX_NAME_RE = re.compile(
+    r"(?:gss-)?(?:diffie-hellman-group(?:1|14|15|16|17|18|-exchange)-sha(?:1|256|512)|ecdh-sha2-nistp(?:256|384|521)"
+    r"|curve(?:25519|448)-sha(?:256|512)|sntrup761x25519-sha512|mlkem768x25519-sha256|mlkem768nistp256-sha256"
+    r"|mlkem1024nistp384-sha384)(?:-\*)?(?:@[a-z.]{3,20})?"
+)
+
+
+def ssh_kex_in_string(value: str) -> list[tuple[str, str]]:
+    """[(name, primitive)] for a string that is an SSH key exchange name or a list of them.
+
+    The names are unlike anything else, so in source code a string that consists of them is
+    a setting. A sentence that mentions one is not, and gives an empty list.
+    """
+    names = value.split(",") if len(value) < 2000 else []
+    if "-sha" not in value or any(not re.fullmatch(r"\s*[\w@.*-]{1,60}\s*", name) for name in names):
+        return []
+    found = [(name.strip(), _map_ssh_kex_primitive(name.strip())) for name in names if _KEX_NAME_RE.fullmatch(name.strip())]
+    return [(name, primitive) for name, primitive in found if primitive]
+
+
 def _map_ssh_hostkey_primitive(alg: str) -> str | None:
     low = alg.lower()
     if "ml-dsa" in low or "mldsa" in low:
@@ -300,14 +321,14 @@ def _map_ssh_cipher_primitive(alg: str) -> str | None:
 
 def _map_ssh_mac_primitive(alg: str) -> str | None:
     low = alg.lower()
+    # A MAC is a keyed hash. SHA-1's collisions do not break it, so an OpenSSH server
+    # with its default list is not using broken cryptography.
     if "md5" in low:
-        return "md5"
+        return "hmac-md5"
     if "sha1" in low:
-        return "sha-1"
-    if "sha2-512" in low:
-        return "sha-512"
-    if "sha2-256" in low:
-        return "sha-256"
+        return "hmac-sha-1"
+    if "sha2-" in low:
+        return "hmac"
     return None
 
 

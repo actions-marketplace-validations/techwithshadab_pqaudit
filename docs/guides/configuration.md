@@ -16,7 +16,7 @@ pqaudit init --profile clinic
 ```toml
 [audit]
 data_lifetime_years = 10
-quantum_horizon_years = 10
+# quantum_horizon_years = 10           # default: the years left until 2035 (NIST IR 8547)
 paths = ["src", "infra"]
 hosts = ["api.example.com:443", "smtp://mail.example.com:587"]
 ssh_hosts = ["bastion.example.com:22"]

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
-from .classify import pq_group_primitive
+from .algnames import parse_cipher_list, read_group_list
 from .inventory import DiscoveryItem, make_discovery
 
 
@@ -58,14 +58,14 @@ _SSH_KEY_MAP: dict[str, str] = {
 }
 
 _SSH_MAC_MAP: dict[str, str] = {
-    "hmac-sha2-512": "sha-512",
-    "hmac-sha2-512-etm@openssh.com": "sha-512",
-    "hmac-sha2-256": "sha-256",
-    "hmac-sha2-256-etm@openssh.com": "sha-256",
-    "hmac-sha1": "sha-1",
-    "hmac-sha1-etm@openssh.com": "sha-1",
-    "hmac-md5": "md5",
-    "hmac-md5-96": "md5",
+    "hmac-sha2-512": "hmac",
+    "hmac-sha2-512-etm@openssh.com": "hmac",
+    "hmac-sha2-256": "hmac",
+    "hmac-sha2-256-etm@openssh.com": "hmac",
+    "hmac-sha1": "hmac-sha-1",
+    "hmac-sha1-etm@openssh.com": "hmac-sha-1",
+    "hmac-md5": "hmac-md5",
+    "hmac-md5-96": "hmac-md5",
 }
 
 
@@ -138,64 +138,44 @@ def parse_sshd_config(text: str, location: str) -> list[DiscoveryItem]:
     return items
 
 
-def _parse_openssl_cipher_list(cipher_expr: str) -> list[tuple[str, str]]:
-    """Extract primitives from an OpenSSL cipher list string (nginx/Apache)."""
-    results: list[tuple[str, str]] = []
-    seen: set[str] = set()
-    for token in re.split(r"[:,\s]+", cipher_expr.strip().strip("'\"")):
-        tok = token.strip()
-        if not tok or tok.startswith("!") or tok.startswith("-"):
-            continue
-        upper = tok.upper()
-        matches: list[tuple[str, str]] = []
-        if "RC4" in upper:
-            matches.append(("rc4", f"RC4 cipher `{tok}`"))
-        if "3DES" in upper or "DES-CBC3" in upper:
-            matches.append(("3des", f"3DES cipher `{tok}`"))
-        if "MD5" in upper:
-            matches.append(("md5", f"MD5 cipher `{tok}`"))
-        if upper.endswith("-SHA") or upper.endswith("_SHA") or "SHA1" in upper:
-            matches.append(("sha-1", f"SHA-1 MAC in `{tok}`"))
-        if "AES128" in upper or "AES_128" in upper:
-            matches.append(("aes-128", f"AES-128 cipher `{tok}`"))
-        if "AES256" in upper or "AES_256" in upper:
-            matches.append(("aes-256", f"AES-256 cipher `{tok}`"))
-        if "CHACHA20" in upper:
-            matches.append(("chacha20-poly1305", f"ChaCha20-Poly1305 cipher `{tok}`"))
-        if "ECDHE" in upper:
-            matches.append(("ecdh", f"ECDHE key exchange in `{tok}`"))
-        elif "DHE" in upper or "EDH" in upper:
-            matches.append(("dh", f"DHE key exchange in `{tok}`"))
-        if "-RSA-" in upper or "_RSA_" in upper:
-            matches.append(("rsa", f"RSA authentication in `{tok}`"))
-        elif "-ECDSA-" in upper or "_ECDSA_" in upper:
-            matches.append(("ecdsa", f"ECDSA authentication in `{tok}`"))
-        for prim, desc in matches:
-            if prim not in seen:
-                seen.add(prim)
-                results.append((prim, desc))
-    return results
+_DEFAULT_GROUPS_NOTE = (
+    "changes OpenSSL's `DEFAULT` list. OpenSSL 3.5.0 to 3.5.5 and 3.6.0 to 3.6.1 may then settle for a "
+    "classical group with a client that supports ML-KEM (CVE-2026-2673). Upgrade to 3.5.6 or 3.6.2, or "
+    "list the groups by name"
+)
 
 
-def _parse_curves(curve_expr: str) -> list[tuple[str, str]]:
-    results: list[tuple[str, str]] = []
-    seen: set[str] = set()
-    for token in re.split(r"[:,\s]+", curve_expr.strip().strip("'\";")):
-        low = token.strip().lower()
-        if not low:
-            continue
-        if "mlkem" in low or "kyber" in low:
-            prim = pq_group_primitive(low)
-        elif low in ("x25519", "x448"):
-            prim = low
-        elif low in ("prime256v1", "secp256r1", "p-256", "secp384r1", "p-384", "secp521r1", "p-521"):
-            prim = "ecdh"
-        else:
-            continue
-        if prim not in seen:
-            seen.add(prim)
-            results.append((prim, token.strip()))
-    return results
+def _group_items(
+    directive: str, value: str, location: str, *, openssl: bool = True, internet_facing: bool = True
+) -> list[DiscoveryItem]:
+    """Read one TLS group list: each kind of key exchange once, and the OpenSSL `DEFAULT` bug."""
+    first: dict[str, str] = {}
+    for primitive, name in read_group_list(value):
+        first.setdefault(primitive, name)
+    items = [
+        make_discovery(
+            source="config",
+            location=location,
+            primitive=primitive,
+            detail=f"{directive} configures `{name}`",
+            internet_facing=internet_facing,
+        )
+        for primitive, name in first.items()
+    ]
+    names = [name for name in re.split(r"[:/\s'\";]+", value) if name]
+    if openssl and len(names) > 1 and any(name.lstrip("*?") == "DEFAULT" for name in names):
+        # The file does not say which OpenSSL reads it, so this is a possibility and not a fact.
+        items.append(
+            make_discovery(
+                source="config",
+                location=location,
+                primitive="ecdh",
+                detail=f"{directive} {_DEFAULT_GROUPS_NOTE}",
+                internet_facing=internet_facing,
+                confidence="low",
+            )
+        )
+    return items
 
 
 def _nginx_values(directive: str, text: str) -> list[str]:
@@ -239,7 +219,7 @@ def parse_nginx_config(text: str, location: str) -> list[DiscoveryItem]:
                 )
 
     for value in _nginx_values("ssl_ciphers", text):
-        for prim, desc in _parse_openssl_cipher_list(value):
+        for prim, desc in parse_cipher_list(value):
             items.append(
                 make_discovery(
                     source="config",
@@ -251,16 +231,7 @@ def parse_nginx_config(text: str, location: str) -> list[DiscoveryItem]:
             )
 
     for value in _nginx_values("ssl_ecdh_curve", text):
-        for prim, curve in _parse_curves(value):
-            items.append(
-                make_discovery(
-                    source="config",
-                    location=location,
-                    primitive=prim,
-                    detail=f"Nginx ssl_ecdh_curve configures `{curve}`",
-                    internet_facing=True,
-                )
-            )
+        items.extend(_group_items("Nginx ssl_ecdh_curve", value, location))
 
     return items
 
@@ -289,7 +260,7 @@ def parse_apache_config(text: str, location: str) -> list[DiscoveryItem]:
         # Optional protocol prefix like "TLSv1.3 ..."
         tokens = match.group(1).split()
         expr = tokens[-1] if tokens else ""
-        for prim, desc in _parse_openssl_cipher_list(expr):
+        for prim, desc in parse_cipher_list(expr):
             items.append(
                 make_discovery(
                     source="config",
@@ -301,16 +272,7 @@ def parse_apache_config(text: str, location: str) -> list[DiscoveryItem]:
             )
 
     for match in re.finditer(r"(?im)^[^\S\n]*SSLOpenSSLConfCmd\s+(?:Groups|Curves)\s+([^\r\n#]+)", text):
-        for prim, curve in _parse_curves(match.group(1)):
-            items.append(
-                make_discovery(
-                    source="config",
-                    location=location,
-                    primitive=prim,
-                    detail=f"Apache SSLOpenSSLConfCmd configures `{curve}`",
-                    internet_facing=True,
-                )
-            )
+        items.extend(_group_items("Apache SSLOpenSSLConfCmd", match.group(1), location))
 
     return items
 
@@ -334,7 +296,7 @@ def parse_caddyfile(text: str, location: str) -> list[DiscoveryItem]:
                 )
 
     for match in re.finditer(r"(?im)^[^\S\n]*ciphers\s+([^\r\n#]+)", text):
-        for prim, desc in _parse_openssl_cipher_list(match.group(1)):
+        for prim, desc in parse_cipher_list(match.group(1)):
             items.append(
                 make_discovery(
                     source="config",
@@ -346,16 +308,7 @@ def parse_caddyfile(text: str, location: str) -> list[DiscoveryItem]:
             )
 
     for match in re.finditer(r"(?im)^[^\S\n]*curves\s+([^\r\n#]+)", text):
-        for prim, curve in _parse_curves(match.group(1)):
-            items.append(
-                make_discovery(
-                    source="config",
-                    location=location,
-                    primitive=prim,
-                    detail=f"Caddyfile tls curves configures `{curve}`",
-                    internet_facing=True,
-                )
-            )
+        items.extend(_group_items("Caddyfile tls curves", match.group(1), location, openssl=False))
 
     return items
 
@@ -377,7 +330,7 @@ def parse_haproxy_config(text: str, location: str) -> list[DiscoveryItem]:
             )
         )
     for match in re.finditer(r"(?im)^[^\S\n]*ssl-default-bind-ciphers\s+([^\r\n#]+)", text):
-        for prim, desc in _parse_openssl_cipher_list(match.group(1)):
+        for prim, desc in parse_cipher_list(match.group(1)):
             items.append(
                 make_discovery(
                     source="config",
@@ -388,16 +341,7 @@ def parse_haproxy_config(text: str, location: str) -> list[DiscoveryItem]:
                 )
             )
     for match in re.finditer(r"(?im)^[^\S\n]*ssl-default-bind-curves\s+([^\r\n#]+)", text):
-        for prim, curve in _parse_curves(match.group(1)):
-            items.append(
-                make_discovery(
-                    source="config",
-                    location=location,
-                    primitive=prim,
-                    detail=f"HAProxy ssl-default-bind-curves configures `{curve}`",
-                    internet_facing=True,
-                )
-            )
+        items.extend(_group_items("HAProxy ssl-default-bind-curves", match.group(1), location))
     return items
 
 
@@ -418,7 +362,7 @@ def parse_postgresql_config(text: str, location: str) -> list[DiscoveryItem]:
             )
         )
     for match in re.finditer(r"(?im)^[^\S\n]*ssl_ciphers\s*=\s*['\"]([^'\"]+)['\"]", text):
-        for prim, desc in _parse_openssl_cipher_list(match.group(1)):
+        for prim, desc in parse_cipher_list(match.group(1)):
             items.append(
                 make_discovery(
                     source="config",
@@ -428,6 +372,41 @@ def parse_postgresql_config(text: str, location: str) -> list[DiscoveryItem]:
                     internet_facing=False,
                 )
             )
+    for match in re.finditer(r"(?im)^[^\S\n]*(ssl_groups|ssl_ecdh_curve)[^\S\n]*=([^\r\n#]+)", text):
+        items.extend(
+            _group_items(f"PostgreSQL {match.group(1)}", match.group(2), location, internet_facing=False)
+        )
+    return items
+
+
+def parse_openssl_config(text: str, location: str) -> list[DiscoveryItem]:
+    """Parse the TLS settings of an openssl.cnf: Groups, CipherString and MinProtocol."""
+    items: list[DiscoveryItem] = []
+    for match in re.finditer(r"(?im)^[^\S\n]*(?:Groups|Curves)[^\S\n]*=([^\r\n#]+)", text):
+        items.extend(_group_items("OpenSSL Groups", match.group(1), location))
+    for match in re.finditer(r"(?im)^[^\S\n]*CipherString[^\S\n]*=([^\r\n#]+)", text):
+        for prim, desc in parse_cipher_list(match.group(1).strip()):
+            items.append(
+                make_discovery(
+                    source="config",
+                    location=location,
+                    primitive=prim,
+                    detail=f"OpenSSL CipherString: {desc}",
+                    internet_facing=True,
+                )
+            )
+    for match in re.finditer(
+        r"(?im)^[^\S\n]*MinProtocol[^\S\n]*=[^\S\n]*(SSLv3|TLSv1(?:\.[01])?)(?![.\d])", text
+    ):
+        items.append(
+            make_discovery(
+                source="config",
+                location=location,
+                primitive="sha-1",
+                detail=f"OpenSSL MinProtocol enables deprecated `{match.group(1)}`",
+                internet_facing=True,
+            )
+        )
     return items
 
 
@@ -447,7 +426,7 @@ def is_supported_config_file(path: Path) -> bool:
         return True
     if low.endswith(".caddy") or low.endswith("sshd_config"):
         return True
-    if path.suffix.lower() in (".conf", ".cfg"):
+    if path.suffix.lower() in (".conf", ".cfg", ".cnf"):
         return True
     return False
 
@@ -463,6 +442,8 @@ def scan_config_text(path: Path, text: str, location: str) -> list[DiscoveryItem
         return parse_haproxy_config(text, location)
     if low == "postgresql.conf" or "ssl_min_protocol_version" in text.lower():
         return parse_postgresql_config(text, location)
+    if path.suffix.lower() == ".cnf":
+        return parse_openssl_config(text, location)
 
     items: list[DiscoveryItem] = []
     if re.search(r"(?im)(?:^|[;{}])[^\S\n]*ssl_(?:protocols|ciphers|ecdh_curve)\b", text):

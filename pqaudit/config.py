@@ -23,7 +23,7 @@ class AssetPolicy:
 @dataclass(frozen=True)
 class PQAuditConfig:
     data_lifetime_years: float = 5.0
-    quantum_horizon_years: float = 10.0
+    quantum_horizon_years: float | None = None
     paths: tuple[str, ...] = ()
     hosts: tuple[str, ...] = ()
     ssh_hosts: tuple[str, ...] = ()
@@ -196,7 +196,7 @@ def load_config(path: str | Path) -> PQAuditConfig:
 
     return PQAuditConfig(
         data_lifetime_years=float(audit.get("data_lifetime_years", 5.0)),
-        quantum_horizon_years=float(audit.get("quantum_horizon_years", 10.0)),
+        quantum_horizon_years=float(horizon) if (horizon := audit.get("quantum_horizon_years")) is not None else None,
         paths=tuple(str(p) for p in (audit.get("paths") or ())),
         hosts=tuple(str(h) for h in (audit.get("hosts") or ())),
         ssh_hosts=tuple(str(h) for h in (audit.get("ssh_hosts") or ())),
@@ -214,7 +214,7 @@ STARTER_PROFILES: dict[str, str] = {
     "default": """# pqaudit configuration
 [audit]
 data_lifetime_years = 5
-quantum_horizon_years = 10
+# quantum_horizon_years = 10  # default: the years left until 2035 (NIST IR 8547)
 paths = ["."]
 hosts = []
 # fail_on = "p0"
@@ -226,7 +226,7 @@ data_lifetime_years = 5
 # Patient records often require 15-25+ years of confidentiality (high HNDL priority).
 [audit]
 data_lifetime_years = 10
-quantum_horizon_years = 10
+# quantum_horizon_years = 10  # default: the years left until 2035 (NIST IR 8547)
 paths = ["."]
 hosts = []
 fail_on = "p0"
@@ -247,7 +247,7 @@ data_lifetime_years = 1
 # Protects donor, legal, and beneficiary records with long confidentiality needs.
 [audit]
 data_lifetime_years = 7
-quantum_horizon_years = 10
+# quantum_horizon_years = 10  # default: the years left until 2035 (NIST IR 8547)
 paths = ["."]
 hosts = []
 fail_on = "p0"
@@ -265,7 +265,7 @@ data_lifetime_years = 1
 # Protects citizen tax, permit, and legal records over multi-decade retention windows.
 [audit]
 data_lifetime_years = 10
-quantum_horizon_years = 10
+# quantum_horizon_years = 10  # default: the years left until 2035 (NIST IR 8547)
 paths = ["."]
 hosts = []
 fail_on = "p0"
@@ -282,7 +282,7 @@ data_lifetime_years = 1
     "startup": """# pqaudit: Small Firm / Startup Profile
 [audit]
 data_lifetime_years = 5
-quantum_horizon_years = 10
+# quantum_horizon_years = 10  # default: the years left until 2035 (NIST IR 8547)
 paths = ["."]
 hosts = []
 fail_on = "p0"

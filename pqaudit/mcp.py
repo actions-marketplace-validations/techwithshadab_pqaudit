@@ -7,6 +7,7 @@ Claude Desktop, Cursor, VS Code Copilot) using only the Python standard library.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 import json
 from pathlib import Path
 import sys
@@ -22,7 +23,7 @@ from .pcap import audit_pcap_file
 from .policy import COMPLIANCE_POLICIES, evaluate_policy, list_policies
 from .remediate import generate_remediation_patches
 from .report import AuditReport
-from .risk import build_remediation_plan, filter_plan_by_confidence
+from .risk import build_remediation_plan, filter_plan_by_confidence, resolve_horizon
 from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
 from .ssh import discover_ssh_endpoint, parse_ssh_target
@@ -84,8 +85,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 },
                 "quantum_horizon_years": {
                     "type": "number",
-                    "description": "Estimated years Z to a CRQC (default 10)",
-                    "default": 10.0,
+                    "description": "Planning horizon Z in years, the right-hand side of Mosca's inequality (default: the years left until 2035, when NIST IR 8547 stops allowing RSA, ECC and DH)",
                 },
                 "include_tests": {
                     "type": "boolean",
@@ -202,8 +202,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 },
                 "quantum_horizon_years": {
                     "type": "number",
-                    "description": "Estimated years Z to a CRQC, the second term of Mosca's inequality (default 10)",
-                    "default": 10.0,
+                    "description": "Planning horizon Z in years, the right-hand side of Mosca's inequality (default: the years left until 2035, when NIST IR 8547 stops allowing RSA, ECC and DH)",
                 },
             },
             "required": ["sbom_path"],
@@ -233,8 +232,7 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 },
                 "quantum_horizon_years": {
                     "type": "number",
-                    "description": "Estimated years Z to a CRQC, the second term of Mosca's inequality (default 10)",
-                    "default": 10.0,
+                    "description": "Planning horizon Z in years, the right-hand side of Mosca's inequality (default: the years left until 2035, when NIST IR 8547 stops allowing RSA, ECC and DH)",
                 },
                 "policy": {
                     "type": "string",
@@ -305,6 +303,11 @@ def _timeout(arguments: dict[str, Any]) -> float:
     return min(float(arguments.get("timeout", 5.0)), _MAX_TIMEOUT_SECONDS)
 
 
+def _optional_number(arguments: dict[str, Any], name: str) -> float | None:
+    value = arguments.get(name)
+    return None if value is None else float(value)
+
+
 def _portfolio_files(paths: list[Any], access: MCPAccess) -> list[str]:
     """Expand folders to their JSON files, checking each one: a file may be a symlink out."""
     files: list[str] = []
@@ -340,7 +343,8 @@ def _call_tool(
                 return ({"error": "path is required"}, True)
             allowed(path)
             data_lifetime = float(arguments.get("data_lifetime_years", 5.0))
-            horizon = float(arguments.get("quantum_horizon_years", 10.0))
+            given = _optional_number(arguments, "quantum_horizon_years")
+            horizon, horizon_reason = resolve_horizon(given)
             include_tests = bool(arguments.get("include_tests", False))
             include_env = bool(arguments.get("include_env", False))
             org_profile = str(arguments.get("org_profile", "smb")).strip() or "smb"
@@ -364,6 +368,7 @@ def _call_tool(
                 environment=scan_environment(),
                 data_lifetime_years=data_lifetime,
                 quantum_horizon_years=horizon,
+                horizon_reason=horizon_reason,
                 plan=plan,
                 scanned_paths=(path,),
                 suppressed_findings=tuple(suppressed),
@@ -372,18 +377,7 @@ def _call_tool(
             )
             policy_arg = str(arguments.get("policy", "")).strip()
             if policy_arg:
-                pe = evaluate_policy(report, policy_id=policy_arg)
-                report = AuditReport(
-                    environment=report.environment,
-                    data_lifetime_years=report.data_lifetime_years,
-                    quantum_horizon_years=report.quantum_horizon_years,
-                    plan=report.plan,
-                    scanned_paths=report.scanned_paths,
-                    suppressed_findings=report.suppressed_findings,
-                    policy_evaluation=pe,
-                    org_profile=report.org_profile,
-                    target_type=report.target_type,
-                )
+                report = replace(report, policy_evaluation=evaluate_policy(report, policy_id=policy_arg))
             return (report.to_dict(), False)
 
         if name == "probe_tls":
@@ -433,7 +427,7 @@ def _call_tool(
             report = enrich_sbom_file(
                 sbom_path,
                 data_lifetime_years=float(arguments.get("data_lifetime_years", 5.0)),
-                quantum_horizon_years=float(arguments.get("quantum_horizon_years", 10.0)),
+                quantum_horizon_years=_optional_number(arguments, "quantum_horizon_years"),
             )
             return (report.to_dict(), False)
 
@@ -445,19 +439,11 @@ def _call_tool(
             analysis, report = audit_pcap_file(
                 pcap_path,
                 data_lifetime_years=float(arguments.get("data_lifetime_years", 5.0)),
-                quantum_horizon_years=float(arguments.get("quantum_horizon_years", 10.0)),
+                quantum_horizon_years=_optional_number(arguments, "quantum_horizon_years"),
             )
             policy_arg = str(arguments.get("policy", "")).strip()
             if policy_arg:
-                pe = evaluate_policy(report, policy_id=policy_arg)
-                report = AuditReport(
-                    environment=report.environment,
-                    data_lifetime_years=report.data_lifetime_years,
-                    quantum_horizon_years=report.quantum_horizon_years,
-                    plan=report.plan,
-                    scanned_paths=report.scanned_paths,
-                    policy_evaluation=pe,
-                )
+                report = replace(report, policy_evaluation=evaluate_policy(report, policy_id=policy_arg))
             payload = report.to_dict()
             payload["pcap"] = {
                 "capture_format": analysis.capture_format,

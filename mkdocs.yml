@@ -64,6 +64,7 @@ nav:
       - Configuration (pqaudit.toml): guides/configuration.md
   - Core Capabilities:
       - Discovery & Scanners: guides/scanners.md
+      - How Accurate Is It: guides/accuracy.md
       - Scoring v2 & Risk Model: guides/scoring-v2.md
       - AI & Agentic PQC Auditing: guides/ai-agentic.md
       - Compliance Policy Packs: guides/compliance-policies.md

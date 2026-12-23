@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import pqaudit
+from pqaudit.algnames import parse_algorithm
 from pqaudit.classify import Exposure, classify, list_primitives, pq_group_primitive
 from pqaudit.cli import main
 from pqaudit.configs import parse_nginx_config, parse_sshd_config
@@ -29,8 +30,12 @@ def test_comprehensive_classical_and_pqc_coverage():
         assert f.exposure is Exposure.BROKEN
 
     # Grover-weakened / legacy short-digest additions
-    for grover in ("ripemd160", "aria-128", "sm4", "seed", "sha-224", "sha3-224", "shake128", "blake2s", "sm3"):
+    for grover in ("ripemd160", "aria-128", "sm4", "seed", "sha-224", "sha3-224"):
         assert classify(grover).exposure is Exposure.WEAKENED
+
+    # NIST IR 8547 Table 8 plans no transition for these, or they are as strong as one that it lists.
+    for kept in ("sha-256", "sha3-256", "shake128", "sha-512/256", "blake2s", "sm3"):
+        assert classify(kept).exposure is Exposure.ACCEPTABLE
 
     # NSA CNSA 2.0 approved algorithms
     for cnsa in ("ml-kem-1024", "ml-dsa-87", "lms", "hss", "xmss", "xmss-mt", "aes-256", "sha-384", "sha-512"):
@@ -167,6 +172,8 @@ def _audit(item: DiscoveryItem) -> AuditReport:
         ("x25519mlkem768", "requires ML-KEM-1024"),
         ("secp256r1mlkem768", "requires ML-KEM-1024"),
         ("secp384r1mlkem1024", "advises against hybrids"),
+        ("composite-ml-dsa-65", "requires ML-DSA-87"),
+        ("composite-ml-dsa-87", "advises against hybrids"),
     ],
 )
 def test_cnsa_policy_says_why_a_hybrid_is_not_enough(primitive, reason):
@@ -181,3 +188,19 @@ def test_cnsa_policy_accepts_ml_kem_1024():
     item = make_discovery(source="tls", location="tls://a.example:443", primitive="ml-kem-1024", detail="live probe")
     result = evaluate_policy(_audit(item), policy_id="cnsa-2.0")
     assert result.passed and not result.warnings
+
+
+@pytest.mark.parametrize(
+    ("name", "primitive"),
+    [
+        ("id-MLDSA44-RSA2048-PSS-SHA256", "composite-ml-dsa-44"),
+        ("MLDSA65-ECDSA-P256-SHA512", "composite-ml-dsa-65"),
+        ("id-MLDSA65-ECDSA-brainpoolP256r1-SHA512", "composite-ml-dsa-65"),
+        ("id-MLDSA65-Ed25519-SHA512", "composite-ml-dsa-65"),
+        ("id-MLDSA87-Ed448-SHAKE256", "composite-ml-dsa-87"),
+        ("id-MLDSA87-ECDSA-P521-SHA512", "composite-ml-dsa-87"),
+        ("ML-DSA-87", "ml-dsa-87"),
+    ],
+)
+def test_composite_names(name, primitive):
+    assert parse_algorithm(name) == (primitive,)

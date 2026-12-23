@@ -5,7 +5,44 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- **Source code scanning that follows the code, in twelve languages.** Outside Python, pqaudit used to match
+  a short list of calls line by line. It now follows imports, constants, variables and one level of helper
+  function to the library call, and reads the algorithm, key size and curve from it. It knows the standard
+  crypto library and the common packages of each language, listed in the
+  [scanner guide](docs/guides/scanners.md). Of 590 uses judged correct on projects nobody had looked at, 1.0.5
+  reports 110.
+- **Measured accuracy, per language, with every judgement published:** see [accuracy](docs/guides/accuracy.md).
+  A finding is nearly always right. How much is found runs from about a third in C and C++ and six in ten in
+  Python to over nine in ten in Java, JavaScript, PHP and Swift.
+- **Protocol settings in code:** TLS versions, cipher suites and key exchange groups, and SSH key exchange
+  names. A list of suites counts once per file and algorithm.
+- **`audit --baseline report.json`** makes `--fail-on` and `--policy` count only findings that are not in an
+  earlier report, so a gate can be turned on in a codebase that already has some. The report lists what is
+  new, and SARIF results carry `baselineState`. The GitHub Action has it as `new-only`.
+- **Composite ML-DSA certificates (RFC 10073)**, all 18 identifiers, and X-Wing, KMAC, HMAC and more names.
+- **`openssl.cnf`** and PostgreSQL's `ssl_groups` are read. OpenSSL 3.5 group lists are read the way OpenSSL
+  reads them, with `/`, `*`, `?` and `-`.
+- **CVE-2026-2673:** a group list that changes OpenSSL's `DEFAULT` can make versions 3.5.0 to 3.5.5 and 3.6.0
+  to 3.6.1 settle for a classical group. It is a low-confidence finding, because a configuration file does not
+  say which OpenSSL reads it.
+- An adapter for the independent benchmark groundtruth-pqc, in `scripts/groundtruth_adapter.py`.
+
 ### Fixed
+- **With two or more `--path` arguments, findings could disappear.** Locations are relative to the path, so
+  `a/app.py:5` and `b/app.py:5` were taken for the same place. Locations now start with the path given when
+  there is more than one.
+- **`pqaudit diff` reported a finding as resolved and added when code above it moved it to another line.**
+  Findings in one file are now matched by algorithm and nearest line.
+- **SHA-256 is no longer a finding.** NIST IR 8547 plans no transition for it. The same goes for SHA3-256 and
+  SHAKE128, and for BLAKE2s and SM3, which are as strong. CNSA 2.0 still accepts only SHA-384 and SHA-512, and
+  `--policy cnsa-2.0` says so.
+- **HMAC with SHA-1 or MD5 was reported as broken.** Collisions do not break HMAC, so it is now a planned
+  change (`P2` or `P3`) and not an immediate one.
+- A CBOM gives the line number in CycloneDX's own `line` field, and no longer as part of the file name.
+- Code that only asks about an algorithm is not a finding: comparisons, `case` labels, Go maps keyed by
+  algorithm, and lists named for what they refuse, such as `unsupportedProtocols`.
+- Tests inside Rust source files, Android instrumentation tests and `*IT.java` count as tests.
 - **A TLS server that supports hybrid but picks a classical group is no longer reported as having no
   hybrid support.** One handshake shows what a server picked, not what it can do. When it picks a
   classical group, pqaudit now asks again offering only post-quantum groups and reports one of
@@ -63,6 +100,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   action. OpenSSF Scorecard runs weekly.
 
 ### Changed
+- **The default planning horizon is the time left until 2035**, after which NIST IR 8547 disallows RSA, elliptic
+  curves and Diffie-Hellman: 9 years in 2026. It was a fixed 10. Every report prints the number and where it
+  came from. `--horizon`, `pqaudit.toml` and `--org-profile` override it as before.
+- **Scores go down for projects with much cryptography outside Python**, because more of it is found. The
+  [benchmark](docs/reports/oss-benchmark-2026.md) explains each change.
 - `--require-mlkem`, `cnsa-2.0` and `eo-14412` now reject a TLS server that negotiates only the
   withdrawn Kyber draft.
 - `--require-pq-kex` now judges an endpoint with an untrusted certificate on its key exchange, where it

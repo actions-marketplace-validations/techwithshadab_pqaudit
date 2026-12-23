@@ -7,6 +7,7 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 import pytest
@@ -115,9 +116,18 @@ def test_an_unchanged_run_writes_nothing(board, payload, monkeypatch, tmp_path):
     assert not (out / "index.md").exists()
 
 
-def test_scores_are_marked_provisional():
+def test_scores_come_with_a_warning_about_what_is_missed():
     for page in ("docs/leaderboard/index.md", "docs/reports/oss-benchmark-2026.md", "README.md"):
-        assert "provisional" in (ROOT / page).read_text(encoding="utf-8").lower(), page
+        text = (ROOT / page).read_text(encoding="utf-8").lower()
+        assert "provisional" in text or "a score describes what a scan found" in text, page
+    # The leaderboard is written by a scheduled run, so its next version is checked at the source.
+    assert "guides/accuracy.md" in (ROOT / "scripts/update_leaderboard.py").read_text(encoding="utf-8")
+
+
+def test_the_published_accuracy_matches_the_judgements():
+    script = [sys.executable, str(ROOT / "scripts/update_accuracy_tables.py"), "--check"]
+    result = subprocess.run(script, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout
 
 
 def test_every_action_is_pinned_to_a_commit():

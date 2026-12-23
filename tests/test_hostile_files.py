@@ -10,7 +10,7 @@ import warnings
 
 import pytest
 
-from pqaudit import filescan, scan_path
+from pqaudit import filescan, scan_path, scan_source_text
 from pqaudit.filescan import pem_blocks
 from pqaudit.mcp import serve_mcp_stdio
 from pqaudit.remediate import generate_remediation_patches
@@ -25,6 +25,11 @@ HOSTILE = {
     "caddy-blank-lines": ("Caddyfile", "\n" * 120_000),
     "haproxy-blank-lines": ("haproxy.cfg", "\n" * 120_000),
     "postgresql-blank-lines": ("postgresql.conf", "\n" * 120_000),
+    "openssl-blank-lines": ("openssl.cnf", "\n" * 120_000),
+    "openssl-spaces": ("openssl.cnf", "Groups" + " " * 200_000),
+    "openssl-groups": ("openssl.cnf", "Groups = " + "X25519MLKEM768:DEFAULT:" * 20_000),
+    "go-set": ("a.go", 'package a\nimport "crypto"\nvar x = map[crypto.Hash]struct{}{' + "crypto.MD5: {},\n" * 20_000),
+    "go-refused": ("a.go", 'package a\nimport "crypto"\nvar x = ' + "unsupported = {crypto.MD5,\n" * 15_000),
     "yaml-blank-lines": ("stack.yaml", "\n" * 120_000),
     "cargo-toml-blank-lines": ("Cargo.toml", "\n" * 120_000),
     "gemfile-blank-lines": ("Gemfile", "\n" * 120_000),
@@ -50,6 +55,41 @@ def test_time_grows_with_the_file_and_not_with_its_square(name, tmp_path):
     started = time.perf_counter()
     scan_path(tmp_path)
     generate_remediation_patches(tmp_path)
+    assert time.perf_counter() - started < BUDGET_SECONDS
+
+
+CODE = {
+    "a.java": "class A { byte[] f(String x) { return MessageDigest.getInstance(x); } }",
+    "a.kt": "fun f(x: String) { MessageDigest.getInstance(x) }",
+    "a.go": 'package a\n\nimport "crypto/md5"\n\nfunc f() { md5.New() }',
+    "a.c": "void f(void) { EVP_md5(); }",
+    "a.ts": "function f(x: string) { return crypto.createHash(x); }",
+    "a.rs": "use md5::Md5;\nfn f() { Md5::new(); }",
+    "a.cs": "using X;\nclass A { void F() { MD5.Create(); } }",
+    "a.php": "<?php function f($x) { return hash($x, 1); }",
+    "a.rb": "def f(x)\n  Digest::MD5.hexdigest(x)\nend",
+    "a.swift": "func f() { Insecure.MD5.hash(data: d) }",
+    "a.sol": "contract A { function f() public { sha256(x); } }",
+    "a.py": "import hashlib\n\nhashlib.md5()",
+}
+PADDING = {
+    "comments": lambda comment: comment * 20_000,
+    "blank-lines": lambda comment: "\n" * 100_000,
+    "spaces": lambda comment: "import a " + " " * 100_000 + "x = " + " " * 100_000,
+    "calls": lambda comment: "f(" * 20_000,
+    "assignments": lambda comment: "x = " * 20_000,
+    "braces": lambda comment: "#[cfg(test)] mod a {" * 5_000,
+    "one-long-line": lambda comment: "x.sign(y);" * 10_000,
+}
+
+
+@pytest.mark.parametrize("padding", PADDING)
+@pytest.mark.parametrize("name", CODE)
+def test_source_code_with_long_runs_of_the_same_thing(name, padding):
+    comment = "# x\n" if name.endswith((".rb", ".py")) else "// x\n"
+    text = f"{CODE[name]}\n{PADDING[padding](comment)}\n{CODE[name]}\n"
+    started = time.perf_counter()
+    scan_source_text(Path(name), text, name)
     assert time.perf_counter() - started < BUDGET_SECONDS
 
 
