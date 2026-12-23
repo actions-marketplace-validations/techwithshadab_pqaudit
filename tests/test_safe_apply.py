@@ -133,7 +133,10 @@ def test_a_server_whose_own_test_misses_unknown_groups(box, monkeypatch, knows):
     assert "does not check group names" in result.detail or "does not say so" in result.detail
 
 
-APACHE_ITSELF = '''case "$1" in -v) echo "Server version: Apache/2.4.66 (Ubuntu)"; exit 0;; esac
+APACHE_ITSELF = '''case "$1" in
+-v) echo "Server version: Apache/2.4.66 (Ubuntu)"; exit 0;;
+-V) echo " -D HTTPD_ROOT=\\"${0%/bin/*}\\""; exit 0;;
+esac
 for last; do :; done
 if /bin/grep -q BROKEN "$last"; then echo "AH00526: Syntax error on line 1 of $last"; exit 1; fi
 echo "Syntax OK"'''
@@ -146,13 +149,18 @@ WRAPPERS = [
 
 @pytest.mark.parametrize("wrapper", WRAPPERS)
 @pytest.mark.parametrize("own", ["apache2", "httpd"])
-def test_apache_is_asked_itself_when_its_script_gives_up(box, wrapper, own):
+def test_apache_is_asked_itself_when_its_script_gives_up(box, monkeypatch, wrapper, own):
     server(box, "apachectl", wrapper)
     server(box, own, APACHE_ITSELF)
+    asked: list[str] = []
+    monkeypatch.setattr(servertest, "library_knows_group", lambda linked, group="": not asked.append(linked))
+    (box / "modules").mkdir()
+    (box / "modules" / "mod_ssl.so").touch()
     path = config(box, "ssl.conf", "SSLProtocol all -SSLv3\n", folder="checkout")
     (result,) = apply(path, any_folder=True)
     assert result.status == CONFIRMED and "MLKEM" in path.read_text(encoding="utf-8")
     assert result.test_command == f"{box}/bin/{own} -t -f {path}" and result.software == "Apache 2.4.66"
+    assert asked == [f"{box}/modules/mod_ssl.so"]
     bad = config(box, "bad.conf", "SSLProtocol all -SSLv3\n# BROKEN\n", folder="checkout")
     (result,) = apply(bad, any_folder=True)
     assert result.status == LEFT_ALONE and "as it is now" in result.detail and "Syntax error" in result.server_message
