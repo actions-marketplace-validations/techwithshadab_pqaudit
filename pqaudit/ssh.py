@@ -12,6 +12,7 @@ import re
 import struct
 from typing import Any
 
+from .hybridgap import HybridGap, ssh_gap
 from .inventory import DiscoveryItem, make_discovery
 from .netutil import DeadlineSocket, open_socket
 
@@ -89,6 +90,15 @@ class SSHProbeResult:
         """
         return bool(self.mlkem_kex_algorithms)
 
+    @property
+    def hybrid_gap(self) -> HybridGap | None:
+        """The one reason this server offers no ML-KEM key exchange, or None when it does."""
+        if self.error:
+            return None
+        return ssh_gap(
+            banner=self.banner, mlkem=self.mlkem_kex_supported, post_quantum=self.pq_kex_algorithms
+        )
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "host": self.host,
@@ -103,6 +113,7 @@ class SSHProbeResult:
             "mlkem_kex_supported": self.mlkem_kex_supported,
             "mlkem_kex_algorithms": list(self.mlkem_kex_algorithms),
             "pq_kex_family": self.pq_kex_family,
+            "hybrid_gap": self.hybrid_gap.to_dict() if self.hybrid_gap else None,
             "error": self.error,
         }
 

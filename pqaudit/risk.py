@@ -14,7 +14,7 @@ import re
 from typing import Any
 
 from .classify import NOT_ADVISED_MARKER, PRE_STANDARD_MARKER, Category, Exposure
-from .inventory import PREFERS_CLASSICAL_NOTE, DiscoveryItem
+from .inventory import BEHIND_HYBRID_NOTE, PREFERS_CLASSICAL_NOTE, DiscoveryItem
 
 
 class Priority(Enum):
@@ -585,6 +585,13 @@ def _infer_usage_role(
     if cat is Category.KEY_EXCHANGE:
         return UsageRole.CONFIDENTIALITY_TRANSIT
 
+    if item.source == "config" and "rsa key exchange in" in detail_low:
+        return UsageRole.CONFIDENTIALITY_TRANSIT
+    if item.source == "config" and " authentication in `" in detail_low:
+        # A cipher suite names the kind of certificate a handshake is signed with. A signature
+        # that is checked once, live, is no use to somebody who recorded it.
+        return UsageRole.EPHEMERAL_AUTH
+
     if item.source in ("tls_endpoint", "pcap") and cat in (Category.KEY_EXCHANGE, Category.ASYMMETRIC):
         if "certificate" in detail_low:
             return UsageRole.LONG_TERM_SIGNING
@@ -718,6 +725,16 @@ def _suggest_next_step(item: DiscoveryItem, role: UsageRole = UsageRole.GENERAL)
             return (
                 f"Update `{item.location}` immediately to disable legacy protocols/ciphers "
                 f"and replace {finding.primitive} with {finding.replacement}."
+            )
+        if BEHIND_HYBRID_NOTE in item.detail:
+            return (
+                f"Nothing to do now: `{item.location}` lists the hybrid key exchange first. Remove "
+                f"{finding.primitive} once every client can do without it."
+            )
+        if role is UsageRole.EPHEMERAL_AUTH:
+            return (
+                f"No setting in `{item.location}` changes this: it follows the server's certificate. Plan for "
+                f"{finding.replacement} when your certificate authority issues it."
             )
         return (
             f"Update `{item.location}` to enable hybrid post-quantum key exchange "
@@ -889,6 +906,7 @@ def assess_item(
     confidentiality_exposed = (
         finding.exposure is Exposure.BROKEN
         and role in (UsageRole.CONFIDENTIALITY_TRANSIT, UsageRole.CONFIDENTIALITY_AT_REST)
+        and BEHIND_HYBRID_NOTE not in item.detail
     )
     hndl_at_risk = confidentiality_exposed and mosca_exceeded
 
@@ -913,6 +931,9 @@ def assess_item(
     elif NOT_ADVISED_MARKER in finding.primitive:
         priority = Priority.P3
         reason = f"{finding.primitive}: {finding.rationale}"
+    elif BEHIND_HYBRID_NOTE in item.detail and finding.exposure is Exposure.BROKEN:
+        priority = Priority.P3
+        reason = f"{finding.primitive} is only used with clients that cannot do hybrid key exchange."
     elif finding.exposure is Exposure.ACCEPTABLE:
         priority = Priority.OK
         reason = f"{finding.primitive} meets current post-quantum readiness guidance."

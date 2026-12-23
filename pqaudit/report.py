@@ -11,6 +11,7 @@ from .agility import AgilityAssessment, compute_crypto_agility
 from .diff import DiffResult
 from .inventory import SuppressedFinding
 from .policy import PolicyEvaluation
+from .policyrules import BASELINE
 from .risk import (
     Priority,
     ReadinessAssessment,
@@ -261,6 +262,8 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
             lines.append(f"TLS probe {prefix}{probe.host}:{probe.port}: ERROR ({probe.error})")
         else:
             lines.append(f"TLS probe {prefix}{probe.host}:{probe.port}: {describe_tls_probe(probe)}")
+            if probe.hybrid_gap:
+                lines.append(f"  Why no hybrid: {probe.hybrid_gap}")
 
     for probe in report.ssh_probes:
         if probe.error:
@@ -275,6 +278,8 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
                 f"SSH probe ssh://{probe.host}:{probe.port}: "
                 f"{probe.banner or 'SSH-2.0'} | {kex_note}"
             )
+            if probe.hybrid_gap:
+                lines.append(f"  Why no ML-KEM: {probe.hybrid_gap}")
 
     lines.append("")
     lines.append(f"Readiness Score:      {_format_score(assessment.score, assessment.grade)}")
@@ -358,6 +363,13 @@ def render_text(report: AuditReport, *, view: str = "developer") -> str:
 
     if report.policy_evaluation is not None:
         pe = report.policy_evaluation
+        if pe.rules:
+            lines.append("")
+            lines.append(f"Policy Rules ({pe.policy_name}):")
+            for r in pe.rules:
+                hits = f" ({r.count})" if r.count else ""
+                own = " (a pqaudit check)" if r.rule.basis == BASELINE else ""
+                lines.append(f"  {r.result.replace('_', ' ').upper():<11} {r.rule.asks}{hits} [{r.rule.source}{own}]")
         if pe.violations:
             lines.append("")
             lines.append(f"Policy Violations ({len(pe.violations)}):")
@@ -417,6 +429,12 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
             for p in report.ssh_probes
         )
         lines.append(f"- **SSH endpoints:** {ssh_summary}")
+    for host, probe in [
+        *((f"{p.host}:{p.port}", p) for p in report.tls_probes),
+        *((f"ssh://{p.host}:{p.port}", p) for p in report.ssh_probes),
+    ]:
+        if probe.hybrid_gap:
+            lines.append(f"- **Why no hybrid at `{host}`:** {probe.hybrid_gap}")
 
     lines.extend([
         "",
@@ -512,6 +530,14 @@ def render_markdown(report: AuditReport, *, view: str = "developer") -> str:
             f"- **Deadline:** {pe.deadline}",
             f"- **Violations:** {len(pe.violations)} | **Warnings:** {len(pe.warnings)}",
         ])
+        if pe.rules:
+            lines.extend(["", "| Result | What the rule asks | Source |", "|---|---|---|"])
+            for r in pe.rules:
+                hits = f" ({r.count})" if r.count else ""
+                own = " (a pqaudit check)" if r.rule.basis == BASELINE else ""
+                lines.append(
+                    f"| {r.result.replace('_', ' ')}{hits} | {r.rule.asks} | [{r.rule.source}]({r.rule.url}){own} |"
+                )
         if pe.violations:
             lines.extend(["", "| Severity | Rule | Asset | Primitive | Message |", "|---|---|---|---|---|"])
             for v in pe.violations:

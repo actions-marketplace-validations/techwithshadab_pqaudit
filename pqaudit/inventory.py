@@ -13,6 +13,10 @@ from .classify import Finding, classify
 # an upgrade.
 PREFERS_CLASSICAL_NOTE = "server prefers it over the supported hybrid group"
 
+# Appears when a config lists a classical key exchange behind a hybrid one. That is what the
+# recommended fix looks like, so telling the reader to turn hybrid on would be wrong.
+BEHIND_HYBRID_NOTE = "comes after the hybrid one, for clients that cannot do hybrid"
+
 
 _IGNORE_RE = re.compile(r"pqaudit:\s*ignore\b(.*)$", re.IGNORECASE)
 _REASON_QUOTED_RE = re.compile(r"""reason\s*=\s*(?:"([^"]+)"|'([^']+)'|(\S+))""", re.IGNORECASE)

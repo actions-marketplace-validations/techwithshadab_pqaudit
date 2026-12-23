@@ -15,10 +15,9 @@ wrappers defined in another file. The accuracy page states how often that matter
 
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from itertools import islice
 import re
 from typing import TYPE_CHECKING
 
@@ -33,6 +32,7 @@ __all__ = ["Arg", "Call", "Hit", "scan_api_calls"]
 TLS_SUITE = "TLS cipher suite"
 _MAX_ARGS_CHARS = 1500
 _MAX_WRAPPER_CALLS = 200
+_MAX_STRINGS = 200  # one argument can stand for
 _IDENT = r"[A-Za-z_$][\w$]*"
 _CHAIN_RE = re.compile(
     rf"{_IDENT}(?:\s*(?:\?\.|\.|::|->)\s*{_IDENT}|(?:::)?<[\w\s,.:&'<>\[\]]{{1,80}}>(?:::|\.){_IDENT})*"
@@ -100,6 +100,10 @@ class Source:
     _suites: set[str] = field(default_factory=set)
     _refusals: list[int] | None = None  # where a list of refused algorithms begins
     _blocks: tuple[list[int], list[int], list[int]] | None = None
+    # Indexes, so that a file with ten thousand functions is read once and not ten thousand times.
+    _strings: dict[tuple[int, str, int], list[tuple[str, int | None]]] = field(default_factory=dict)
+    _calls: dict[str, list[int]] | None = None
+    _classes: tuple[set[str], set[str]] | None = None
 
     def __post_init__(self) -> None:
         self.code, self.bare = _blank_comments_and_strings(self.text, self.language)
@@ -164,6 +168,12 @@ class Source:
 
     def strings(self, arg: Arg, depth: int = 0) -> list[tuple[str, int | None]]:
         """Work out which strings an argument can be: [(string, position to report or None)]."""
+        key = (arg.start, arg.text, depth)
+        if key not in self._strings:
+            self._strings[key] = self._read_strings(arg, depth)[:_MAX_STRINGS]
+        return self._strings[key]
+
+    def _read_strings(self, arg: Arg, depth: int) -> list[tuple[str, int | None]]:
         text = arg.text.strip()
         unwrapped = _SAME_NAME_RE.fullmatch(text)
         if unwrapped:
@@ -243,11 +253,10 @@ class Source:
         if key not in self._passed:
             self._passed[key] = []  # stops a function that calls itself
             found: list[tuple[str, int | None]] = []
-            name = re.escape(function.name)
-            if re.search(rf"\bclass\s+{name}\b", self.bare):  # a constructor, also called as `this(...)`
-                name = rf"(?:{name}|this)"
-            calls = re.finditer(rf"(?<![\w$]){name}[ \t]*\(", self.bare)
-            for open_paren in [c.end() - 1 for c in islice(calls, _MAX_WRAPPER_CALLS)]:
+            calls = self.calls_to(function.name)
+            if function.name in self.classes()[0]:  # a constructor, also called as `this(...)`
+                calls = sorted([*calls, *self.calls_to("this")])
+            for open_paren in calls[:_MAX_WRAPPER_CALLS]:
                 if function.start <= open_paren < function.end:
                     continue
                 args = self.args(open_paren)
@@ -259,6 +268,21 @@ class Source:
                     ]
             self._passed[key] = found
         return self._passed[key]
+
+    def calls_to(self, name: str) -> list[int]:
+        """Where the parentheses open that follow a name."""
+        if self._calls is None:
+            self._calls = {}
+            for match in _NAME_CALLED_RE.finditer(self.bare):
+                self._calls.setdefault(match[1], []).append(match.end() - 1)
+        return self._calls.get(name, [])
+
+    def classes(self) -> tuple[set[str], set[str]]:
+        """The names that follow `class`, and those of classes and structs with a body."""
+        if self._classes is None:
+            named = {match[1] for match in _CLASS_RE.finditer(self.bare)}
+            self._classes = named, {match[1] for match in _CLASS_BODY_RE.finditer(self.bare)}
+        return self._classes
 
     def args(self, open_paren: int) -> list[Arg]:
         """Split the arguments of the call that opens here. Empty when it never closes."""
@@ -341,6 +365,11 @@ class Call:
         return match[1] if match else ""
 
 
+_NAME_CALLED_RE = re.compile(rf"(?<![\w$])({_IDENT}[?!]?)[ \t]*\(")  # Ruby has `valid?(x)`
+_MARGIN_RE = re.compile(r"[ \t]*")
+_END_RE = re.compile(r"(?m)^([ \t]*)end\b")
+_CLASS_RE = re.compile(rf"\bclass\s+({_IDENT})")
+_CLASS_BODY_RE = re.compile(rf"\b(?:class|struct)\s+({_IDENT})\b(?=[^;()]{{0,200}}\{{)")
 _NAME_RE = re.compile(rf"[&*\s]*\$?{_IDENT}(?:(?:\.|::|->){_IDENT})*(?:\(\))?(?:!!|!|\?)?(?:\s+as\s+\w+)?")
 
 # Something that gives back the name it was given: `strtolower($cipher)`, `alg.toLowerCase()`.
@@ -429,6 +458,11 @@ def _find_functions(source: Source) -> list[_Function]:
         elif stack:
             closing[stack.pop()] = brace.start()
 
+    ends: dict[str, list[int]] = {}  # Ruby: where the lines are that say `end`, by indent
+    if source.language.block_end is not None:
+        for line in _END_RE.finditer(source.bare):
+            ends.setdefault(line[1], []).append(line.start())
+
     found: list[_Function] = []
     for pattern in source.language.functions:
         for match in pattern.finditer(source.bare):
@@ -439,13 +473,10 @@ def _find_functions(source: Source) -> list[_Function]:
             if source.bare[opened] == "{":
                 end = closing.get(opened, len(source.bare))
             elif source.language.block_end is not None:  # Ruby: up to `end` at the same indent
-                margin = re.match(
-                    r"[ \t]*", source.bare[source.bare.rfind("\n", 0, match.start("name")) + 1 :]
-                )
-                stop = re.compile(rf"(?m)^{margin.group() if margin else ''}end\b").search(
-                    source.bare, opened
-                )
-                end = stop.start() if stop else len(source.bare)
+                margin = _MARGIN_RE.match(source.bare, source.bare.rfind("\n", 0, match.start("name")) + 1)
+                same = ends.get(margin.group() if margin else "", [])
+                after = bisect_left(same, opened)
+                end = same[after] if after < len(same) else len(source.bare)
             else:  # an expression body: up to the end of the statement
                 stop = re.compile(r"[;\n]").search(source.bare, match.end())
                 end = stop.start() if stop else len(source.bare)
@@ -556,10 +587,11 @@ def _constructor(call: Call) -> bool:
         return call.parts[-1] == call.parts[-2]
     bare = call.source.bare
     line = bare[max(bare.rfind("\n", max(0, call.start - 80), call.start), 0) : call.start]
-    return bool(
-        re.match(r"\([^()]{0,200}\)\s*[;:{=]", bare[call.open_paren or call.start :][:240])
-        and re.fullmatch(r"\s*(?:(?:explicit|inline|constexpr)\s+)*~?", line)
-        and re.search(rf"\b(?:class|struct)\s+{re.escape(call.parts[-1])}\b[^;()]{{0,200}}\{{", bare)
+    opening = call.open_paren or call.start
+    return (
+        call.parts[-1] in call.source.classes()[1]
+        and re.match(r"\([^()]{0,200}\)\s*[;:{=]", bare[opening : opening + 240]) is not None
+        and re.fullmatch(r"\s*(?:(?:explicit|inline|constexpr)\s+)*~?", line) is not None
     )
 
 

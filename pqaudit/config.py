@@ -25,6 +25,7 @@ class PQAuditConfig:
     data_lifetime_years: float = 5.0
     quantum_horizon_years: float | None = None
     paths: tuple[str, ...] = ()
+    rules: tuple[str, ...] = ()
     hosts: tuple[str, ...] = ()
     ssh_hosts: tuple[str, ...] = ()
     targets_files: tuple[str, ...] = ()
@@ -198,6 +199,7 @@ def load_config(path: str | Path) -> PQAuditConfig:
         data_lifetime_years=float(audit.get("data_lifetime_years", 5.0)),
         quantum_horizon_years=float(horizon) if (horizon := audit.get("quantum_horizon_years")) is not None else None,
         paths=tuple(str(p) for p in (audit.get("paths") or ())),
+        rules=tuple(str(r) for r in (audit.get("rules") or ())),
         hosts=tuple(str(h) for h in (audit.get("hosts") or ())),
         ssh_hosts=tuple(str(h) for h in (audit.get("ssh_hosts") or ())),
         targets_files=tuple(str(f) for f in (audit.get("targets_files") or ())),

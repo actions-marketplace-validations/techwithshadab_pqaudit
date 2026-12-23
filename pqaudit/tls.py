@@ -23,6 +23,7 @@ from typing import Any
 
 from .classify import pq_group_primitive
 from .filescan import parse_x509_metadata
+from .hybridgap import HybridGap, tls_gap
 from .inventory import PREFERS_CLASSICAL_NOTE, DiscoveryItem, make_discovery
 from .netutil import DeadlineSocket, open_socket as _open_socket
 
@@ -130,6 +131,22 @@ class TLSProbeResult:
     pq_group_supported: str | None = None
     cert_trusted: bool | None = None
     cert_trust_error: str | None = None
+    server_software: str | None = None
+
+    @property
+    def hybrid_gap(self) -> HybridGap | None:
+        """The one reason this server gave no hybrid key exchange, or None when it did."""
+        if self.error:
+            return None
+        return tls_gap(
+            protocol=self.protocol,
+            hybrid=self.mlkem_kex_negotiated,
+            blocked=self.middlebox_intolerance or self.pq_status == PQ_STATUS_BLOCKED,
+            supported_group=self.pq_group_supported,
+            determined=self.pq_status not in (None, PQ_STATUS_UNKNOWN),
+            server=self.server_hint,
+            software=self.server_software,
+        )
 
     @property
     def pq_kex_negotiated(self) -> bool:
@@ -161,7 +178,9 @@ class TLSProbeResult:
             "pq_status": self.pq_status,
             "pq_group_supported": self.pq_group_supported,
             "middlebox_intolerance": self.middlebox_intolerance,
+            "hybrid_gap": self.hybrid_gap.to_dict() if self.hybrid_gap else None,
             "server_hint": self.server_hint,
+            "server_software": self.server_software,
             "cert_subject": self.cert_subject,
             "cert_not_after": self.cert_not_after,
             "cert_days_remaining": self.cert_days_remaining,
@@ -624,8 +643,12 @@ def probe_tls13_hybrid_group(
     return (result.negotiated_group, False)
 
 
-def _detect_server_hint(tls_sock: ssl.SSLSocket, host: str) -> str | None:
-    """Best-effort HTTP HEAD probe on HTTPS sockets to identify CDN/web server for tailored advice."""
+def _detect_server(tls_sock: ssl.SSLSocket, host: str) -> tuple[str | None, str | None]:
+    """Ask an HTTPS server what it is, with one HEAD request.
+
+    Returns the CDN or web server for tailored advice, and its own `Server` header, which
+    may name versions.
+    """
     try:
         tls_sock.settimeout(2.0)
         req = (
@@ -637,9 +660,9 @@ def _detect_server_hint(tls_sock: ssl.SSLSocket, host: str) -> str | None:
         tls_sock.sendall(req)
         data = tls_sock.recv(2048).decode("latin1", errors="replace")
     except Exception:
-        return None
+        return None, None
     if not data.startswith("HTTP/"):
-        return None
+        return None, None
     headers: dict[str, str] = {}
     for line in data.splitlines()[1:]:
         if not line.strip():
@@ -647,7 +670,12 @@ def _detect_server_hint(tls_sock: ssl.SSLSocket, host: str) -> str | None:
         if ":" in line:
             k, v = line.split(":", 1)
             headers[k.strip().lower()] = v.strip()
-    server = headers.get("server", "")
+    # The server chose this text and it ends up on a terminal.
+    server = "".join(c for c in headers.get("server", "") if c.isprintable())[:200]
+    return _name_server(headers, server), server or None
+
+
+def _name_server(headers: dict[str, str], server: str) -> str | None:
     low = server.lower()
     if "cf-ray" in headers or "cloudflare" in low:
         return "Cloudflare"
@@ -794,6 +822,7 @@ class _LibraryHandshake:
     der_cert: bytes | None
     chain_length: int | None
     server_hint: str | None
+    server_software: str | None
 
 
 def _library_handshake(
@@ -813,6 +842,8 @@ def _library_handshake(
         with context.wrap_socket(sock, server_hostname=host) as tls_sock:
             cipher = tls_sock.cipher()
             chain_fn = getattr(tls_sock, "get_verified_chain", None)
+            asks_http = verified and starttls is None and port in (443, 8443)
+            hint, software = _detect_server(tls_sock, host) if asks_http else (None, None)
             return _LibraryHandshake(
                 protocol=tls_sock.version(),
                 cipher_name=cipher[0] if cipher else None,
@@ -821,11 +852,8 @@ def _library_handshake(
                 cert=tls_sock.getpeercert() or {},
                 der_cert=tls_sock.getpeercert(binary_form=True),
                 chain_length=len(chain_fn()) if verified and callable(chain_fn) else None,
-                server_hint=(
-                    _detect_server_hint(tls_sock, host)
-                    if verified and starttls is None and port in (443, 8443)
-                    else None
-                ),
+                server_hint=hint,
+                server_software=software,
             )
 
 
@@ -971,6 +999,7 @@ def probe_tls_endpoint(
         hybrid_pqc_supported=hybrid_supported,
         middlebox_intolerance=kex.middlebox_drop and status == PQ_STATUS_BLOCKED,
         server_hint=seen.server_hint if seen is not None else None,
+        server_software=seen.server_software if seen is not None else None,
         pq_status=status,
         pq_group_supported=supported_group,
         cert_subject=_format_subject(cert_dict) or (info.subject if info else None),

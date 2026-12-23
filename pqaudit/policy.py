@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .classify import Category, Exposure, classify
+from .policyrules import POLICY_RULES, RuleResult, rule_results
 from .risk import Priority
 
 if TYPE_CHECKING:
@@ -64,6 +65,7 @@ class PolicyEvaluation:
     passed: bool
     violations: tuple[PolicyViolation, ...] = ()
     warnings: tuple[PolicyViolation, ...] = ()
+    rules: tuple[RuleResult, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +76,7 @@ class PolicyEvaluation:
             "passed": self.passed,
             "violation_count": len(self.violations),
             "warning_count": len(self.warnings),
+            "rules": [r.to_dict() for r in self.rules],
             "violations": [v.to_dict() for v in self.violations],
             "warnings": [w.to_dict() for w in self.warnings],
         }
@@ -217,7 +220,7 @@ def resolve_policy_id(name: str) -> str:
     return canonical
 
 
-def list_policies() -> tuple[dict[str, str], ...]:
+def list_policies() -> tuple[dict[str, Any], ...]:
     """Return metadata dictionaries for all built-in compliance policy packs."""
     return tuple(
         {
@@ -226,6 +229,10 @@ def list_policies() -> tuple[dict[str, str], ...]:
             "authority": spec.authority,
             "deadline": spec.deadline,
             "summary": spec.summary,
+            "rules": [
+                {"rule": r.rule, "asks": r.asks, "basis": r.basis, "source": r.source, "url": r.url}
+                for r in POLICY_RULES[spec.policy_id]
+            ],
         }
         for spec in COMPLIANCE_POLICIES.values()
     )
@@ -684,4 +691,11 @@ def evaluate_policy(
         passed=len(violations) == 0,
         violations=tuple(violations),
         warnings=tuple(warnings),
+        rules=rule_results(
+            spec.policy_id,
+            [v.rule for v in violations],
+            [w.rule for w in warnings],
+            tls=any(not probe.error for probe in report.tls_probes),
+            ssh=any(not probe.error for probe in report.ssh_probes),
+        ),
     )

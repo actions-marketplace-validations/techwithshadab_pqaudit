@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 import re
 
 from .algnames import parse_cipher_list, read_group_list
-from .inventory import DiscoveryItem, make_discovery
+from .classify import Category, Exposure
+from .inventory import BEHIND_HYBRID_NOTE, DiscoveryItem, make_discovery
 
 
 _SSH_KEX_MAP: dict[str, str] = {
@@ -145,7 +147,7 @@ _DEFAULT_GROUPS_NOTE = (
 )
 
 
-def _group_items(
+def read_groups(
     directive: str, value: str, location: str, *, openssl: bool = True, internet_facing: bool = True
 ) -> list[DiscoveryItem]:
     """Read one TLS group list: each kind of key exchange once, and the OpenSSL `DEFAULT` bug."""
@@ -231,7 +233,7 @@ def parse_nginx_config(text: str, location: str) -> list[DiscoveryItem]:
             )
 
     for value in _nginx_values("ssl_ecdh_curve", text):
-        items.extend(_group_items("Nginx ssl_ecdh_curve", value, location))
+        items.extend(read_groups("Nginx ssl_ecdh_curve", value, location))
 
     return items
 
@@ -272,7 +274,7 @@ def parse_apache_config(text: str, location: str) -> list[DiscoveryItem]:
             )
 
     for match in re.finditer(r"(?im)^[^\S\n]*SSLOpenSSLConfCmd\s+(?:Groups|Curves)\s+([^\r\n#]+)", text):
-        items.extend(_group_items("Apache SSLOpenSSLConfCmd", match.group(1), location))
+        items.extend(read_groups("Apache SSLOpenSSLConfCmd", match.group(1), location))
 
     return items
 
@@ -308,7 +310,7 @@ def parse_caddyfile(text: str, location: str) -> list[DiscoveryItem]:
             )
 
     for match in re.finditer(r"(?im)^[^\S\n]*curves\s+([^\r\n#]+)", text):
-        items.extend(_group_items("Caddyfile tls curves", match.group(1), location, openssl=False))
+        items.extend(read_groups("Caddyfile tls curves", match.group(1), location, openssl=False))
 
     return items
 
@@ -341,7 +343,7 @@ def parse_haproxy_config(text: str, location: str) -> list[DiscoveryItem]:
                 )
             )
     for match in re.finditer(r"(?im)^[^\S\n]*ssl-default-bind-curves\s+([^\r\n#]+)", text):
-        items.extend(_group_items("HAProxy ssl-default-bind-curves", match.group(1), location))
+        items.extend(read_groups("HAProxy ssl-default-bind-curves", match.group(1), location))
     return items
 
 
@@ -374,7 +376,7 @@ def parse_postgresql_config(text: str, location: str) -> list[DiscoveryItem]:
             )
     for match in re.finditer(r"(?im)^[^\S\n]*(ssl_groups|ssl_ecdh_curve)[^\S\n]*=([^\r\n#]+)", text):
         items.extend(
-            _group_items(f"PostgreSQL {match.group(1)}", match.group(2), location, internet_facing=False)
+            read_groups(f"PostgreSQL {match.group(1)}", match.group(2), location, internet_facing=False)
         )
     return items
 
@@ -383,7 +385,7 @@ def parse_openssl_config(text: str, location: str) -> list[DiscoveryItem]:
     """Parse the TLS settings of an openssl.cnf: Groups, CipherString and MinProtocol."""
     items: list[DiscoveryItem] = []
     for match in re.finditer(r"(?im)^[^\S\n]*(?:Groups|Curves)[^\S\n]*=([^\r\n#]+)", text):
-        items.extend(_group_items("OpenSSL Groups", match.group(1), location))
+        items.extend(read_groups("OpenSSL Groups", match.group(1), location))
     for match in re.finditer(r"(?im)^[^\S\n]*CipherString[^\S\n]*=([^\r\n#]+)", text):
         for prim, desc in parse_cipher_list(match.group(1).strip()):
             items.append(
@@ -431,8 +433,34 @@ def is_supported_config_file(path: Path) -> bool:
     return False
 
 
+def note_fallbacks(items: list[DiscoveryItem]) -> list[DiscoveryItem]:
+    """Mark the classical key exchange that a config only keeps for older clients.
+
+    That is so when a group list names the hybrid group before any classical one. The ECDHE and
+    DHE cipher suites then serve TLS 1.2 clients only, since TLS 1.3 takes the group list.
+    """
+    groups = [
+        item for item in items
+        if item.finding.category is Category.KEY_EXCHANGE and "cipher" not in item.detail.lower()
+    ]
+    if not groups or groups[0].finding.exposure is not Exposure.ACCEPTABLE:
+        return items
+    return [
+        replace(item, detail=f"{item.detail} ({BEHIND_HYBRID_NOTE})")
+        if item.finding.category is Category.KEY_EXCHANGE
+        and item.finding.exposure is Exposure.BROKEN
+        and item.confidence != "low"
+        else item
+        for item in items
+    ]
+
+
 def scan_config_text(path: Path, text: str, location: str) -> list[DiscoveryItem]:
     """Detect config format from filename and directives, returning discovered items."""
+    return note_fallbacks(_read_config(path, text, location))
+
+
+def _read_config(path: Path, text: str, location: str) -> list[DiscoveryItem]:
     low = path.name.lower()
     if low in ("sshd_config", "ssh_config") or "kexalgorithms" in text.lower() or "hostkeyalgorithms" in text.lower():
         return parse_sshd_config(text, location)

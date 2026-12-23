@@ -6,6 +6,29 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- **`remediate --apply` tests what it writes.** Each file is saved, changed, given to the server's own test
+  (`nginx -t`, `sshd -t`, `haproxy -c`, `apachectl -t`, `caddy validate`, `postgres -C`, `envoy --mode
+  validate`) and scanned again. A change the server refuses is taken back and the next best one is tried, so
+  an OpenSSH 9.6 gets `sntrup761` and an nginx with OpenSSL 3.0 gets everything but the hybrid group. Files
+  outside the server's own config folder are tested only with `--test`, because a config can load code.
+  `--no-test` and `--require-test` change the rest. The exit code is now 1 when a file needs attention.
+- **`pqaudit verify-fix`** scans a changed file or probes a server again and answers fixed, not fixed or not
+  checked, on its own or against an earlier report.
+- **One reason for every server without hybrid key exchange:** not offered, offered but not preferred, no
+  TLS 1.3, software too old, or blocked on the way, each with one fix. It is in the text and Markdown reports
+  and in the new `hybrid_gap` field.
+- **Fixes for Terraform, CloudFormation and Envoy:** AWS load balancer policies move to the matching hybrid
+  one, Google SSL policies stop deferring it, CloudFront drops TLS 1.0 and 1.1, and Envoy gets
+  `X25519MLKEM768` in `ecdh_curves`. Changes that would replace a key or need a decision, such as an ML-DSA
+  certificate from cert-manager or an ML-DSA key in AWS or Google KMS, are listed as steps with the text to use.
+- **Two MCP tools:** `verify_fix`, and `evaluate_policy`, which gives a result for every rule of a pack.
+- **Policy results rule by rule, each with its source.** A result also says whether the document asks for the
+  rule or pqaudit adds it to every pack, and a rule with nothing to test it on is `not_checked`.
+- **Detection rules as JSON files**, for an in-house library or a contribution, with `--rules` and
+  `pqaudit check-rules`. See the [guide](docs/guides/rule-files.md). The first one covers Google Tink for Java.
+- **CycloneDX 1.7** with `--cbom-spec 1.7`, which names algorithm families and curves. 1.6 stays the default.
+- **The TLS probe runs against a published scanner lab in CI**, with 16 servers whose key exchange is known.
+  It gives 59 answers and none is wrong.
 - **Source code scanning that follows the code, in twelve languages.** Outside Python, pqaudit used to match
   a short list of calls line by line. It now follows imports, constants, variables and one level of helper
   function to the library call, and reads the algorithm, key size and curve from it. It knows the standard
@@ -29,6 +52,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - An adapter for the independent benchmark groundtruth-pqc, in `scripts/groundtruth_adapter.py`.
 
 ### Fixed
+- **A patch could stop a server from starting.** `KexAlgorithms` was added at the end of `sshd_config`, which
+  is inside a `Match` block when there is one, and sshd refuses that. The patch also used a `sntrup761` name
+  that OpenSSH before 9.9 does not know. The line now goes before the first `Match`, with the older name.
+- **A patch could lock clients out.** Key exchange lists were replaced. The groups and names a config already
+  allows now stay, behind the hybrid one, and a new `KexAlgorithms` line keeps OpenSSH's defaults.
+- **Strong cipher lists were called weak and replaced**, because `-SHA384` was read as SHA-1.
+- **An nginx block on one line got no patch**, and `ssl_protocols TLSv1.3 TLSv1;` was taken for safe.
+- `remediate` adds no `curves` line to a Caddyfile. Caddy offers hybrid by default from 2.10, and an older
+  one refuses the name.
+- **A config that lists the hybrid group first is no longer told to turn hybrid on.** The classical groups
+  behind it, and the cipher suites that only TLS 1.2 uses, are `P3`. RSA and ECDSA named in a cipher suite are
+  authentication, so they are `P2`, and `TLS_RSA_WITH_...` is reported as the RSA key exchange it is.
+- **AWS policies with `-PQ-` in their name were reported as classical**, and CloudFront as unverified. Both are
+  now read as hybrid, and a listener without a policy as the TLS 1.0 one that AWS gives it.
 - **With two or more `--path` arguments, findings could disappear.** Locations are relative to the path, so
   `a/app.py:5` and `b/app.py:5` were taken for the same place. Locations now start with the path given when
   there is more than one.
@@ -88,6 +125,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   enough ended the scan with a traceback. That matters when pqaudit runs on pull
   requests from people you do not know. Scan time now grows in line with file size, and a file a
   scanner cannot cope with is named in a warning while the rest of the scan carries on.
+- **Source code could still stall a scan.** One long constant used thousands of times was read again at every
+  use: a 200 KB Python file took over five minutes. Long `a.b.c` names, C files with many calls, and files with
+  thousands of small functions in Java, Kotlin, C or Ruby had the same problem. Each file is now indexed once,
+  and a 200 KB file of this kind takes a second or two.
 - **A server that sends one byte at a time can no longer hold a TLS, STARTTLS or SSH probe open.** The
   timeout now covers the whole exchange, where it used to restart with every byte.
 - **The MCP server reads only the folder it starts in, plus folders given with `--root`.** It used to

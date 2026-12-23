@@ -19,6 +19,7 @@ from .cloudscan import is_supported_cloud_file, scan_cloud_text
 from .codescan import is_supported_code_file, is_test_source_path, scan_source_text
 from .configs import is_supported_config_file, scan_config_text
 from .inventory import DiscoveryItem, SuppressedFinding, make_discovery
+from .rulefiles import RuleSet
 from .scan import CRYPTO_PACKAGE_HINTS, _normalize_name
 
 _SKIP_DIRS: frozenset[str] = frozenset({
@@ -1056,6 +1057,7 @@ class _FileKinds:
     ai: bool
     key_or_cert: bool
     tests: bool = False
+    rules: RuleSet | None = None
 
 
 def _collect(items: list[DiscoveryItem], rel_str: str, scan: Callable[[], Iterable[DiscoveryItem]]) -> None:
@@ -1094,7 +1096,7 @@ def _scan_text_file(
 
     if kinds.code:
         yield from scan_source_text(
-            file_path, text, rel_str, suppressed_out=suppressed_out, include_tests=kinds.tests
+            file_path, text, rel_str, suppressed_out=suppressed_out, include_tests=kinds.tests, rules=kinds.rules
         )
 
     if kinds.ai:
@@ -1179,14 +1181,60 @@ def _scan_text_file(
             yield from _scan_ssh_pub_text(file_path, text, base)
 
 
+_MANIFEST_NAMES = frozenset(
+    "pyproject.toml package.json go.mod cargo.toml pom.xml build.gradle build.gradle.kts gemfile composer.json".split()
+)
+_KEY_NAMES = frozenset("authorized_keys id_rsa id_dsa id_ecdsa id_ed25519".split())
+
+
+def _kinds_of(path: Path) -> set[str]:
+    """Name every kind of file this one is read as. An empty set means pqaudit does not read it."""
+    name, suffix = path.name.lower(), path.suffix.lower()
+    kinds = {
+        "lockfile": name in _LOCKFILE_NAMES,
+        "manifest": name in _MANIFEST_NAMES
+        or suffix == ".csproj"
+        or (name.startswith("requirements") and name.endswith(".txt")),
+        "key_or_cert": suffix in {".pem", ".crt", ".cer", ".pub", ".key"} or name in _KEY_NAMES,
+        "infra_config": is_supported_config_file(path),
+        "cloud_iac": is_supported_cloud_file(path),
+        "archive": is_supported_archive_file(path),
+        "code": is_supported_code_file(path),
+        "ai": is_supported_ai_file(path),
+    }
+    return {kind for kind, reads in kinds.items() if reads}
+
+
+def why_not_read(path: Path) -> str | None:
+    """Say why a file would be left out of a scan, or None when it is read.
+
+    A scan of a folder skips such files. For one file that somebody asked about, no findings
+    would look like a clean result.
+    """
+    if not _kinds_of(path):
+        return "pqaudit does not read this kind of file"
+    limit = _MAX_LOCKFILE_BYTES if path.name.lower() in _LOCKFILE_NAMES else _MAX_FILE_BYTES
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        return str(exc)
+    if size > limit:
+        return f"the file is larger than the {limit // 1024} KiB that pqaudit reads"
+    return None
+
+
 def scan_path(
     target: str | Path,
     *,
     include_code: bool = True,
     include_tests: bool = False,
     suppressed_out: list[SuppressedFinding] | None = None,
+    rules: RuleSet | None = None,
 ) -> tuple[DiscoveryItem, ...]:
-    """Scan a directory or file for SSH keys, X.509 certs, manifests, lockfiles, configs, and source code."""
+    """Scan a directory or file for SSH keys, X.509 certs, manifests, lockfiles, configs, and source code.
+
+    `rules` adds detection rules read with `pqaudit.rulefiles.load_rules`.
+    """
     root = Path(target).resolve()
     if not root.exists():
         raise FileNotFoundError(f"Scan path does not exist: {target}")
@@ -1204,48 +1252,19 @@ def scan_path(
         except OSError:
             continue
 
-        suffix = file_path.suffix.lower()
         rel_str = _relpath(file_path, base)
         rel_path = Path(rel_str)
         in_test_path = not include_tests and is_test_source_path(rel_path)
 
-        is_lockfile = not in_test_path and lower_name in _LOCKFILE_NAMES
-        is_manifest = (
-            not in_test_path
-            and (
-                lower_name in (
-                    "pyproject.toml",
-                    "package.json",
-                    "go.mod",
-                    "cargo.toml",
-                    "pom.xml",
-                    "build.gradle",
-                    "build.gradle.kts",
-                    "gemfile",
-                    "composer.json",
-                )
-                or suffix == ".csproj"
-                or (lower_name.startswith("requirements") and lower_name.endswith(".txt"))
-            )
-        )
-        is_key_or_cert = (
-            not in_test_path
-            and (
-                suffix in {".pem", ".crt", ".cer", ".pub", ".key"}
-                or lower_name in {"authorized_keys", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
-            )
-        )
-        is_infra_config = not in_test_path and is_supported_config_file(file_path)
-        is_cloud_iac = not in_test_path and is_supported_cloud_file(file_path)
-        is_archive = not in_test_path and is_supported_archive_file(file_path)
-        is_code = include_code and not in_test_path and is_supported_code_file(file_path)
-        is_ai = not in_test_path and is_supported_ai_file(file_path)
+        read_as = set() if in_test_path else _kinds_of(file_path)
+        if not include_code:
+            read_as.discard("code")
 
-        if is_archive:
+        if "archive" in read_as:
             _collect(items, rel_str, partial(scan_archive_file, file_path, rel_str))
             continue
 
-        if not (is_manifest or is_lockfile or is_key_or_cert or is_infra_config or is_cloud_iac or is_code or is_ai):
+        if not read_as:
             continue
 
         try:
@@ -1254,8 +1273,13 @@ def scan_path(
             continue
 
         kinds = _FileKinds(
-            infra_config=is_infra_config, cloud_iac=is_cloud_iac, code=is_code, ai=is_ai, key_or_cert=is_key_or_cert,
+            infra_config="infra_config" in read_as,
+            cloud_iac="cloud_iac" in read_as,
+            code="code" in read_as,
+            ai="ai" in read_as,
+            key_or_cert="key_or_cert" in read_as,
             tests=include_tests,
+            rules=rules,
         )
         _collect(items, rel_str, partial(_scan_text_file, file_path, text, rel_str, base, kinds, suppressed_out))
 

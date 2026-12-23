@@ -31,7 +31,7 @@
 - **Zero-Dep Archives & OCI Container Tarballs (`pqaudit/archivescan.py`)**: safely inspects `.jar`, `.war`, `.whl`, `.zip`, `.tar`, and `docker save` OCI layers (with zip-bomb bounds) for embedded X.509 certs, keys, BouncyCastle/wheel metadata, configs, and `libssl`/`liboqs`/`libsecp256k1` shared libraries.
 
 ## 3. Cloud KMS, Kubernetes PKI & Server / DB Configs
-- **Cloud IaC & Kubernetes (`pqaudit/cloudscan.py`)**: Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `aws_cloudfront_distribution`, `google_kms_crypto_key` including GCP native `PQ_SIGN_ML_DSA`/`SLH_DSA`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML, Kubernetes `cert-manager` `Certificate` manifests (flagging `>365d` lifetimes), Envoy YAML, and Dockerfiles.
+- **Cloud IaC & Kubernetes (`pqaudit/cloudscan.py`)**: Terraform (`aws_kms_key`, `aws_acm_certificate`, `aws_lb_listener`, `aws_cloudfront_distribution`, `google_compute_ssl_policy`, `google_kms_crypto_key` including GCP native `PQ_SIGN_ML_DSA`/`SLH_DSA`, `azurerm_key_vault_key`), AWS CloudFormation JSON/YAML, Kubernetes `cert-manager` `Certificate` manifests (flagging `>365d` lifetimes), Envoy YAML (`ecdh_curves` and TLS versions), and Dockerfiles. AWS load balancer policies are read by name: hybrid, classical, or still allowing TLS 1.0 or 1.1.
 - **7 Server & Database Configs (`pqaudit/configs.py`)**: OpenSSH (`sshd_config`), Nginx (`nginx.conf`), Apache (`mod_ssl`), Caddy (`Caddyfile`), HAProxy (`haproxy.cfg`), PostgreSQL (`postgresql.conf`) and OpenSSL (`openssl.cnf`). A group list that changes OpenSSL's `DEFAULT` gets a low-confidence finding for CVE-2026-2673, because the file cannot say which OpenSSL reads it.
 - **Pure-Stdlib Keys & Certificates (`pqaudit/filescan.py`)**: X.509 DER/PEM ASN.1 parser (key algorithm, bit size, signature hash, expiry, chain depth, RFC 10073 composite ML-DSA keys), OpenSSH keys, and PKCS#8 private key OID inspection (never reads or exposes private key scalars).
 
@@ -47,6 +47,8 @@
     | `not_found` | The server refused every post-quantum group offered | Enable a hybrid group, which may need a newer TLS library |
     | `blocked` | The large hybrid handshake went unanswered twice while a small classical one was answered | Look at firewalls and load balancers in between |
     | `unknown` | Not enough answers to tell | Scan again |
+
+    A server without hybrid also gets a `hybrid_gap`: the one thing to fix first, whatever else is wrong. Its `code` is `blocked_on_the_way`, `offered_not_preferred`, `no_tls13`, `software_too_old`, `not_offered` or `not_determined`, and `cause` and `fix` say it in words. "Too old" is only said when the server names its version, as OpenSSH always does and Apache sometimes.
 
     `--require-pq-kex`, `--require-mlkem` and the policy packs pass only on `negotiated`. An untrusted certificate is reported next to the verdict (`cert_trusted`, `cert_trust_error`) and does not decide those gates.
 - **Live SSHv2 `KEXINIT` Prober (`pqaudit/ssh.py`)**: reads the SSH-2.0 banner and RFC 4253 `SSH_MSG_KEXINIT` packet with zero login attempts.

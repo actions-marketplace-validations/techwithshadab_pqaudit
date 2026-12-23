@@ -1,7 +1,7 @@
 """Org-wide portfolio aggregation across multiple pqaudit JSON reports and CBOMs.
 
-Merges audit snapshots and CycloneDX 1.6 CBOMs across repositories and endpoints
-into a unified Executive HTML dashboard, consolidated CycloneDX 1.6 CBOM,
+Merges audit snapshots and CycloneDX CBOMs across repositories and endpoints
+into a unified Executive HTML dashboard, consolidated CycloneDX CBOM,
 cross-repo burn-down trend analysis, and text/Markdown/JSON summaries.
 """
 
@@ -16,6 +16,7 @@ from typing import Any
 import uuid
 
 from . import ORGANIZATION, __version__
+from .cbom import DEFAULT_CBOM_SPEC, check_spec, spec_17_properties
 from .risk import Priority
 
 
@@ -138,10 +139,10 @@ def _normalize_single_report(
     payload: dict[str, Any],
     source_file: str,
 ) -> tuple[PortfolioRepoSummary, list[dict[str, Any]]]:
-    """Normalize either a pqaudit JSON audit report or a CycloneDX 1.6 CBOM dict."""
+    """Normalize either a pqaudit JSON audit report or a CycloneDX CBOM dict (1.6 or 1.7)."""
     name = _infer_repo_name(payload, source_file)
 
-    # Case 1: CycloneDX 1.6 CBOM input
+    # Case 1: CycloneDX CBOM input
     if payload.get("bomFormat") == "CycloneDX":
         counts = {"P0": 0, "P1": 0, "P2": 0, "P3": 0, "OK": 0}
         hndl = 0
@@ -446,8 +447,10 @@ def render_portfolio_cbom(
     *,
     timestamp: str | None = None,
     serial_number: str | None = None,
+    spec_version: str = DEFAULT_CBOM_SPEC,
 ) -> str:
-    """Render a consolidated organization-wide CycloneDX 1.6 CBOM."""
+    """Render a consolidated organization-wide CycloneDX CBOM, as version 1.6 or 1.7."""
+    check_spec(spec_version)
     ts = timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     serial = serial_number or f"urn:uuid:{uuid.uuid4()}"
 
@@ -463,6 +466,7 @@ def render_portfolio_cbom(
                     "assetType": "algorithm",
                     "algorithmProperties": {
                         "primitive": "other",
+                        **(spec_17_properties(f["primitive"]) if spec_version != "1.6" else {}),
                     },
                 },
                 "evidence": {
@@ -484,9 +488,9 @@ def render_portfolio_cbom(
         )
 
     doc = {
-        "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+        "$schema": f"http://cyclonedx.org/schema/bom-{spec_version}.schema.json",
         "bomFormat": "CycloneDX",
-        "specVersion": "1.6",
+        "specVersion": spec_version,
         "serialNumber": serial,
         "version": 1,
         "metadata": {

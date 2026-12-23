@@ -31,7 +31,7 @@ Most post-quantum migration tooling requires heavy enterprise servers or dozens 
 
 1. **What cryptography am I actually using?** Scans source code in twelve languages ([measured accuracy](https://github.com/techwithshadab/pqaudit/blob/main/docs/guides/accuracy.md)), 9 manifests + 7 transitive lockfiles + SBOMs, Cloud KMS/CloudFormation/K8s `cert-manager`, 7 server/DB configs, `.jar`/`.whl`/OCI `.tar` archives, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS and SSHv2 `KEXINIT`, bulk CT fleet discovery, offline `.pcap`/`.pcapng`, and AI/Agentic MCP/RAG/NHI stacks.
 2. **How exposed is it?** Classifies 95+ classical and post-quantum primitives against finalized **NIST FIPS 203 / 204 / 205**, **NIST SP 800-208**, **NIST IR 8547**, and **NSA CNSA 2.0**, scored via **Scoring v2** (Mosca HNDL timing, confidence weighting, usage roles, qubit tiers, Crypto-Agility, Coverage, and `L0`-`L4` Maturity) and 8 built-in compliance policy packs.
-3. **What should I fix first?** Outputs an itemized **Score Waterfall**, **What-If Highest-ROI Quick Wins Simulator**, dry-run/apply config hardening patches (`pqaudit remediate`), org-wide portfolio dashboards (`pqaudit aggregate`), CycloneDX 1.6 CBOM, SARIF 2.1.0, interactive HTML, official GitHub Action, and a built-in MCP server.
+3. **What should I fix first?** Outputs an itemized **Score Waterfall**, **What-If Highest-ROI Quick Wins Simulator**, config fixes that are tested by the server and undone when it refuses them (`pqaudit remediate --apply`), a check that a fix worked (`pqaudit verify-fix`), org-wide portfolio dashboards (`pqaudit aggregate`), CycloneDX 1.6 CBOM, SARIF 2.1.0, interactive HTML, official GitHub Action, and a built-in MCP server.
 
 ### How It Works
 
@@ -40,7 +40,7 @@ Most post-quantum migration tooling requires heavy enterprise servers or dozens 
 | **1. Discover** | Source code in 12 languages, 9 manifests + 7 lockfiles + SBOMs, Cloud KMS/K8s/Archives, 7 server/DB configs, X.509/SSH/PKCS#8 keys, live TLS 1.3 ML-KEM/STARTTLS & SSHv2, fleet CT discovery, offline PCAP/PCAPNG, and AI/MCP/RAG/NHI stacks |
 | **2. Classify** | 95+ classical and post-quantum rules mapped to NIST FIPS 203/204/205, SP 800-208, NIST IR 8547, NSA CNSA 2.0, plus 8 built-in compliance policy packs (`--policy`) |
 | **3. Score v2** | Four orthogonal metrics (`Readiness 0-100 / N/A`, `Crypto-Agility`, `Coverage`, `Maturity L0-L4`), confidence weighting (`usedforsecurity=False` -> `0` pts), usage roles, qubit tiers (`T0`-`T4`), CARAF tiers, Score Waterfall, and What-If Quick Wins |
-| **4. Act & Gate** | Interactive dark-mode HTML, Markdown, CycloneDX 1.6 CBOM, SARIF 2.1.0, SVG badge, `pqaudit remediate` config patches, `pqaudit aggregate` org dashboards, `pqaudit diff` score/maturity deltas, reusable GitHub Action, and MCP server |
+| **4. Act & Gate** | Interactive dark-mode HTML, Markdown, CycloneDX 1.6 CBOM, SARIF 2.1.0, SVG badge, `pqaudit remediate` fixes with test and rollback, `pqaudit verify-fix`, `pqaudit aggregate` org dashboards, `pqaudit diff` score/maturity deltas, reusable GitHub Action, and MCP server |
 
 ---
 
@@ -138,8 +138,14 @@ pqaudit audit --targets-file fleet.txt --discover-ct example.com --policy nist-i
 # Offline passive PCAP / PCAPNG TLS and SSH handshake inspection (zero libpcap/scapy)
 pqaudit pcap capture.pcapng --policy hyperscaler-2029 --format html --output pcap-audit.html
 
-# Generate dry-run hardening diffs for Nginx, Caddy, Apache, HAProxy, OpenSSH, PostgreSQL
+# Show fixes for Nginx, Caddy, Apache, HAProxy, OpenSSH, PostgreSQL, Envoy, Terraform and CloudFormation
 pqaudit remediate ./infra/ --format diff
+
+# Apply them: back up, change, run the server's own test, scan again, and undo what the server refuses
+sudo pqaudit remediate /etc/nginx --apply
+
+# Check that it worked, and if not, get the one reason why
+pqaudit verify-fix --host example.com
 
 # Aggregate audit snapshots across an organization into an Executive HTML dashboard
 pqaudit aggregate reports/*.json --format html --output org-dashboard.html
@@ -161,7 +167,7 @@ pqaudit mcp --root ./my-project
 | **Executive HTML** | `--format html` | Sharing or printing PDF reports for leadership and auditors |
 | **Markdown Report** | `--format markdown` | GitHub issues, PR comments, and wiki documentation |
 | **SARIF 2.1.0** | `--format sarif` | GitHub Code Scanning / Security tab and IDE annotations |
-| **CycloneDX 1.6 CBOM** | `--format cbom` | Compliance and supply-chain Cryptographic Bill of Materials |
+| **CycloneDX CBOM** | `--format cbom` (1.6, or 1.7 with `--cbom-spec 1.7`) | Compliance and supply-chain Cryptographic Bill of Materials |
 | **Versioned JSON** | `--format json` | Automation, dashboards, and `pqaudit diff` burn-down snapshots |
 | **SVG Readiness Badge** | `--badge badge.svg` | Displaying `PQC readiness: 88/100 (B)` directly in READMEs |
 

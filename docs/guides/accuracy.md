@@ -93,6 +93,21 @@ grep -rniE 'rsa|ecdsa|ed25519|sha1|md5|aes|hmac' --include='*.go' .
 If something is missed or wrong, [open an issue](https://github.com/techwithshadab/pqaudit/issues) with the
 line and the library. That is the most useful bug report this project can get.
 
+## The TLS probe
+
+The numbers above are about source code. The probe is checked against a published
+[TLS scanner lab](https://github.com/securagenai/pqc-tls-benchmark-dataset)
+([paper](https://arxiv.org/abs/2612.05462)): 16 servers whose key exchange is known, among them the ones
+scanners get wrong, such as hybrid that is supported but not preferred, and pure ML-KEM.
+
+The lab asks 144 questions about them. pqaudit answers 59, and all 59 are right. The other 85 it leaves open,
+because a probe does not show them: which other groups a server knows once it has picked one, for example, or
+what a particular browser would get. CI runs the lab again when the probe changes, and fails on a wrong answer
+or on fewer than 59 right ones.
+
+This is a self-check with the lab's own tools, for this version of pqaudit. It is not a certification and not
+part of the lab's published results.
+
 ## What keeps it from getting worse
 
 `tests/detection` holds small programs in 12 languages with a label on every line that must be reported.

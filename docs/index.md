@@ -39,7 +39,7 @@ docker run --rm -v "$PWD:/workspace:ro" ghcr.io/techwithshadab/pqaudit:latest au
 | **Full-Stack Discovery** | Source code in 12 languages with [measured accuracy](guides/accuracy.md), 9 manifest ecosystems, 7 transitive lockfiles, Cloud KMS/CloudFormation/K8s `cert-manager`, 7 server/DB configs, `.jar`/`.whl`/OCI `.tar` archives, raw TLS 1.3 hybrid ML-KEM & STARTTLS, live SSHv2 `KEXINIT`, offline `.pcap`/`.pcapng`, and AI/MCP/RAG/NHI stacks. |
 | **Transparent Scoring v2** | Four orthogonal metrics (**Readiness `0-100` or `N/A`**, **Crypto-Agility `0-100`**, **Audit Coverage**, and **`L0`-`L4` Maturity**), exact **Score Waterfall**, and a **"What-If" Highest-ROI Quick Wins Simulator**. Never returns a misleading `100/100` on an unverified scan. |
 | **Compliance & CI/CD Gating** | 8 built-in policy packs (`nist-ir-8547`, `cnsa-2.0`, `eo-14412`, `omb-m-26-15`, `omb-m-23-02`, `eu-pqc`, `uk-ncsc`, `hyperscaler-2029`), custom `pqaudit.toml` rules, official GitHub Action, SARIF 2.1.0, CycloneDX 1.6 CBOM, and burn-down diffs. |
-| **Close the Loop** | Dry-run and `--apply` hardening patches (`pqaudit remediate`) for Nginx, Caddy, Apache, HAProxy, OpenSSH, and PostgreSQL, org-wide portfolio dashboards (`pqaudit aggregate`), and a zero-dep **MCP server** (`pqaudit mcp`) for AI coding agents. |
+| **Close the Loop** | Fixes for Nginx, Caddy, Apache, HAProxy, OpenSSH, PostgreSQL, Envoy, Terraform and CloudFormation (`pqaudit remediate`), which `--apply` tests with the server itself and undoes when it refuses them, a check that a fix worked (`pqaudit verify-fix`), org-wide portfolio dashboards (`pqaudit aggregate`), and a zero-dep **MCP server** (`pqaudit mcp`) for AI coding agents. |
 
 ---
 

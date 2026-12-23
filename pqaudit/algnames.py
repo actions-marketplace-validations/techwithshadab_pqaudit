@@ -160,7 +160,9 @@ def parse_cipher_list(cipher_expr: str) -> list[tuple[str, str]]:
             matches.append(("ecdh", f"ECDHE key exchange in `{tok}`"))
         elif "DHE" in upper or "EDH" in upper:
             matches.append(("dh", f"DHE key exchange in `{tok}`"))
-        if "-RSA-" in upper or "_RSA_" in upper:
+        if upper.startswith(("TLS_RSA_WITH_", "SSL_RSA_WITH_")):
+            matches.append(("rsa", f"RSA key exchange in `{tok}`"))
+        elif "-RSA-" in upper or "_RSA_" in upper:
             matches.append(("rsa", f"RSA authentication in `{tok}`"))
         elif "-ECDSA-" in upper or "_ECDSA_" in upper:
             matches.append(("ecdsa", f"ECDSA authentication in `{tok}`"))

@@ -32,6 +32,22 @@ Enforce authoritative post-quantum migration policies in CI/CD with `--policy <p
     agreement. pqaudit reports the two families separately rather than collapsing
     them into a single yes/no.
 
+## Results Rule by Rule
+
+Text, Markdown and JSON reports list every rule of the pack with its result and where it comes from:
+
+```
+Policy Rules (US Executive Order 14412 Accelerated Federal PQC Migration):
+  PASS        No certificate has expired [RFC 5280, section 6.1.3 (a pqaudit check)]
+  FAIL        TLS servers agree on keys with ML-KEM (FIPS 203) (1) [Executive Order 14412, section 4(b)]
+  NOT CHECKED SSH servers offer ML-KEM (FIPS 203) [Executive Order 14412, section 4(b)]
+```
+
+- `(a pqaudit check)`, or `"basis": "pqaudit"` in JSON, marks a rule that pqaudit adds to every pack. The document itself does not ask for it, so do not quote it as if it did.
+- `NOT CHECKED` means there was nothing to test the rule on, such as an SSH rule without `--ssh`. It is not a pass.
+
+`pqaudit policies` prints the rules and sources of every pack. Agents get the same from the MCP tool `evaluate_policy`. This is a technical check against published text, and not legal advice or a certification.
+
 ## CLI Usage & Custom `pqaudit.toml` Rules
 
 ```bash
