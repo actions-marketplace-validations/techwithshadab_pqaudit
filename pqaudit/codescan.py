@@ -7,6 +7,7 @@ from functools import cached_property
 from pathlib import Path
 import re
 
+from .rulefiles import RuleSet, community_rules
 from .rules import LANGUAGES
 from .apiscan import scan_api_calls
 from .astscan import scan_python_ast
@@ -16,6 +17,7 @@ from .inventory import (
     SuppressedFinding,
     extract_ignore_reason,
     make_discovery,
+    split_location,
 )
 
 
@@ -196,17 +198,17 @@ def scan_source_text(
     location: str,
     suppressed_out: list[SuppressedFinding] | None = None,
     include_tests: bool = False,
+    rules: RuleSet | None = None,
 ) -> list[DiscoveryItem]:
-    """Scan source code or IaC text for concrete cryptographic API usages."""
-    ext = _effective_code_extension(path)
-    if ext == ".py":
-        ast_items = scan_python_ast(text, location, suppressed_out=suppressed_out)
-        if ast_items is not None:
-            return ast_items
+    """Scan source code or IaC text for concrete cryptographic API usages.
 
+    `rules` holds the rule files a person named. The ones that come with pqaudit always apply.
+    """
+    ext = _effective_code_extension(path)
     lines = text.splitlines()
-    items: list[DiscoveryItem] = []
-    seen: set[tuple[int, str]] = set()
+    ast_items = scan_python_ast(text, location, suppressed_out=suppressed_out) if ext == ".py" else None
+    items: list[DiscoveryItem] = list(ast_items or ())
+    seen = {(split_location(item.location, item.source)[1] or 0, item.primitive) for item in items}
 
     def emit(line_no: int, primitive: str, detail: str, internet_facing: bool = False) -> None:
         if (line_no, primitive) in seen:
@@ -236,6 +238,12 @@ def scan_source_text(
         for line_no, hit, called in scan_api_calls(text, language, include_tests):
             note = f" ({hit.note})" if hit.note else ""
             emit(line_no, hit.primitive, f"{language.label} `{called}`{note}", "legacy TLS" in hit.note)
+    for rule_set in (community_rules(), rules):
+        for line_no, hit, called, label in rule_set.scan(ext, text, include_tests) if rule_set else ():
+            emit(line_no, hit.primitive, f"{label} `{called}`" + (f" ({hit.note})" if hit.note else ""))
+    if ast_items is not None:
+        items.sort(key=lambda item: split_location(item.location, item.source)[1] or 0)
+        return items
 
     # Most files match none of the line rules. Find that out before masking, which is slow.
     active_rules = [r for r in _CODE_RULES if ext in r.extensions and r.anywhere.search(text)]

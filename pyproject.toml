@@ -65,7 +65,7 @@ version = { attr = "pqaudit.__version__" }
 include = ["pqaudit*"]
 
 [tool.setuptools.package-data]
-pqaudit = ["py.typed"]
+pqaudit = ["py.typed", "rules/community/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

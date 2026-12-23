@@ -16,19 +16,21 @@ from typing import Any, TextIO
 from . import ORGANIZATION, __version__
 from .aggregate import aggregate_report_files
 from .classify import classify, list_primitives
+from .diff import load_report
 from .filescan import scan_path
-from .inventory import SuppressedFinding
+from .inventory import DiscoveryItem, SuppressedFinding
 from .mcpguard import MCPAccess
 from .pcap import audit_pcap_file
-from .policy import COMPLIANCE_POLICIES, evaluate_policy, list_policies
-from .remediate import generate_remediation_patches
+from .policy import COMPLIANCE_POLICIES, evaluate_policy, list_policies, resolve_policy_id
+from .remediate import generate_manual_steps, generate_remediation_patches
 from .report import AuditReport
 from .risk import build_remediation_plan, filter_plan_by_confidence, resolve_horizon
 from .sbom import enrich_sbom_file
 from .scan import discover_environment, scan_environment
-from .ssh import discover_ssh_endpoint, parse_ssh_target
+from .ssh import SSHProbeResult, discover_ssh_endpoint, parse_ssh_target
 from .standards import AUTHORITATIVE_STANDARDS, STANDARDS_LAST_REVIEWED
-from .tls import discover_tls_endpoint, parse_endpoint_target
+from .tls import TLSProbeResult, discover_tls_endpoint, parse_endpoint_target
+from .verify import verify_host, verify_path
 
 
 # Revisions of the MCP specification whose initialize, tools/list and tools/call
@@ -47,6 +49,7 @@ _HOST_LIMIT = (
     "was started with --allow-private."
 )
 _MAX_TIMEOUT_SECONDS = 30.0
+_MAX_TARGETS = 10
 
 MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
@@ -257,11 +260,13 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
         "name": "generate_remediation_patches",
         "description": (
             "Produce unified diff patches that move Nginx, Caddy, Apache, HAProxy, OpenSSH "
-            "(sshd_config) and PostgreSQL (postgresql.conf) configurations onto hybrid "
-            "post-quantum key exchange: X25519MLKEM768 for TLS groups, and "
-            "mlkem768x25519-sha256 with sntrup761x25519-sha512 for SSH KEX. Dry run only, "
-            "nothing on disk is modified. Returns a patch count and one diff per recognised "
-            "config file, for review before the change is applied by hand. " + _FILE_LIMIT
+            "(sshd_config), PostgreSQL (postgresql.conf) and Envoy configurations, and AWS and Google "
+            "load balancers in Terraform or CloudFormation, onto hybrid post-quantum key exchange: "
+            "X25519MLKEM768 for TLS groups, and mlkem768x25519-sha256 with sntrup761x25519-sha512 for "
+            "SSH KEX. Dry run only, nothing on disk is modified. Returns a patch count, one diff per "
+            "recognised config file with the software version it needs, and manual_steps for the fixes "
+            "that would replace a key or need a decision, such as an ML-DSA certificate in cert-manager. "
+            "After a change is made, call verify_fix. " + _FILE_LIMIT
         ),
         "inputSchema": {
             "type": "object",
@@ -272,6 +277,67 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
                 },
             },
             "required": ["path"],
+        },
+    },
+    {
+        "name": "verify_fix",
+        "description": (
+            "Check that a fix worked. Give `path` to scan a changed file or folder again, or `target` to "
+            "probe a TLS or SSH server again. Returns status fixed, not_fixed or not_checked, with the "
+            "findings still open, those gone since an earlier report, and for a server the one reason it "
+            "still has no hybrid key exchange. not_checked means the check could not be made and says why: "
+            "do not report it as fixed. Changes nothing. " + _FILE_LIMIT + " " + _HOST_LIMIT
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "The changed file or folder. Give this or target, not both"},
+                "target": {
+                    "type": "string",
+                    "description": "The server: host[:port] for TLS, or ssh://host[:port]. Give this or path, not both",
+                },
+                "primitive": {
+                    "type": "string",
+                    "description": "With path: look only at this algorithm, such as sha-1 or rsa",
+                },
+                "baseline_path": {
+                    "type": "string",
+                    "description": "With path: an earlier JSON audit report whose findings for this path have to be gone",
+                },
+                "timeout": {
+                    "type": "number",
+                    "description": "With target: timeout in seconds for each connection attempt (default 5, at most 30)",
+                    "default": 5.0,
+                },
+            },
+        },
+    },
+    {
+        "name": "evaluate_policy",
+        "description": (
+            "Test a folder, a file or live servers against one compliance policy pack. Returns pass or fail "
+            "for the pack, and for every rule: pass, fail, warn or not_checked, what the rule asks, the "
+            "document it comes from with its link, and whether the document asks for it (basis: policy) or "
+            "pqaudit adds it to every pack (basis: pqaudit). Also lists each violation with its place. "
+            + _FILE_LIMIT + " " + _HOST_LIMIT
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "policy": {"type": "string", "description": f"The policy pack, one of: {_POLICY_IDS}"},
+                "path": {"type": "string", "description": "A file or folder to test"},
+                "targets": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Servers to test: host[:port] for TLS, or ssh://host[:port], at most 10",
+                },
+                "timeout": {
+                    "type": "number",
+                    "description": "Timeout in seconds for each connection attempt (default 5, at most 30)",
+                    "default": 5.0,
+                },
+            },
+            "required": ["policy"],
         },
     },
     {
@@ -306,6 +372,46 @@ def _timeout(arguments: dict[str, Any]) -> float:
 def _optional_number(arguments: dict[str, Any], name: str) -> float | None:
     value = arguments.get(name)
     return None if value is None else float(value)
+
+
+def _policy_report(arguments: dict[str, Any], access: MCPAccess | None) -> AuditReport:
+    """Audit what evaluate_policy was given: a path, servers, or both."""
+    path = str(arguments.get("path", "")).strip()
+    targets = arguments.get("targets") or []
+    if not isinstance(targets, list) or not (path or targets):
+        raise ValueError("give a path, a list of targets, or both")
+    if len(targets) > _MAX_TARGETS:
+        raise ValueError(f"at most {_MAX_TARGETS} targets in one call")
+    items: list[DiscoveryItem] = []
+    if path:
+        if access is not None:
+            access.check_path(path)
+        items.extend(scan_path(path))
+    tls_probes: list[TLSProbeResult] = []
+    ssh_probes: list[SSHProbeResult] = []
+    for target in map(str, targets):
+        if target.strip().lower().startswith("ssh://"):
+            host, port = parse_ssh_target(target)
+            addresses = None if access is None else access.check_host(host, port)
+            ssh_probe, found = discover_ssh_endpoint(target, timeout=_timeout(arguments), addresses=addresses)
+            ssh_probes.append(ssh_probe)
+        else:
+            host, port, _ = parse_endpoint_target(target)
+            addresses = None if access is None else access.check_host(host, port)
+            tls_probe, found = discover_tls_endpoint(target, timeout=_timeout(arguments), addresses=addresses)
+            tls_probes.append(tls_probe)
+        items.extend(found)
+    horizon, reason = resolve_horizon(None)
+    return AuditReport(
+        environment=scan_environment(),
+        data_lifetime_years=5.0,
+        quantum_horizon_years=horizon,
+        horizon_reason=reason,
+        plan=build_remediation_plan(items, quantum_horizon_years=horizon),
+        scanned_paths=(path,) if path else (),
+        tls_probes=tuple(tls_probes),
+        ssh_probes=tuple(ssh_probes),
+    )
 
 
 def _portfolio_files(paths: list[Any], access: MCPAccess) -> list[str]:
@@ -463,9 +569,43 @@ def _call_tool(
             allowed(path)
             patches = generate_remediation_patches(path)
             return (
-                {"path": path, "patch_count": len(patches), "patches": [p.to_dict() for p in patches]},
+                {
+                    "path": path,
+                    "patch_count": len(patches),
+                    "patches": [p.to_dict() for p in patches],
+                    "manual_steps": [step.to_dict() for step in generate_manual_steps(path)],
+                },
                 False,
             )
+
+        if name == "verify_fix":
+            path = str(arguments.get("path", "")).strip()
+            target = str(arguments.get("target", "")).strip()
+            if bool(path) == bool(target):
+                return ({"error": "give either path or target"}, True)
+            if path:
+                allowed(path)
+                earlier = str(arguments.get("baseline_path", "")).strip()
+                before = load_report(allowed(earlier)) if earlier else None
+                primitive = str(arguments.get("primitive", "")).strip() or None
+                return (verify_path(path, primitive=primitive, before=before).to_dict(), False)
+            if target.lower().startswith("ssh://"):
+                host, port = parse_ssh_target(target)
+            else:
+                host, port, _ = parse_endpoint_target(target)
+            addresses = None if access is None else access.check_host(host, port)
+            return (verify_host(target, timeout=_timeout(arguments), addresses=addresses).to_dict(), False)
+
+        if name == "evaluate_policy":
+            policy_id = resolve_policy_id(str(arguments.get("policy", "")))
+            report = _policy_report(arguments, access)
+            payload = evaluate_policy(report, policy_id=policy_id).to_dict()
+            payload["unreachable"] = [
+                {"target": f"{p.host}:{p.port}", "error": p.error}
+                for p in (*report.tls_probes, *report.ssh_probes)
+                if p.error
+            ]
+            return (payload, False)
 
         if name == "aggregate_portfolio":
             paths = arguments.get("paths") or []

@@ -184,7 +184,9 @@ def test_remediate_all_six_server_and_db_configs_and_verify_hardening():
         assert all(
             it.finding.exposure is not pqaudit.Exposure.CLASSICALLY_BROKEN for it in post_items
         ), f"Classically broken primitive remained in patched {fname}: {post_items}"
-        if expected_type != "postgresql":
+        # Caddy offers the hybrid group by default, so no line is added. PostgreSQL gets one only
+        # where the file shows that its version knows the setting.
+        if expected_type not in ("postgresql", "caddy"):
             assert any(
                 it.finding.primitive == "Hybrid X25519MLKEM768" for it in post_items
             ), f"Hybrid ML-KEM not enabled in patched {fname}"
@@ -200,7 +202,7 @@ def test_remediate_cli_dry_run_apply_backup_and_mcp(tmp_path: Path, capsys):
     assert rc == 0
     diff_out = capsys.readouterr().out
     assert "+ssl_protocols TLSv1.3 TLSv1.2;" in diff_out
-    assert "+ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;" in diff_out
+    assert "+ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;" in diff_out
     assert cfg.read_text(encoding="utf-8") == orig
 
     # MCP dry-run patch generation

@@ -51,6 +51,8 @@ PATH_TOOLS = [
     ("enrich_sbom", lambda p: {"sbom_path": p}),
     ("analyze_pcap", lambda p: {"pcap_path": p}),
     ("aggregate_portfolio", lambda p: {"paths": [p]}),
+    ("verify_fix", lambda p: {"path": p}),
+    ("evaluate_policy", lambda p: {"policy": "eu-pqc", "path": p}),
 ]
 
 
@@ -88,6 +90,28 @@ def test_the_portfolio_baseline_is_checked_too(tree):
         MCPAccess.for_server(),
     )
     assert is_error and "outside the folders" in body["error"]
+
+
+def test_the_report_a_fix_is_compared_with_is_checked_too(tree):
+    _inside, outside = tree
+    arguments = {"path": "nginx.conf", "baseline_path": str(outside / "bom.json")}
+    is_error, body = _call("verify_fix", arguments, MCPAccess.for_server())
+    assert is_error and "outside the folders" in body["error"]
+
+
+@pytest.mark.parametrize("target", ["127.0.0.1:1", "ssh://127.0.0.1:1", "ssh://localhost", "169.254.169.254"])
+def test_the_new_probing_tools_refuse_private_addresses(monkeypatch, target):
+    def no_connections(*_args, **_kwargs):
+        raise AssertionError("the probe opened a connection")
+
+    monkeypatch.setattr(socket, "create_connection", no_connections)
+    access = MCPAccess.for_server()
+    for tool, arguments in (
+        ("verify_fix", {"target": target}),
+        ("evaluate_policy", {"policy": "eu-pqc", "targets": [target]}),
+    ):
+        is_error, body = _call(tool, arguments, access)
+        assert is_error and "does not probe" in body["error"], tool
 
 
 @pytest.mark.skipif(not hasattr(os, "symlink"), reason="needs symlinks")
