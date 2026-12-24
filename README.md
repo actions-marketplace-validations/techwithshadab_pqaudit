@@ -355,10 +355,11 @@ is actually guaranteed about a release:
 - **The container** is built in CI and published to GHCR from the same tagged
   commit.
 
-Verify an install:
+Verify a download before you install it, with the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-gh attestation verify --owner techwithshadab $(python -c "import pqaudit,pathlib;print(pathlib.Path(pqaudit.__file__).parent)")
+pip download --no-deps pqaudit
+gh attestation verify --owner techwithshadab pqaudit-*.whl
 ```
 
 ## Community, Governance, and Security

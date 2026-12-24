@@ -72,8 +72,8 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "audit_path",
         "description": (
-            "Run a post-quantum readiness audit on a local file or directory (11 languages, "
-            "IaC, Dockerfiles, 9 dependency manifests, 6 server/DB configs, X.509/SSH/PKCS#8 keys) "
+            "Run a post-quantum readiness audit on a local file or directory (12 languages, "
+            "IaC, Dockerfiles, 9 dependency manifests, 7 server/DB configs, X.509/SSH/PKCS#8 keys) "
             "and return the 0-100 Readiness Score, summary counts, and Mosca HNDL remediation plan. "
             + _FILE_LIMIT
         ),
